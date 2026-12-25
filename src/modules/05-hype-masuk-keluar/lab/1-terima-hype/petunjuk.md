@@ -1,0 +1,6 @@
+1. Pesan "revert tanpa pesan" berarti HYPE-nya ditolak sebelum kodemu sempat berjalan. Fungsi menolak HYPE kecuali baris deklarasinya menyatakan boleh menerima. Cari kata kuncinya di `KotakTip`: `payable`.
+2. Ada tiga angka yang mirip: HYPE yang dikirim panggilan ini, seluruh isi kontrak, dan catatan di storage. Setoran hanya menyangkut yang pertama. Kalau saldo Ani menjadi 7 padahal seharusnya 5, kamu memakai yang kedua.
+3. Pemeriksaan jeda, jumlah nol, dan pendaftaran penabung sudah ada di `_catatSetoran`. Jangan menyalinnya. Kedua pintu masuk cukup memanggil fungsi itu dengan pemanggil dan jumlah yang benar.
+4. HYPE yang datang tanpa nama fungsi ditangani `receive`, yang ditulis tanpa kata `function` dan tanpa argumen. Jangan memanggil `setor` lewat `this`, karena pemanggilnya akan berubah menjadi `HypeJar` sendiri.
+5. Event dideklarasikan sekali dan diterbitkan dengan `emit`. Taruh `emit` di tempat yang dilewati kedua pintu, supaya tidak ada setoran yang luput. Parameter yang bisa dicari ditandai `indexed` setelah tipenya.
+6. Jawaban penuh: `event Disetor(address indexed penabung, uint256 jumlah);` di bagian atas kontrak. `emit Disetor(penabung, jumlah);` di akhir `_catatSetoran`. Lalu `receive() external payable { _catatSetoran(msg.sender, msg.value); }` dan `function setor() external payable { _catatSetoran(msg.sender, msg.value); }`.

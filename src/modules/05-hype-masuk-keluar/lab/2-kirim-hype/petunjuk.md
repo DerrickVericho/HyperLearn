@@ -1,0 +1,6 @@
+1. Kerjakan dari yang paling mirip dengan lab 1: event `Ditarik`. Deklarasinya sejajar dengan `Disetor`, dan diterbitkan di fungsi yang mencatat penarikan.
+2. Untuk `_kirim`, lihat lagi `Pengantar.antar`. Pengiriman dengan `call` tidak membatalkan transaksi saat gagal. Ia hanya memberi tahu lewat nilai kembali pertamanya.
+3. Kalau Citra "ternyata berhasil", hasil `call` belum diperiksa. Mengembalikan saldonya sendiri juga belum cukup, karena transaksinya tetap tampak berhasil. Dengan revert, semua catatan kembali tanpa kode tambahan.
+4. Kalau Ani gagal menarik padahal saldonya cukup, periksa apakah kamu memakai `transfer` atau `send`. Keduanya hanya memberi 2.300 gas, tidak cukup untuk penerima yang menulis storage.
+5. Untuk letak `_kirim`, bayangkan penerima memanggil `saldoDari` atau `tarik` lagi tepat saat HYPE tiba. Angka apa yang ia lihat? Semua catatan harus selesai sebelum kode orang lain berjalan.
+6. Jawaban penuh: `event Ditarik(address indexed penabung, uint256 jumlah);` dan `error KirimGagal(address penerima, uint256 jumlah);` di bagian atas. `emit Ditarik(penabung, jumlah);` di akhir `_catatPenarikan`. Isi `_kirim`: `(bool ok, ) = penerima.call{value: jumlah}("");` lalu `if (!ok) revert KirimGagal(penerima, jumlah);`. Di `tarik`, panggil `_kirim(msg.sender, jumlah);` setelah `_catatPenarikan`.

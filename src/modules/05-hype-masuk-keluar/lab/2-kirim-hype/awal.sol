@@ -19,13 +19,13 @@ contract HypeJar {
     address[] public daftarPenabung;
 
     event Disetor(address indexed penabung, uint256 jumlah);
-    // TODO 1: deklarasikan event Ditarik(penabung, jumlah). Bentuknya sama dengan Disetor.
+    // TODO 1: deklarasikan event Ditarik(address penabung, uint256 jumlah). Penandanya sama dengan Disetor.
 
     error BukanPemilik(address pemanggil);
     error SedangDijeda();
     error JumlahNol();
     error SaldoKurang(uint256 tersedia, uint256 diminta);
-    // TODO 2: deklarasikan error KirimGagal(penerima, jumlah).
+    // TODO 2: deklarasikan error KirimGagal(address penerima, uint256 jumlah).
 
     modifier hanyaPemilik() {
         if (msg.sender != pemilik) revert BukanPemilik(msg.sender);
@@ -49,8 +49,9 @@ contract HypeJar {
 
     /// Menarik HYPE. Tetap bisa dipakai saat setoran dijeda.
     function tarik(uint256 jumlah) external {
-        // TODO 3: panggil _kirim di tempat yang benar.
         _catatPenarikan(msg.sender, jumlah);
+        // TODO 3: panggil _kirim. Pilih tempatnya: sebelum, di dalam, atau sesudah _catatPenarikan?
+        // Ingat bahwa kode penerima berjalan selama HYPE dikirim.
     }
 
     /// Mengatur target tabungan pemanggil. Target 0 berarti tanpa target.
@@ -105,7 +106,7 @@ contract HypeJar {
     }
 
     function _kirim(address penerima, uint256 jumlah) internal {
-        // TODO 2: kirim HYPE dengan call, dan tolak kalau pengirimannya gagal.
+        // TODO 2: kirim HYPE dengan call, dan tolak dengan KirimGagal kalau pengirimannya gagal.
     }
 
     function _bps(uint256 bagian, uint256 keseluruhan) internal pure returns (uint256) {

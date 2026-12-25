@@ -51,6 +51,10 @@ contract HypeJarTest {
         setor(ani, 3 ether, "Ani memanggil setor() dengan 3 HYPE");
         cekHype("Ani mengirim 2 lalu 3 HYPE, saldo Ani", jar.saldoDari(address(ani)), 5 ether);
         cekHype("Ani mengirim 2 lalu 3 HYPE, saldo HYPE kontrak", address(jar).balance, 5 ether);
+
+        paksaMasuk(1 ether);
+        setor(ani, 4 ether, "Ani memanggil setor() dengan 4 HYPE");
+        cekHype("1 HYPE masuk tanpa menjalankan HypeJar, lalu Ani mengirim 4 HYPE lagi, saldo Ani", jar.saldoDari(address(ani)), 9 ether);
     }
 
     function testSetorTanpaHypeDitolak() public {
@@ -62,6 +66,13 @@ contract HypeJarTest {
         kirimLangsung(ani, 4 ether, "Ani mengirim 4 HYPE tanpa memanggil fungsi");
         cekHype("Ani mengirim 4 HYPE langsung, saldo Ani", jar.saldoDari(address(ani)), 4 ether);
         cekAngka("Ani mengirim HYPE langsung, jumlahPenabung", jar.jumlahPenabung(), 1);
+
+        (bool ok, bytes memory data) = ani.kirimLangsung();
+        harusDitolak("Ani mengirim 0 HYPE langsung", ok, data, abi.encodeWithSignature("JumlahNol()"));
+
+        paksaMasuk(1 ether);
+        kirimLangsung(ani, 2 ether, "Ani mengirim 2 HYPE langsung");
+        cekHype("1 HYPE masuk tanpa menjalankan HypeJar, lalu Ani mengirim 2 HYPE langsung, saldo Ani", jar.saldoDari(address(ani)), 6 ether);
     }
 
     function testCatatanSamaDenganIsiKontrak() public {
@@ -102,6 +113,17 @@ contract HypeJarTest {
         harusBerhasil(apa, ok, data);
     }
 
+    /// HYPE bisa masuk tanpa menjalankan kode penerima. Di sini lewat kontrak sekali pakai yang isinya
+    /// hanya selfdestruct (73 = PUSH20, ff = SELFDESTRUCT). Ditulis sebagai bytecode supaya compiler tidak memberi peringatan.
+    function paksaMasuk(uint256 jumlah) private {
+        uint256 sebelum = address(jar).balance;
+        bytes memory kode = abi.encodePacked(hex"73", address(jar), hex"ff");
+        assembly {
+            pop(create(jumlah, add(kode, 32), mload(kode)))
+        }
+        cekHype("persiapan tes, saldo HYPE kontrak", address(jar).balance, sebelum + jumlah);
+    }
+
     /// Event tidak bisa dibaca kontrak, jadi tes memakai perekam log dari alat tes (nama dan bentuknya sama dengan Foundry).
     function cekEvent(string memory apa, string memory tanda, address penabung, uint256 jumlah) internal {
         Vm.Log[] memory log = VM.getRecordedLogs();
@@ -109,8 +131,14 @@ contract HypeJarTest {
         for (uint256 i = 0; i < log.length; i++) {
             if (log[i].emitter != address(jar) || log[i].topics[0] != keccak256(bytes(tanda))) continue;
             cocok++;
-            require(log[i].topics.length == 2, string.concat(apa, ": alamat penabung di event belum bisa dicari, seharusnya indexed"));
-            require(log[i].topics[1] == bytes32(uint256(uint160(penabung))), string.concat(apa, ": event berisi alamat yang salah"));
+            // topics berisi parameter yang indexed, data berisi sisanya.
+            bytes32 alamat = bytes32(uint256(uint160(penabung)));
+            require(log[i].topics.length > 1, string.concat(apa, ": alamat penabung di event seharusnya indexed, ternyata belum"));
+            require(
+                log[i].topics.length == 2 && keccak256(log[i].data) != keccak256(abi.encode(alamat)),
+                string.concat(apa, ": yang indexed di event seharusnya hanya alamat penabung, ternyata jumlahnya juga atau jumlahnya saja")
+            );
+            require(log[i].topics[1] == alamat, string.concat(apa, ": event seharusnya berisi alamat pemanggilnya, ternyata alamat lain"));
             cekHype(string.concat(apa, ", jumlah di event"), abi.decode(log[i].data, (uint256)), jumlah);
         }
         cekAngka(string.concat(apa, ", banyaknya event ", tanda), cocok, 1);
@@ -126,19 +154,21 @@ contract HypeJarTest {
         if (ok) revert(string.concat(apa, ": seharusnya ditolak dengan ", namaError(harapan), ", ternyata berhasil"));
         if (keccak256(hasil) == keccak256(harapan)) return;
         // Nama error sudah benar, jadi yang berbeda adalah argumennya.
-        string memory ternyata = bytes4(hasil) == bytes4(harapan) ? "error itu berisi argumen yang berbeda" : namaError(hasil);
+        string memory ternyata = bytes4(hasil) == bytes4(harapan) ? "error itu juga tetapi isinya berbeda, periksa argumennya" : namaError(hasil);
         revert(string.concat(apa, ": seharusnya ditolak dengan ", namaError(harapan), ", ternyata ", ternyata));
     }
 
     function namaError(bytes memory data) internal pure returns (string memory) {
         if (data.length == 0) return "revert tanpa pesan";
-        string[9] memory tanda = [
+        string[7] memory tanda = [
             "SedangDijeda()", "JumlahNol()", "SaldoKurang(uint256,uint256)", "KirimGagal(address,uint256)", "MasihTerkunci(uint256)",
-            "KunciTerlaluLama(uint256,uint256)", "BukanPemilik(address)", "Panic(uint256)", "Error(string)"
+            "KunciTerlaluLama(uint256,uint256)", "BukanPemilik(address)"
         ];
         for (uint256 i = 0; i < tanda.length; i++) {
             if (bytes4(data) == bytes4(keccak256(bytes(tanda[i])))) return tanda[i];
         }
+        if (bytes4(data) == bytes4(keccak256("Panic(uint256)"))) return "Panic, error bawaan Solidity";
+        if (bytes4(data) == bytes4(keccak256("Error(string)"))) return "pesan teks, bukan custom error";
         return "error lain yang tidak dikenal tes";
     }
 

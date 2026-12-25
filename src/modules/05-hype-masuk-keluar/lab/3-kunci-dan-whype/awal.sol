@@ -68,12 +68,14 @@ contract HypeJar {
     /// Menarik dalam bentuk WHYPE, untuk penerima yang tidak bisa menerima HYPE langsung.
     function tarikSebagaiWhype(uint256 jumlah) external {
         // TODO 4: catat penarikan, bungkus HYPE menjadi WHYPE, lalu kirim WHYPE-nya ke pemanggil.
+        // Tolak dengan KirimGagal kalau pengiriman WHYPE mengembalikan false.
     }
 
     /// Mengunci celengan pemanggil selama `lama` detik dari sekarang. Bisa diperpanjang, tidak bisa dipersingkat.
     function kunci(uint256 lama) external {
-        // TODO 1: tolak kalau lama lebih dari KUNCI_MAKS.
-        // Hitung waktu buka dari waktu sekarang, tolak kalau lebih cepat dari kunci yang ada, lalu simpan.
+        // TODO 1: tolak dengan KunciTerlaluLama kalau lama lebih dari KUNCI_MAKS.
+        // Hitung waktu buka yang baru dari waktu sekarang. Kalau lebih cepat dari waktu buka yang tersimpan,
+        // tolak dengan MasihTerkunci berisi waktu buka yang tersimpan itu. Kalau tidak, simpan yang baru.
         // Terakhir, terbitkan Dikunci.
     }
 
@@ -126,7 +128,7 @@ contract HypeJar {
     function _catatPenarikan(address penabung, uint256 jumlah) internal {
         if (jumlah == 0) revert JumlahNol();
         Celengan storage c = _celengan[penabung];
-        // TODO 2: tolak kalau waktu buka belum tiba.
+        // TODO 2: tolak dengan MasihTerkunci kalau waktu buka belum tiba. Tepat pada waktu buka, penarikan sudah boleh.
         uint256 tersedia = c.saldo;
         if (jumlah > tersedia) revert SaldoKurang(tersedia, jumlah);
         c.saldo = tersedia - jumlah;

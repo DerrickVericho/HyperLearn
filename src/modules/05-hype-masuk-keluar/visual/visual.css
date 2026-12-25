@@ -1,0 +1,88 @@
+/* Visual modul 5: tarik berulang. */
+.tb-akar { margin: var(--j3) 0; padding: 0.75rem var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.45; }
+/* Class ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman */
+.tb-akar.tb-akar :is(p, ul, ol, h3) { max-width: none; margin: 0; }
+.tb-akar :is(ul, ol) { list-style: none; padding: 0; }
+.tb-akar h3 { font-size: 0.9375rem; line-height: 1.4; }
+.tb-akar :is(small, .tb-kecil) { font-size: 0.875rem; color: var(--tinta-pudar); }
+.tb-akar button { padding: 0.4rem 0.9rem; font-size: 1rem; color: var(--tinta); background: transparent; border: 1px solid var(--tinta); cursor: pointer; }
+.tb-akar button.tb-utama { background: var(--tinta); color: var(--permukaan); }
+.tb-akar button[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
+.tb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.tb-kontrol, .tb-tombol { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem var(--j3); }
+.tb-tombol { gap: var(--j1); }
+.tb-kontrol > b { font-family: var(--huruf-judul); }
+.tb-kontrol fieldset { display: flex; gap: var(--j2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.tb-kontrol legend { float: left; padding: 0; font: 600 1rem/1.45 var(--huruf-judul); }
+.tb-kontrol label { cursor: pointer; white-space: nowrap; }
+.tb-kontrol input { accent-color: var(--tinta); }
+.tb-cerita { min-height: 4.35rem; margin: 0.5rem 0; } /* tiga baris, supaya isi di bawahnya tidak bergeser */
+
+/* Dua warna yang sama di kode dan di tumpukan. Keterangannya di .tb-legenda. */
+.tb-sekarang { background: color-mix(in srgb, var(--sorot) 45%, var(--permukaan)); border-color: var(--tinta); }
+.tb-tunggu { background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--garis) 45%, transparent) 6px 9px) var(--permukaan); }
+
+.tb-isi { display: grid; grid-template-columns: minmax(0, 34rem) minmax(0, 1fr); gap: 0.6rem var(--j3); }
+.tb-angka { grid-column: 1 / -1; }
+.tb-kode { display: grid; align-content: start; gap: 0.4rem; }
+.tb-kode li { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; padding: 0 0.5rem 0 calc(0.5rem + var(--d) * 4ch); border-left: 4px solid transparent; font: 0.875rem/1.4 var(--huruf-kode); }
+.tb-kode li code { font: inherit; overflow-wrap: anywhere; }
+.tb-kode li.tb-sekarang { border-color: var(--tinta); }
+.tb-kode li span { flex: none; font: 600 0.8125rem/1.4 var(--huruf-judul); }
+
+.tb-tumpukan { min-height: 15.25rem; } /* cukup untuk enam panggilan, supaya angka di bawahnya diam di tempat */
+.tb-tumpukan li { padding: 0.25rem 0 0.25rem 0.6rem; border: 1px solid var(--tinta-pudar); border-right: 0; }
+.tb-tumpukan > ol > li { border-right: 1px solid var(--tinta-pudar); }
+.tb-tumpukan li > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; padding: 0.1rem 0.6rem 0.1rem 0; }
+.tb-tumpukan li b { font-family: var(--huruf-judul); }
+.tb-tumpukan li span { font-size: 0.875rem; }
+.tb-tumpukan li em { margin-left: auto; font: 600 0.875rem var(--huruf-judul); }
+.tb-tumpukan li li { background-color: var(--permukaan); }
+.tb-tumpukan li li.tb-sekarang { background-color: color-mix(in srgb, var(--sorot) 45%, var(--permukaan)); }
+.tb-tumpukan .tb-masuk { animation: tb-masuk 0.45s ease-out both; }
+.tb-tumpukan .tb-setelah-koin { animation-delay: 0.85s; }
+.tb-tumpukan .tb-keluar { animation: tb-keluar 0.4s ease-in both; }
+@keyframes tb-masuk { from { max-height: 0; padding-block: 0; border-block-width: 0; opacity: 0; transform: translateX(3rem); } to { max-height: 5rem; } }
+@keyframes tb-keluar { to { opacity: 0; transform: translateX(3rem); } }
+
+.tb-angka { display: grid; grid-template-columns: minmax(0, 34rem) minmax(0, 1fr); gap: 0.35rem var(--j3); }
+.tb-kotak { padding: 0.35rem 0.75rem; border: 1px solid var(--garis); background: var(--latar); }
+.tb-kotak b { font: 600 1.375rem/1.2 var(--huruf-judul); }
+.tb-hype { --lorong: 6rem; position: relative; display: grid; grid-template-columns: 1fr var(--lorong) 1fr; }
+.tb-hype .tb-kotak { padding-bottom: 2.35rem; }
+.tb-koin, .tb-contoh-koin { width: 1.5rem; height: 1.5rem; border-radius: 50%; font: 600 0.875rem/1.5rem var(--huruf-judul); text-align: center; color: var(--permukaan); background: var(--beli); }
+.tb-koin { position: absolute; bottom: 0.5rem; left: calc(0.75rem + var(--n) * 1.8rem); }
+.tb-koin.tb-di-budi { left: calc(50% + var(--lorong) / 2 + 0.75rem + var(--n) * 1.8rem); }
+.tb-koin.tb-gerak { transition: left 0.8s ease-in-out; }
+.tb-panah { display: grid; align-items: end; padding: 0 0.4rem 2.2rem; text-align: center; font: 600 0.875rem var(--huruf-judul); }
+.tb-panah span { position: relative; padding-bottom: 0.2rem; border-bottom: 2px solid var(--tinta); }
+.tb-panah span::after { content: ''; position: absolute; right: 0; bottom: -6px; width: 8px; height: 8px; border: solid var(--tinta); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.tb-catatan dl { display: grid; grid-template-columns: 1fr 1fr; gap: var(--j1); margin: 0; }
+.tb-catatan dt { font-size: 0.875rem; }
+.tb-catatan dd { margin: 0; }
+.tb-banding { grid-column: 1 / -1; min-height: 1.6rem; }
+.tb-banding strong { padding: 0.1rem 0.5rem; color: var(--permukaan); background: var(--tinta); }
+
+.tb-legenda { display: flex; flex-wrap: wrap; gap: 0.25rem var(--j2); font-size: 0.875rem; }
+.tb-legenda i { display: inline-block; width: 1.25rem; height: 1rem; margin-right: 0.4rem; vertical-align: -0.15rem; border: 1px solid var(--tinta-pudar); }
+.tb-legenda .tb-contoh-koin { width: 1.25rem; height: 1.25rem; vertical-align: 0; border: 0; font: 600 0.75rem/1.25rem var(--huruf-judul); }
+
+.tb-akar .tb-sederhana { margin-top: var(--j2); padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+.tb-akar .tb-sederhana ul { padding-left: 1.25rem; list-style: disc; columns: 2; column-gap: var(--j3); }
+.tb-sederhana li { margin-bottom: 0.35rem; break-inside: avoid; }
+
+@media (max-width: 60rem) {
+  .tb-isi, .tb-angka { grid-template-columns: minmax(0, 1fr); }
+  .tb-angka { order: -1; } /* angka dekat dengan tombol */
+  .tb-kode { order: 1; }
+  .tb-tumpukan { min-height: 0; }
+  .tb-kontrol { gap: 0.4rem var(--j2); }
+  .tb-hype { --lorong: 4rem; }
+  .tb-kode li { padding-left: calc(0.5rem + var(--d) * 2ch); font-size: 0.8125rem; }
+  .tb-akar .tb-sederhana ul { columns: 1; }
+}
+/* Tombol ikut terlihat saat pelajar menggulir ke tumpukan dan kode */
+@media (max-width: 60rem) and (min-height: 36rem) {
+  .tb-kontrol { position: sticky; top: 0; z-index: 1; margin: 0 -1rem; padding: 0.4rem 1rem; background: var(--permukaan); border-bottom: 1px solid var(--garis); }
+}

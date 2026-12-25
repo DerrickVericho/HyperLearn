@@ -18,7 +18,8 @@ contract HypeJar {
     mapping(address penabung => Celengan) private _celengan;
     address[] public daftarPenabung;
 
-    // TODO 2: deklarasikan event Disetor, dengan alamat penabung yang bisa dicari dan jumlahnya.
+    // TODO 2: deklarasikan event Disetor(address penabung, uint256 jumlah).
+    // Tandai alamatnya supaya setoran satu penabung bisa dicari dari luar chain.
 
     error BukanPemilik(address pemanggil);
     error SedangDijeda();
@@ -85,7 +86,7 @@ contract HypeJar {
         }
         c.saldo += jumlah;
         totalSimpanan += jumlah;
-        // TODO 2: terbitkan event Disetor.
+        // TODO 2: terbitkan event Disetor, berisi jumlah setoran ini.
     }
 
     function _catatPenarikan(address penabung, uint256 jumlah) internal {
