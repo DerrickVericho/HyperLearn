@@ -1,0 +1,311 @@
+---
+judul: Order book dan perps
+ringkasan: Cara Hyperliquid mencocokkan order, mengurutkan aksi dalam blok, dan melikuidasi posisi.
+tahap: 1
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import OrderBook from './visual/OrderBook.tsx';
+import Likuidasi from './visual/Likuidasi.tsx';
+
+Kamu memasang order jual HYPE di 68.81. Harga di bursa lain tiba-tiba naik, jadi kamu mengirim cancel. Di saat yang sama, orang lain mengirim order untuk membeli milikmu.
+
+Siapa yang menang? Di Hyperliquid, jawabannya tidak hanya bergantung pada siapa yang lebih cepat. Modul ini membongkar aturannya, lalu melihat apa yang terjadi pada posisi yang salah arah.
+
+Leverage, margin, long, dan short dianggap sudah kamu pahami. Isi modul ini mekanisme, bukan saran trading.
+
+## Book yang disimpan di chain
+
+Order book adalah daftar order beli dan jual yang belum terisi. Harga beli tertinggi disebut **best bid**, harga jual terendah disebut **best ask**, dan jarak keduanya disebut **spread**.
+
+Di Hyperliquid, book setiap aset adalah bagian dari state HyperCore, lapisan trading di chain-nya. Order dicocokkan dengan **price-time priority**: harga terbaik dulu, lalu yang lebih dulu antre.
+
+Order yang menunggu di book disebut **maker**. Order yang langsung mengambilnya disebut **taker**. Harga transaksi selalu mengikuti order maker.
+
+Bayangkan dua `heapq` dengan kunci `(harga, id)`. Bedanya, cancel di tengah antrean sering terjadi, dan state-nya disepakati para validator, bukan disimpan satu proses.
+
+### Harga tidak bisa sembarang
+
+**Tick** adalah langkah harga terkecil, **lot** adalah langkah ukuran terkecil. Keduanya ditentukan `szDecimals`, angka yang dimiliki setiap aset. Untuk HYPE perp nilainya 2.
+
+- Ukuran: maksimal `szDecimals` desimal. Untuk HYPE, kelipatan 0.01.
+- Harga: maksimal 5 angka penting **dan** maksimal `6 - szDecimals` desimal. Harga bilangan bulat selalu boleh.
+
+Akibatnya, tick berubah mengikuti harga. Di sekitar 68.8, langkah terkecil HYPE adalah 0.001. Di atas 100, menjadi 0.01.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'HYPE perp punya szDecimals 2. Harga mana yang ditolak?', pilihan: [
+    { teks: '68.822', alasan: 'Ada 5 angka penting dan 3 desimal, jadi valid.' },
+    { teks: '68.8225', benar: true, alasan: 'Ada 6 angka penting. Jumlah desimalnya masih boleh, tetapi kedua syarat harus terpenuhi.' },
+    { teks: '123456', alasan: 'Harga bilangan bulat selalu boleh.' },
+    { teks: '68.8200', alasan: 'Nol di belakang tidak dihitung, jadi sama dengan 68.82.' },
+  ] },
+]} />
+
+Saat menulis bot, simpan harga sebagai string atau `Decimal`. Dengan `float`, pembulatan kecil bisa membuat order ditolak.
+
+### Tiga cara order bersikap
+
+Bedanya terletak pada apa yang terjadi saat order pertama kali menyentuh book.
+
+| Tipe | Kalau bisa langsung match | Sisanya |
+|---|---|---|
+| **GTC** (good til canceled) | Match | Antre |
+| **IOC** (immediate or cancel) | Match | Dibatalkan |
+| **ALO** (add liquidity only, atau post only) | Ditolak seluruhnya | Tidak pernah match saat masuk, jadi seluruhnya antre |
+
+## Percobaan 1: pasang order
+
+Mulai dari mode biasa. Mode satu blok dipakai nanti.
+
+<OrderBook client:only="react" />
+
+Tekan reset sebelum setiap percobaan. Tulis tebakanmu dulu, baru kirim.
+
+**Menyapu book.** Kirim GTC beli 20 di 68.83. Berapa yang terisi, dan ke mana sisanya?
+
+<details>
+<summary>Cek hasil</summary>
+
+Terisi 18: 8 di harga 68.82 dan 10 di 68.83. Harga rata-ratanya 68.825556. Sisa 2 antre di 68.83, jadi ordermu sekarang menjadi best bid.
+
+</details>
+
+**Sisa yang hilang.** Reset, lalu kirim IOC jual 30 di 68.79. Terisi 18 juga, tetapi sisa 12 dibatalkan dan tidak pernah masuk book.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Best bid 68.80, best ask 68.82. Kamu mengirim ALO beli di 68.82. Apa yang terjadi?', pilihan: [
+    { teks: 'Terisi di 68.82 sebagai taker', alasan: 'Itu perilaku GTC atau IOC.' },
+    { teks: 'Antre di 68.82 di belakang order jual', alasan: 'Bid tidak bisa antre di harga ask yang masih ada, karena keduanya akan match.' },
+    { teks: 'Ditolak dengan BadAloPx', benar: true, alasan: 'Harga beli yang sama dengan best ask sudah dianggap menyeberang.' },
+    { teks: 'Digeser otomatis ke 68.81', alasan: 'ALO dibatalkan, bukan diubah harganya.' },
+  ] },
+]} />
+
+**Buktikan.** Reset, kirim ALO beli 2 di 68.82, lalu ulangi di 68.81.
+
+**Antrean itu nyata.** Reset, lalu kirim ALO beli 2 di 68.80. Ada 10 HYPE di depanmu. Ganti pengirim menjadi Tara dan kirim GTC jual 11 di 68.80. Kamu hanya kebagian 1, karena dua order lain datang lebih dulu.
+
+**Rusak.** Reset, lalu cari penyebab setiap penolakan ini:
+
+- beli 1 di 68.8225
+- beli 0.14 di 68.82, yang nilainya di bawah minimum $10
+- IOC beli 1 di 68.81, saat tidak ada penjual di harga itu
+
+Lalu coba menabrak order sendiri: ALO jual 5 di 68.81, disusul GTC beli 6 di 68.82. Order jualmu dibatalkan tanpa transaksi, dan order belimu lanjut ke penjual berikutnya. Aturan ini disebut **self-trade prevention**.
+
+### Bandingkan dengan book asli
+
+Tekan "Muat book HYPE asli". Ordermu tetap hanya ada di halaman ini.
+
+API publik memberi total ukuran per level, bukan ukuran setiap order. Karena itu simulasi menggabungkan satu level menjadi satu order. Coba IOC kecil, lalu yang besar, dan perhatikan harga rata-ratanya bergeser. Selisih itu disebut **slippage**.
+
+## Satu blok, tiga kelompok
+
+Kembali ke pertanyaan awal. Transaksi yang masuk chain dikelompokkan dalam **bundle**, dan satu blok bisa memuat beberapa bundle. Di dalam setiap bundle, aksi diurutkan seperti ini:
+
+1. Aksi yang tidak mengirim GTC atau IOC, misalnya order ALO dan aksi non-order.
+2. Cancel.
+3. Aksi yang mengirim minimal satu GTC atau IOC.
+
+Di dalam satu kelompok, urutannya mengikuti usulan **block proposer**, validator yang menyusun blok itu.
+
+Bentuknya mirip `sorted(aksi, key=kelompok)`, karena `sorted` di Python stabil. Bedanya, urutan awalnya ditentukan proposer, bukan jam kamu mengirim.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Dalam satu bundle datang berurutan: IOC beli dari Tara, cancel order jual milikmu, lalu ALO jual barumu. Apa urutan eksekusinya?', pilihan: [
+    { teks: 'IOC, cancel, ALO', alasan: 'Itu urutan datang.' },
+    { teks: 'Cancel, ALO, IOC', alasan: 'Tebakan yang umum, tetapi ALO ada di kelompok sebelum cancel.' },
+    { teks: 'ALO, IOC, cancel', alasan: 'Kalau begini, IOC masih bisa mengambil quote lama yang ingin kamu tarik.' },
+    { teks: 'ALO, cancel, IOC', benar: true, alasan: 'Aksi tanpa GTC atau IOC dulu, lalu cancel, lalu aksi dengan GTC atau IOC.' },
+  ] },
+]} />
+
+## Percobaan 2: jalankan satu blok
+
+Naik ke simulasi tadi dan pindah ke mode satu blok. Setiap skenario dijalankan dua kali, yaitu menurut urutan datang dan urutan Hyperliquid.
+
+**Skenario "Quote basi".** Quote adalah harga yang dipasang market maker, pihak yang terus menawarkan harga beli dan jual. Quote menjadi basi saat harga wajar sudah bergerak, tetapi ordernya belum ditarik.
+
+Menurut urutan datang, Tara mengambil 5 HYPE milikmu di 68.81 dan cancel-mu gagal. Menurut urutan Hyperliquid, cancel-mu jalan dulu. Tara hanya mendapat 8 dari penjual lain di 68.82.
+
+Inilah alasan desainnya. Kalau quote basi lebih jarang diambil taker cepat, market maker bisa memasang spread yang lebih rapat. Biayanya ditanggung taker yang strateginya mengandalkan kecepatan.
+
+**Skenario "Cancel dan ALO".** Tebak dulu: Ana dan Budi membatalkan semua order jual di 68.82, lalu kamu mengirim ALO beli di harga itu. Apakah diterima?
+
+<details>
+<summary>Cek hasil</summary>
+
+Ditolak. ALO kamu dieksekusi saat kedua order jual itu masih ada. Setelah itu baru keduanya dibatalkan.
+
+</details>
+
+**Skenario "GTC kehilangan antrean".** Kamu datang lebih dulu dengan GTC, Kiki menyusul dengan ALO di harga yang sama. Kiki tetap di depan, karena GTC masuk kelompok 3 walaupun tidak menyeberang.
+
+### Yang tidak dijamin
+
+- Urutan ini berlaku per bundle. Cancel yang masuk bundle berikutnya tetap bisa terlambat.
+- Satu aksi bisa berisi banyak order. Satu GTC atau IOC di dalamnya memindahkan seluruh aksi ke kelompok 3.
+- Prioritas waktu punya pengecualian. Trader bisa membayar **priority fee**, dan ALO yang baru antre kurang dari 400 ms bisa disalip ALO yang membayar lebih tinggi.
+
+Ada juga aksi **modify**, yang mengganti order lama dengan yang baru. Kelompoknya mengikuti order baru: modify ke ALO masuk kelompok 1, modify ke GTC atau IOC masuk kelompok 3.
+
+## Tiga harga untuk satu aset
+
+| Harga | Asalnya | Dipakai untuk |
+|---|---|---|
+| Transaksi terakhir | Match terakhir di book | Salah satu bahan mark |
+| **Oracle price** | Harga spot dari beberapa bursa, digabung para validator | Funding |
+| **Mark price** | Median tiga perkiraan harga | Margin, likuidasi, TP/SL, unrealized PnL |
+
+Oracle dan mark diperbarui sekitar setiap 3 detik. Tiga bahan mark adalah:
+
+- oracle ditambah rata-rata bergerak dari selisih harga Hyperliquid dan oracle
+- median dari best bid, best ask, dan transaksi terakhir
+- median berbobot dari harga perp di bursa lain
+
+Contoh dengan angka buatan: bid 68.80, ask 68.82, dan ada transaksi aneh di 69.50. Bahan kedua menjadi `median(68.80, 68.82, 69.50) = 68.82`. Kalau dua bahan lain 68.818 dan 68.795, mark-nya 68.818. Transaksi aneh itu tersaring dua kali.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Satu transaksi kecil terjadi jauh di atas harga wajar. Apa pengaruhnya ke likuidasi posisi short?', pilihan: [
+    { teks: 'Pengaruhnya kecil, karena harga itu hanya masuk median di dalam salah satu bahan mark', benar: true, alasan: 'Setelah itu masih diambil median lagi dengan dua bahan lain.' },
+    { teks: 'Short langsung dilikuidasi di harga transaksi itu', alasan: 'Likuidasi memakai mark price, bukan transaksi terakhir.' },
+    { teks: 'Tidak mungkin ada pengaruh, karena mark selalu sama dengan oracle', alasan: 'Oracle hanya bagian dari salah satu bahan mark.' },
+    { teks: 'Likuidasi berhenti sampai harga normal', alasan: 'Docs tidak menyebut mekanisme seperti itu.' },
+  ] },
+]} />
+
+## Funding setiap jam
+
+Perp tidak punya tanggal jatuh tempo, jadi harganya bisa menjauh dari spot. **Funding** adalah pembayaran antar-trader yang menariknya kembali. Rate positif berarti long membayar short.
+
+Bahan utamanya **premium**, yaitu selisih relatif harga perp terhadap oracle, dirata-rata selama satu jam.
+
+```python
+def clamp(x, bawah, atas):
+    return max(bawah, min(atas, x))
+
+rate_8_jam = premium + clamp(0.0001 - premium, -0.0005, 0.0005)
+rate_per_jam = rate_8_jam / 8      # dibatasi 0.5% per jam
+bayar = ukuran * oracle * rate_per_jam
+```
+
+Angka `0.0001` adalah komponen bunga. Selama premium antara -0.04% dan 0.06%, hasilnya selalu 0.01% per 8 jam, atau 0.00125% per jam. Long 100 HYPE pada oracle 68.798 berarti membayar sekitar 0.086 USDC untuk jam itu.
+
+Contoh asli: ETH pada 25 Desember 2026 pukul 13:00 UTC punya premium -0.0470%, tetapi rate-nya tetap positif, 0.00037% per jam. Bagian `clamp` menambahkan sampai 0.05%, sedikit lebih besar dari premium negatifnya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Rata-rata premium satu jam adalah 1%. Berapa funding rate untuk jam itu?', pilihan: [
+    { teks: '1%', alasan: 'Itu premium, belum melewati rumus.' },
+    { teks: '0.95%', alasan: 'Itu rate 8 jam. Contoh di docs juga berhenti di angka ini.' },
+    { teks: '0.5%', alasan: 'Itu batas maksimum per jam, dan hasilnya masih di bawah batas.' },
+    { teks: '0.11875%', benar: true, alasan: 'Rate 8 jam adalah 1% dikurangi 0.05%, lalu dibagi 8.' },
+  ] },
+]} />
+
+## Dari sehat sampai likuidasi
+
+**Equity** posisi adalah margin ditambah untung atau dikurangi rugi yang belum direalisasi. **Maintenance margin** adalah batas bawahnya, yaitu setengah dari initial margin pada leverage maksimum aset. HYPE maksimal 10x, jadi batasnya 5% dari nilai posisi saat ini.
+
+Untuk posisi HYPE di atas 20 juta USDC, bagian yang lewat batas itu memakai 10%.
+
+Saat mark memburuk, posisi melewati tahap ini:
+
+| Kondisi equity | Yang terjadi |
+|---|---|
+| Di bawah maintenance margin | Market order dikirim ke book. Sisa margin tetap milikmu |
+| Di bawah 2/3 maintenance margin, dan book gagal menutup | **Backstop**: posisi dan marginnya diambil liquidator vault |
+| Negatif | **ADL** (auto-deleveraging): posisi lawan yang untung ditutup paksa |
+
+Liquidator vault adalah bagian dari HLP, vault milik protokol. ADL memilih lawan berdasarkan unrealized PnL dan leverage, supaya platform tidak menanggung utang buruk.
+
+Harga likuidasi bisa dihitung sejak awal. Untuk posisi isolated:
+
+```python
+# arah: 1 untuk long, -1 untuk short
+harga_likuidasi = entry * (arah - 1 / leverage) / (arah - 0.05)
+```
+
+Long 10x dari 100 dilikuidasi di 94.74. Short 10x dari 100 dilikuidasi di 104.76. Jaraknya tidak sama, karena nilai posisi short membesar saat merugi dan maintenance margin ikut naik.
+
+## Percobaan 3: geser harganya
+
+<Likuidasi client:only="react" />
+
+Pasang long, entry 100, ukuran 10, leverage 10x. Geser mark ke 95: masih aman. Geser ke 94: equity 40 sudah di bawah maintenance margin 47.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Posisi yang sama: long 10 HYPE di 100, isolated 10x. Mark langsung turun ke 93 dan book gagal menutup posisi. Berapa yang kembali ke trader?', pilihan: [
+    { teks: '30 USDC, sebesar equity', alasan: 'Equity memang 30, tetapi pada backstop marginnya ikut pindah ke liquidator vault.' },
+    { teks: '0 USDC', benar: true, alasan: 'Maintenance margin 46.5, jadi batas backstop 31. Equity 30 sudah di bawahnya.' },
+    { teks: '46.5 USDC, sebesar maintenance margin', alasan: 'Maintenance margin adalah batas, bukan uang yang disisihkan untuk trader.' },
+    { teks: 'Minus 70 USDC, sebesar kerugian', alasan: 'Kerugian 70 sudah dikurangkan dari margin 100. Trader tidak ditagih tambahan.' },
+  ] },
+]} />
+
+**Bandingkan dua skenario.** Jalankan skenario "Posisi kecil, mark 94" dengan slippage 0.5% dan terisi penuh. Trader menerima 35.30. Lalu buka "Backstop, mark 93": trader menerima 0.
+
+**Posisi besar.** Di atas 100 ribu USDC, order likuidasi pertama hanya 20% dari posisi. Buka skenario "Posisi besar, mark 94", lalu jalankan dengan slippage 0%, 1%, dan 2%. Buka ulang skenarionya setiap kali. Pada slippage berapa posisi belum selamat?
+
+<details>
+<summary>Cek hasil</summary>
+
+Pada 2%. Equity menjadi 7248, sedangkan maintenance margin 7520. Sesudah likuidasi sebagian ada cooldown 30 detik, dan selama itu order berikutnya untuk seluruh posisi. Kirim sekali lagi untuk melihatnya: trader menerima 4240.
+
+</details>
+
+**Rusak.** Cari leverage yang membuat long tidak punya harga likuidasi. Lalu coba leverage yang sama untuk short. Kenapa hasilnya berbeda?
+
+<details>
+<summary>Cek hasil</summary>
+
+Long 1x sudah membayar penuh, dan harga tidak bisa turun di bawah nol. Short 1x tetap bisa dilikuidasi, di sekitar 190.48, karena kenaikan harga tidak punya batas.
+
+</details>
+
+### Kalau marginnya cross
+
+Simulasi tadi memakai **isolated**: margin hanya menopang satu posisi. Pada **cross**, seluruh nilai akun cross menopang semua posisi cross. Backstop pada akun cross juga mengambil semua posisi cross beserta marginnya.
+
+Contoh: akun 300 USDC dengan satu posisi, long 10 HYPE di 100. Maintenance margin-nya 50, jadi:
+
+```python
+100 - (300 - 50) / 10 / (1 - 0.05)   # 73.68
+```
+
+Perhatikan bahwa leverage tidak muncul di rumus itu.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Pada akun cross itu, leverage diubah dari 5x ke 10x tanpa mengubah ukuran. Apa yang terjadi pada harga likuidasi?', pilihan: [
+    { teks: 'Tetap di sekitar 73.68', benar: true, alasan: 'Rumus cross memakai nilai akun, ukuran, dan maintenance margin aset.' },
+    { teks: 'Mendekati entry, karena leverage lebih tinggi', alasan: 'Itu berlaku untuk isolated, karena margin awalnya lebih kecil.' },
+    { teks: 'Menjauhi entry, karena margin terpakai lebih kecil', alasan: 'Seluruh nilai akun cross tetap menopang posisi.' },
+    { teks: 'Menjadi 94.74', alasan: 'Itu harga likuidasi isolated 10x.' },
+  ] },
+]} />
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="02-order-book-perps:1" tanya="Kenapa Hyperliquid menjalankan cancel sebelum IOC, dan siapa yang dirugikan?" poin={[
+  'Maker bisa menarik quote basi sebelum diambil taker cepat, sehingga spread bisa lebih rapat.',
+  'Yang dirugikan adalah taker yang strateginya mengandalkan kecepatan.',
+  'ALO berjalan sebelum cancel, jadi quote baru bisa ditolak oleh order yang sebentar lagi dibatalkan.',
+  'Urutan ini berlaku per bundle, jadi cancel tidak dijamin selalu menang.',
+]} />
+
+<Wawancara client:only="react" id="02-order-book-perps:2" tanya="Bot kamu memasang ulang quote dan sering menerima BadAloPx saat harga bergerak cepat. Bagaimana kamu mencari penyebabnya?" poin={[
+  'Bandingkan best bid dan best ask di pesan error dengan book yang dipakai bot. Datanya mungkin sudah tua.',
+  'Periksa arah pembulatan ke tick: bid ke bawah, ask ke atas.',
+  'ALO dieksekusi sebelum cancel dalam bundle yang sama, jadi order lawan mungkin masih ada.',
+  'Mengganti ke GTC bukan perbaikan, karena order bisa menjadi taker.',
+]} />
+
+<Wawancara client:only="react" id="02-order-book-perps:3" tanya="Jelaskan perjalanan sebuah posisi dari sehat sampai ADL, dan siapa yang menanggung risiko di setiap tahap." poin={[
+  'Pemicunya mark price, bukan transaksi terakhir.',
+  'Di bawah maintenance margin, market order dikirim ke book. Untuk posisi di atas 100 ribu USDC, 20% dulu.',
+  'Di bawah 2/3 maintenance margin tanpa likuidasi yang berhasil, liquidator vault mengambil posisi dan marginnya.',
+  'Saat nilai akun atau posisi isolated negatif, posisi lawan yang untung ditutup lewat ADL.',
+  'Risikonya berpindah dari trader, ke HLP, lalu ke lawan yang sedang untung.',
+]} />

@@ -64,6 +64,7 @@ Setelah modul ini, pelajar bisa:
 | Untuk aset yang spot utamanya di Hyperliquid (contoh docs: HYPE), sumber luar tidak dipakai sampai likuiditasnya cukup | HL/hypercore/oracle | 2026-12-25 |
 | Mark price adalah median dari: (a) oracle + EMA 150 detik dari selisih mid dan oracle, (b) median best bid, best ask, dan transaksi terakhir, (c) weighted median harga mid perp di Binance, OKX, Bybit, Gate IO, MEXC | HL/trading/robust-price-indices | 2026-12-25 |
 | Kalau tepat dua dari tiga input tersedia, EMA 30 detik dari input (b) ikut masuk median | HL/trading/robust-price-indices | 2026-12-25 |
+| Mark price diperbarui setiap kali validator menerbitkan oracle price baru, jadi keduanya sekitar tiap 3 detik | HL/trading/robust-price-indices | 2026-12-25 |
 | Mark dipakai untuk margin, likuidasi, TP/SL, dan unrealized PnL. Oracle dipakai untuk funding | HL/trading/robust-price-indices | 2026-12-25 |
 | `F = P + clamp(0.0001 - P, -0.0005, 0.0005)` adalah rate 8 jam. Yang dibayar tiap jam `F / 8`. `P` disampel tiap 5 detik dan dirata-rata selama satu jam | HL/trading/funding | 2026-12-25 |
 | Rumus itu cocok dengan 14 hari `fundingHistory` HYPE, ETH, dan BTC (336 jam per aset, selisih maksimum 5e-11) | API `fundingHistory` | 2026-12-25 |
@@ -223,7 +224,7 @@ Validasi dan pengecekan ALO dilakukan saat aksi mendapat giliran, bukan saat dim
 | Order baru Kamu | #10 antre di 68.84 | #10 antre di 68.84 |
 | Best bid / ask | 68.80 / 68.82 | 68.80 / 68.83 |
 
-**BL2, ALO jalan sebelum cancel.** Aksi datang: Ana cancel #1; Budi cancel #2; Kamu ALO beli 3 di 68.82.
+**BL2, cancel dan ALO.** Aksi datang: Ana cancel #1; Budi cancel #2; Kamu ALO beli 3 di 68.82.
 
 | | Urutan datang | Urutan Hyperliquid |
 |---|---|---|
