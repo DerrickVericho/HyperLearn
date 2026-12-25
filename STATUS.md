@@ -10,7 +10,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 
 | # | Modul | Fase | Status |
 |---|---|---|---|
-| 1 | Peta Hyperliquid | 2 | dibuat |
+| 1 | Peta Hyperliquid | 2 | diuji |
 | 2 | Order book dan perps | 1 | siap-dicoba |
 | 3 | Staking dan HIP | 2 | antre |
 | 4 | Solidity untuk orang Python | 1 | siap-dicoba |
@@ -47,5 +47,5 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 
 - **Modul 5:** pelajaran, tiga lab, dan visual selesai. Sedang diuji sebagai pemula.
 - **Modul 6:** brief sedang ditulis. Mesin sudah bisa mengimpor OpenZeppelin.
-- **Modul 1:** brief diterima. Pelajaran dan dua visual sedang dibuat. Modul 13 nanti memuat bagian singkat CCTP.
+- **Modul 1:** pelajaran dan dua visual selesai. Sedang diuji sebagai pemula. Modul 13 nanti memuat bagian singkat CCTP.
 - **Sesudahnya:** modul 3, lalu Fase 3.

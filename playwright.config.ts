@@ -5,6 +5,7 @@ import { defineConfig } from '@playwright/test';
 const situs = process.env.SITUS;
 
 export default defineConfig({
+  workers: 4, // pemeriksaan lain berjalan bersamaan, jadi jangan memakai semua inti
   testDir: 'tes',
   testMatch: '*.halaman.ts',
   timeout: 30_000,

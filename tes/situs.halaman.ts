@@ -103,6 +103,7 @@ test('kuis, wawancara, dan tanda selesai', async ({ page }) => {
 test('dua penjelajah untuk kontrak yang sama tidak saling mengganggu', async ({ page }) => {
   await page.goto('/modul/04-solidity-untuk-python/');
   const semua = page.getByRole('region', { name: 'Penjelajah PapanPoin' });
+  await expect(semua).toHaveCount(2); // urutan muncul tidak tentu, jadi nth() baru bisa dipercaya setelah keduanya ada
   for (const i of [0, 1]) await semua.nth(i).getByRole('button', { name: 'Deploy PapanPoin' }).click();
   await expect(semua.nth(1).getByRole('radio', { name: 'Ani' })).toBeChecked();
   await expect(semua.nth(0).getByRole('radio', { name: 'Ani' })).toBeChecked();

@@ -1,0 +1,326 @@
+---
+judul: Peta Hyperliquid
+ringkasan: Mengikuti satu aksi dari wallet sampai tercatat di blok, lalu melihat blok aslinya.
+tahap: 1
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import Perjalanan from './visual/Perjalanan.tsx';
+import BlokAsli from './visual/BlokAsli.tsx';
+
+Dari satu wallet, kamu mengirim dua permintaan. Yang pertama membeli HYPE di order book. Yang kedua menyetor HYPE ke sebuah program yang dipasang orang lain di Hyperliquid.
+
+Keduanya masuk ke blockchain yang sama. Namun biaya, jalur, dan cara gagalnya berbeda. Di akhir halaman ini, kamu bisa menunjuk di mana setiap hal itu terjadi.
+
+Ini peta, jadi detailnya ada di modul lain. Tidak ada saran trading di sini.
+
+## Blockchain untuk backend developer
+
+Blockchain adalah database yang salinannya dipegang banyak komputer. Setiap komputer itu disebut **node**. Tidak ada satu server pusat yang memutuskan isinya.
+
+Baca tabel ini dari atas, karena setiap baris memakai istilah sebelumnya.
+
+| Istilah | Mirip apa | Di mana kemiripannya berhenti |
+|---|---|---|
+| **State** | Isi database: saldo, posisi, order book | Setiap node menghitung salinannya sendiri |
+| **Transaksi** | Request POST yang mengubah state | Semua orang bisa membacanya, dan tidak bisa dihapus |
+| **Blok** | Satu batch transaksi yang diterapkan berurutan | Urutannya disepakati banyak pihak, bukan satu server |
+| **Wallet** | Pasangan kunci. **Alamat**-nya mirip user ID | Asetmu ada di state, bukan di dalam wallet. Tidak ada reset password |
+| **Tanda tangan** | Bukti siapa pengirimnya, seperti token di header | Token berlaku untuk banyak request. Tanda tangan hanya sah untuk satu isi transaksi |
+| **Nonce** | Idempotency key: transaksi yang sama tidak bisa dijalankan dua kali | Bukan UUID acak, melainkan angka. Di beberapa tempat harus berurutan |
+| **Smart contract**, atau kontrak | Kode service beserta datanya | Dipasang di blockchain, dan siapa saja bisa memanggilnya |
+| **Gas** | Biaya komputasi, dihitung per operasi | Yang membayar pengirim transaksi, bukan pemilik service |
+
+Membaca state itu gratis dan tidak butuh wallet. Yang butuh tanda tangan adalah menulis.
+
+Ada satu pengecualian soal biaya: order di Hyperliquid tidak memakai gas. Penahan spam di sini antara lain kuota request per alamat.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Saldo Ani 100. Ia menandatangani dua transaksi yang sama-sama sah: kirim 80 ke Budi, dan kirim 50 ke Citra. Keduanya masuk blok yang sama. Apa yang menentukan siapa yang menerima uang?', pilihan: [
+    { teks: 'Jam di laptop Ani saat menandatangani', alasan: 'Jam pengirim bisa diatur sesuka hati, jadi tidak bisa dipakai sebagai penentu.' },
+    { teks: 'Tidak ada, keduanya batal karena bertentangan', alasan: 'Transaksi dijalankan satu per satu, jadi yang pertama tidak tahu soal yang kedua.' },
+    { teks: 'Urutan keduanya di dalam blok', benar: true, alasan: 'Yang pertama berhasil, yang kedua kekurangan saldo. Karena itu semua node harus sepakat soal urutan, bukan cuma isi.' },
+    { teks: 'Tidak ada, keduanya berhasil dan saldo Ani menjadi -30', alasan: 'Setiap transaksi diperiksa terhadap state terbaru saat dijalankan.' },
+  ] },
+]} />
+
+## Siapa yang menentukan urutan
+
+Sebagian node ikut memilih blok berikutnya. Node ini disebut **validator**. Bobot suaranya adalah **stake**, yaitu jumlah HYPE yang dikunci pemiliknya untuk mendukung validator itu.
+
+1. Satu validator mendapat giliran mengusulkan blok. Ia disebut **proposer**, dan peluangnya sebanding dengan stake.
+2. Validator lain memberi suara.
+3. Kalau suara mencapai **quorum**, yaitu **lebih dari 2/3 total stake**, blok menjadi **committed**. Urutannya final, jadi kamu tidak perlu menunggu konfirmasi tambahan.
+4. Setelah itu, setiap node menjalankan transaksinya dan mendapat hasil yang sama.
+
+Aturan kesepakatan ini disebut **konsensus**, dan versi Hyperliquid bernama **HyperBFT**. Perhatikan urutannya: konsensus menetapkan urutan dulu, lalu eksekusi menentukan berhasil atau tidaknya.
+
+Tanpa quorum, blok baru berhenti dibuat. Mirip Raft yang kehilangan mayoritas. Bedanya, Raft hanya mengantisipasi node yang mati. HyperBFT juga tahan terhadap validator yang berbohong, selama porsinya kurang dari 1/3 stake.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Empat validator punya stake 40, 30, 20, dan 10. Kelompok mana yang cukup untuk membuat blok committed?', pilihan: [
+    { teks: '40 dan 30', benar: true, alasan: '70 dari 100, lebih dari 2/3. Yang dihitung stake, bukan jumlah validator.' },
+    { teks: '30, 20, dan 10', alasan: 'Tiga dari empat validator, tetapi stake-nya hanya 60 dari 100.' },
+    { teks: '40 dan 20', alasan: '60 dari 100 adalah mayoritas biasa, belum lebih dari 2/3.' },
+    { teks: 'Hanya keempatnya bersama-sama', alasan: 'Kalau begitu, satu validator yang mati sudah menghentikan blockchain.' },
+  ] },
+]} />
+
+**Pikirkan dengan data asli.** Pada 25 Desember 2026 ada 27 validator aktif. Lima di antaranya bernama Hyper Foundation, dengan total 47.5% stake. Apa artinya untuk quorum?
+
+<details>
+<summary>Cek hasil</summary>
+
+Tanpa kelimanya, sisa stake hanya 52.5%, jadi quorum tidak tercapai. Sebaliknya, kelimanya saja juga belum cukup. Jumlah validator tidak menceritakan semuanya. Sebaran stake juga perlu dilihat.
+
+</details>
+
+## Satu state, dua bagian
+
+Blockchain Hyperliquid sendiri disebut **L1**. State-nya terbagi dua:
+
+| | **HyperCore** | **HyperEVM** |
+|---|---|---|
+| Isinya | Order book, margin, posisi, staking | Smart contract dan saldonya |
+| Yang bisa kamu lakukan | Aksi yang sudah disediakan: order, cancel, transfer | Memasang kode buatanmu |
+| Cara memanggil | API Hyperliquid | **JSON-RPC**, format API yang juga dipakai Ethereum |
+| Biaya | Bebas gas. Ada fee trading saat order terisi | Gas, dibayar dengan HYPE |
+| Bloknya | Blok L1, belasan per detik saat diukur | Blok kecil tiap 1 detik, blok besar tiap 1 menit |
+
+EVM adalah mesin yang menjalankan smart contract, awalnya dari Ethereum. HyperEVM **bukan blockchain terpisah**. Bloknya dibuat sebagai bagian dari eksekusi L1 dan diamankan validator yang sama, tetapi punya deret nomor sendiri.
+
+Smart contract terhubung ke HyperCore lewat tiga jalur:
+
+- **Baca.** Lewat **read precompile**, alamat khusus yang menjawab isi HyperCore, misalnya harga. Dibahas di modul 12.
+- **Kirim aksi.** Lewat **CoreWriter**, kontrak bawaan yang menitipkan aksi seperti order ke HyperCore. Dibahas di modul 13.
+- **Pindah token.** Misalnya HYPE dari HyperCore ke HyperEVM. Juga di modul 13.
+
+Bayangkan dua service di atas satu database. Batasnya: smart contract tidak bisa mengubah tabel milik HyperCore secara langsung. Ia hanya bisa menitipkan aksi.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Smart contract buatanmu membaca harga HYPE dari HyperCore. Siapa lagi yang harus kamu percaya, selain validator yang sudah menjalankan kontrakmu?', pilihan: [
+    { teks: 'Operator bridge, perantara yang menghubungkan dua blockchain', alasan: 'Keduanya bagian dari satu state, jadi tidak ada bridge di antaranya.' },
+    { teks: 'API server yang mengirim harga ke kontrak', alasan: 'Kontrak membaca lewat read precompile saat dijalankan, bukan lewat HTTP.' },
+    { teks: 'Validator khusus HyperEVM', alasan: 'HyperEVM memakai konsensus yang sama dengan HyperCore.' },
+    { teks: 'Tidak ada pihak tambahan', benar: true, alasan: 'Harga itu bagian dari state yang diamankan validator yang sama. Mutu harganya tetap perlu kamu nilai, dan itu bahan modul 2 dan 10.' },
+  ] },
+]} />
+
+## Percobaan 1: ikuti satu aksi
+
+Tiga istilah lagi sebelum mulai:
+
+- **Mempool**: antrean transaksi yang belum masuk blok.
+- **Receipt**: catatan hasil sebuah transaksi EVM, termasuk statusnya dan gas yang terpakai.
+- **Gwei**: satuan kecil untuk biaya gas. 1 HYPE adalah 1 miliar gwei.
+
+Pilih aksi, tebak hasilnya, lalu tekan "Langkah berikutnya" sampai selesai. Biarkan semua validator menyala dulu.
+
+<Perjalanan client:only="react" />
+
+**"Order beli 2 HYPE, harga maksimal 68.82".** Bagian state mana yang akan berubah?
+
+<details>
+<summary>Cek hasil</summary>
+
+Hanya HyperCore. Posisimu menjadi 2, dan order Ana tersisa 3. HYPE di wallet HyperEVM tetap 3, karena order tidak memakai gas.
+
+</details>
+
+**"Order IOC beli 2 HYPE, harga maksimal 68.81".** IOC berarti isi sekarang atau batal. Penjual termurah ada di 68.82. Apakah order ini tetap tercatat di blok?
+
+<details>
+<summary>Cek hasil</summary>
+
+Ya. Validator menyepakati urutannya dulu. Penolakan baru terjadi saat HyperCore menjalankannya.
+
+</details>
+
+**"Setor 1 HYPE ke kontrak".** Di blok mana transaksi ini pertama kali muncul?
+
+<details>
+<summary>Cek hasil</summary>
+
+Di blok L1. Setelah itu ia menunggu blok HyperEVM berikutnya, dan baru di sana kontraknya dijalankan. Wallet menjadi 1.999995 HYPE: berkurang 1 untuk setoran dan 0.000005 untuk gas.
+
+</details>
+
+**"Tarik 5 HYPE dari kontrak".** Lihat dulu saldo kontraknya. Berapa HYPE di wallet-mu sesudahnya?
+
+<details>
+<summary>Cek hasil</summary>
+
+2.999997. Kontrak hanya punya 2 HYPE, jadi ia **revert**: membatalkan semua perubahan yang dibuatnya. Gas-nya tetap dibayar, karena komputasinya sudah dikerjakan.
+
+</details>
+
+**"Kontrak mengirim order beli 2 HYPE di 68.82".** Saat receipt keluar, apakah ordernya sudah terisi?
+
+<details>
+<summary>Cek hasil</summary>
+
+Belum. Receipt sudah sukses, tetapi order Ana masih utuh. Aksi dari CoreWriter sengaja ditunda, bisa sampai beberapa detik, lalu dijalankan HyperCore.
+
+</details>
+
+### Rusak
+
+Tekan "Ulangi" sebelum setiap percobaan, karena validator terkunci setelah blok committed.
+
+1. Buat aksi tertahan dengan mematikan validator sesedikit mungkin.
+2. Cari tiga validator yang cukup tanpa dua lainnya.
+3. Pilih lagi aksi terakhir, lalu hapus centang "Kontrak punya akun di HyperCore". Apa yang berubah, dan apa yang tetap?
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Cukup matikan A. Empat validator tersisa memegang 60 dari 90, tepat 2/3. Quorum butuh lebih dari itu.
+2. A, B, dan C, dengan 70 dari 90.
+3. Receipt tetap sukses dan gas tetap terpakai. Namun HyperCore menolak ordernya, karena akun pengirim harus sudah ada sebelum blok HyperEVM dibuat.
+
+</details>
+
+### Tiga arti "gagal"
+
+| Gagal di mana | Contoh | Ada di blok? | Gas | Cara mengetahuinya |
+|---|---|---|---|---|
+| Sebelum masuk blok | Tanda tangan salah, HYPE kurang untuk gas | Tidak | Tidak terpakai | Error langsung dari server |
+| Di HyperCore | IOC tanpa lawan | Umumnya ya | Tidak ada | Ada `error` di dalam `statuses` |
+| Di HyperEVM | Kontrak revert | Ya | Tetap terpakai | `status` receipt `0x0` |
+
+Kenapa "umumnya"? Sebagian error order sudah diperiksa sebelum order masuk blok. Tahap ini disebut **pre-validation**. Kalau kamu mengirim banyak order sekaligus, satu error bisa mewakili semuanya.
+
+Untuk yang terbiasa dengan FastAPI, ini jebakannya: order yang ditolak HyperCore tetap dijawab dengan `"status": "ok"` di lapisan luar. Pesan error-nya ada di dalam `statuses`, satu untuk setiap order.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Mana yang mengurangi saldo HYPE-mu di HyperEVM?', pilihan: [
+    { teks: 'Order IOC di HyperCore yang tidak menemukan lawan', alasan: 'Order itu tercatat di blok, tetapi HyperCore tidak memungut gas.' },
+    { teks: 'Memanggil kontrak yang kemudian revert', benar: true, alasan: 'Perubahan state dibatalkan, tetapi gas untuk komputasinya tetap dibayar.' },
+    { teks: 'Transaksi yang ditolak server karena nonce salah', alasan: 'Transaksi itu tidak pernah masuk blok.' },
+    { teks: 'Membaca saldo kontrak lewat JSON-RPC', alasan: 'Membaca tidak membuat transaksi.' },
+  ] },
+  { tanya: 'Kontrakmu mengirim order lewat CoreWriter, dan receipt-nya sukses. Apa yang bisa kamu simpulkan?', pilihan: [
+    { teks: 'Order sudah terisi', alasan: 'Saat receipt keluar, order itu belum dijalankan HyperCore.' },
+    { teks: 'Order sudah masuk book dan menunggu lawan', alasan: 'HyperCore masih bisa menolaknya.' },
+    { teks: 'Kalau order gagal, transaksinya ikut dibatalkan', alasan: 'Transaksi EVM sudah final. Tidak ada rollback yang mencakup keduanya.' },
+    { teks: 'Permintaannya tercatat, hasil ordernya belum diketahui', benar: true, alasan: 'Aksi dari CoreWriter ditunda dan bisa gagal sendiri, jadi hasilnya harus dicek terpisah.' },
+  ] },
+]} />
+
+## Percobaan 2: buka blok asli
+
+Situs untuk membaca isi blockchain disebut **explorer**. Yang di bawah ini mengambil data asli dari browsermu, dan hanya membaca.
+
+Setiap transaksi punya **hash**, sidik jari dari isinya. **`gasLimit`** adalah jumlah gas maksimal dalam satu blok.
+
+<BlokAsli client:only="react" />
+
+**Bandingkan.** Tekan "Muat blok terakhir". Kalau bloknya kebetulan kosong, muat sekali lagi. Sisi mana yang lebih ramai, dan jenis aksi apa yang terbanyak?
+
+<details>
+<summary>Cek hasil</summary>
+
+Angkamu akan berbeda. Di pasangan rekaman, blok L1 berisi 979 transaksi, dan hampir semuanya memasang, membatalkan, atau mengubah order. Blok HyperEVM-nya berisi 1.
+
+Kolom error yang kosong di kartu L1 bukan bukti order terisi. Penolakan per order tidak ditampilkan di sana.
+
+</details>
+
+**Lacak.** Di "Buka rekaman", pilih pasangan. Satu transaksi ada di kedua kartu. Kenapa hash dan waktunya berbeda?
+
+<details>
+<summary>Cek hasil</summary>
+
+L1 membungkus transaksi EVM di dalam aksi bernama `evmRawTx`. Hash L1 menghitung bungkusnya, hash HyperEVM menghitung isinya. Waktunya berbeda karena transaksi itu menunggu blok HyperEVM berikutnya.
+
+</details>
+
+**Cari.** Tekan "Cari blok besar terakhir". Bandingkan `gasLimit` dan detiknya dengan blok kecil.
+
+<details>
+<summary>Cek hasil</summary>
+
+`gasLimit`-nya 30 juta, sepuluh kali blok kecil, dan waktunya tepat di pergantian menit. Nomornya tetap satu deret dengan blok kecil.
+
+</details>
+
+**Rusak.** Salin nomor sebuah blok HyperEVM, lalu buka nomor itu di sisi L1. Sesudahnya, buka nomor 9999999999.
+
+<details>
+<summary>Cek hasil</summary>
+
+Nomor pertama tetap dijawab, tetapi dengan blok L1 lama yang tidak ada hubungannya. Tidak ada pesan error, jadi bug seperti ini mudah lolos.
+
+Nomor kedua belum ada. Server L1 menjawab HTTP 200 dengan `"type": "error"` di isinya. Status HTTP saja tidak cukup.
+
+</details>
+
+### Dari Python
+
+Data yang sama bisa kamu baca tanpa memasang apa pun:
+
+```python
+import json
+from urllib.request import Request, urlopen
+
+def post(url, isi):
+    req = Request(url, json.dumps(isi).encode(), {"content-type": "application/json"})
+    return json.load(urlopen(req, timeout=10))
+
+r = post("https://rpc.hyperliquid.xyz/evm", {
+    "jsonrpc": "2.0", "id": 1, "method": "eth_call",
+    "params": [{"to": "0x0000000000000000000000000000000000000809", "data": "0x"}, "latest"],
+})
+tinggi = int(r["result"], 16)
+blok = post("https://rpc.hyperliquid.xyz/explorer", {"type": "blockDetails", "height": tinggi})
+print(tinggi, blok["blockDetails"]["numTxs"])
+```
+
+Alamat yang berakhiran `809` adalah read precompile. Jadi kamu menanyakan nomor blok L1 kepada HyperEVM, lewat jalur baca yang tadi dibahas.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Memasang kontrakmu butuh 4.5 juta gas. Apa yang harus dilakukan?', pilihan: [
+    { teks: 'Menaikkan harga gas supaya muat di blok kecil', alasan: 'Harga gas memengaruhi prioritas, bukan batas ukuran blok.' },
+    { teks: 'Mengirimnya biasa, karena transaksi dipecah ke dua blok kecil', alasan: 'Satu transaksi selalu dijalankan utuh di satu blok.' },
+    { teks: 'Mengarahkannya ke blok besar', benar: true, alasan: 'Batas blok kecil 3 juta gas, blok besar 30 juta. Caranya ada di modul 11.' },
+    { teks: 'Memasangnya di HyperCore, karena di sana bebas gas', alasan: 'HyperCore hanya menjalankan aksi bawaan, bukan kode buatanmu.' },
+  ] },
+]} />
+
+## Siapa saja yang akan kamu temui
+
+| Bagian | Perannya | Dibahas di |
+|---|---|---|
+| **HYPE** | Token untuk gas di HyperEVM, staking, dan diskon fee | Modul 3 dan 5 |
+| **USDC** | Uang untuk collateral. Masuk lewat CCTP, jalur resmi penerbitnya, Circle. Bridge Arbitrum yang lama sudah ditinggalkan | Modul 13, dan 6 untuk token |
+| **HLP** | Vault, yaitu dana bersama, milik protokol. Ia memasang harga dan mengambil alih likuidasi | Modul 2 dan 3 |
+| **Builder code** | Cara aplikasi mendapat fee dari order yang dikirimnya untuk user | Modul 14 |
+| **HIP-3** | Aturan untuk membuka pasar perp sendiri dengan jaminan stake HYPE | Modul 3 |
+| **Agent wallet** | Kunci terpisah yang boleh menandatangani atas nama akun utama, misalnya untuk bot | Modul 14 |
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="01-peta-hyperliquid:1" tanya="Jelaskan kepada backend engineer: apa hubungan HyperCore dan HyperEVM, dan apa bedanya dengan dua blockchain yang dihubungkan bridge?" poin={[
+  'Satu blockchain dengan satu state, diamankan validator dan konsensus yang sama.',
+  'HyperCore berisi aksi bawaan seperti order book dan margin. HyperEVM menjalankan kontrak buatan siapa saja.',
+  'Kontrak bisa membaca HyperCore, mengirim aksi, dan memindahkan token, tanpa mempercayai operator bridge.',
+  'Batasnya: aksi ke HyperCore tidak instan, dan bisa gagal walaupun transaksi EVM-nya sukses.',
+]} />
+
+<Wawancara client:only="react" id="01-peta-hyperliquid:2" tanya="User melapor: transaksinya sukses di explorer, tetapi ordernya tidak ada. Bagaimana kamu menelusurinya?" poin={[
+  'Tanyakan dulu jalurnya: order langsung ke HyperCore, atau lewat kontrak.',
+  'Kalau langsung: kolom error kosong di explorer tidak cukup. Periksa statuses di respons, atau status ordernya.',
+  'Kalau lewat kontrak: receipt sukses hanya berarti permintaannya tercatat. Cari aksinya di HyperCore, yang bisa muncul belakangan.',
+  'Periksa apakah akun kontrak sudah ada di HyperCore sebelum blok HyperEVM dibuat.',
+  'Pastikan nomor blok dan hash yang dibandingkan berasal dari sisi yang sama.',
+]} />
+
+<Wawancara client:only="react" id="01-peta-hyperliquid:3" tanya="Apa yang dijamin HyperBFT, dan apa yang terjadi kalau validator dengan 40% stake berhenti?" poin={[
+  'Yang dijamin: semua node jujur sepakat pada urutan transaksi, dan urutan yang committed tidak berubah.',
+  'Yang tidak dijamin: transaksimu berhasil. Itu ditentukan saat eksekusi.',
+  'Dengan 40% berhenti, sisanya 60%, kurang dari 2/3. Blok baru tertahan sampai quorum kembali.',
+  'Pembuatan blok berhenti, bukan memilih hasil yang salah. State yang sudah final tetap aman.',
+  'Yang dihitung stake, jadi sebaran stake lebih penting daripada jumlah validator.',
+]} />

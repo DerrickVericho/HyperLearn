@@ -85,6 +85,7 @@ Setelah modul ini, pelajar bisa:
 | Tanda tangan yang salah menghasilkan alamat signer lain, dengan error seperti `User or API Wallet 0x... does not exist` | HL/for-developers/api/signing | 2026-12-25 |
 | Nonce mencegah replay. Ethereum memakai urutan ketat per alamat. HyperCore menyimpan 100 nonce tertinggi per signer, jadi tidak harus berurutan | HL/for-developers/api/nonces-and-api-wallets | 2026-12-25 |
 | Transaksi EVM yang revert tetap membayar gas. Contoh asli: status `0x0`, 85.216 gas, biaya 0,000012898018597536 HYPE | Diuji lewat RPC, blok 54854915, tx `0x37f3e663...94c1fb24` | 2026-12-25 |
+| Kolom `user` pada `evmRawTx` di Explorer bukan pengirim transaksi EVM-nya. Di dua pasang blok yang dicek, `user` adalah `0x58e1...132e`, sedangkan `from` di RPC `0x3822...ddb5` | Diuji: Explorer `blockDetails` dibandingkan dengan RPC `eth_getTransactionByHash` | 2026-12-26 |
 
 ### Pelaku
 
