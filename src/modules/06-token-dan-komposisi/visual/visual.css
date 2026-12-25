@@ -1,0 +1,108 @@
+/* Visual modul 6: share dan aset. */
+.sa-akar { margin: var(--j3) 0; padding: 0.75rem var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.45; }
+/* Class ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman */
+.sa-akar.sa-akar :is(p, ul, h3) { max-width: none; }
+.sa-akar :is(p, ul, h3) { margin: 0; }
+.sa-akar ul { list-style: none; padding: 0; }
+.sa-akar h3 { font-size: 1rem; line-height: 1.4; }
+.sa-akar :is(small, .sa-pudar) { font-size: 0.875rem; color: var(--tinta-pudar); }
+.sa-akar button { padding: 0.4rem 0.9rem; font-size: 1rem; color: var(--tinta); background: transparent; border: 1px solid var(--tinta); cursor: pointer; }
+.sa-akar button.sa-utama { background: var(--tinta); color: var(--permukaan); }
+.sa-akar button[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
+.sa-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.sa-pilih { display: flex; flex-wrap: wrap; gap: 0.35rem var(--j3); }
+.sa-pilih fieldset { display: flex; flex-wrap: wrap; gap: 0 var(--j2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.sa-pilih legend { padding: 0; font: 600 0.875rem/1.4 var(--huruf-judul); }
+.sa-pilih label { cursor: pointer; white-space: nowrap; }
+.sa-pilih input { accent-color: var(--tinta); }
+.sa-tombol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--j1); margin-top: 0.6rem; }
+.sa-tombol b { margin-left: var(--j1); font-family: var(--huruf-judul); }
+.sa-akar .sa-cerita { min-height: 1.45em; margin: 0.5rem 0; font-size: 1.0625rem; }
+
+.sa-isi { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0.75rem var(--j3); }
+.sa-angka { grid-column: 2; grid-row: 1 / 3; }
+
+/* Satu warna untuk satu orang, di vault maupun di tangan. Budi memakai garis tepi karena kuningnya terang. */
+.sa-ani { --warna: var(--beli); --huruf: var(--permukaan); }
+.sa-budi { --warna: var(--sorot); --huruf: var(--tinta); }
+.sa-citra { --warna: var(--tinta-pudar); --huruf: var(--permukaan); }
+.sa-gambar h3 span { margin-left: 0.35rem; font-size: 1.125rem; }
+.sa-gambar h3 small { margin-left: 0.5rem; font-weight: 400; }
+
+.sa-batang { position: relative; display: flex; height: 2.1rem; background: repeating-linear-gradient(90deg, var(--garis) 0 1px, transparent 1px calc(100% / 3)) var(--latar); box-shadow: inset 0 0 0 1px var(--garis); }
+.sa-vault { height: 3rem; }
+.sa-batang > span { flex: none; display: grid; place-items: center; width: var(--lebar); overflow: hidden; font: 600 0.8125rem/1.1 var(--huruf-judul); text-align: center; transition: width 0.6s ease-in-out; }
+.sa-batang > span > b { padding: 0 0.3rem; font: inherit; }
+/* Nama di kiri, supaya garis "jumlah di awal" tidak memotongnya */
+.sa-batang > :is(.sa-di-vault, .sa-di-tangan) { justify-items: start; }
+.sa-batang > .sa-kosong > b { padding-block: 0.15rem; background: var(--permukaan); }
+.sa-batang > .sa-ada { min-width: 4px; border: 1px solid var(--tinta); }
+.sa-batang > :is(.sa-ani, .sa-budi, .sa-di-vault) { color: var(--huruf); background: var(--warna); }
+.sa-batang > .sa-di-tangan { background: color-mix(in srgb, var(--warna) 28%, var(--permukaan)); }
+.sa-kosong { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--tinta) 35%, transparent) 5px 7px) var(--permukaan); }
+.sa-hilang { background: var(--permukaan); }
+.sa-batang > .sa-hilang.sa-ada { border: 2px dashed var(--jual); }
+.sa-awal { position: absolute; top: -0.3rem; bottom: -0.3rem; width: 3px; margin-left: -1px; background: var(--tinta); }
+
+/* Selisih terhadap awal: garis penuh untuk lebih, putus-putus untuk kurang. Angkanya selalu bertanda. */
+.sa-selisih { position: relative; height: 1.5rem; }
+.sa-selisih span { position: absolute; top: 0.2rem; display: flex; justify-content: center; border-top: 3px solid var(--tinta); }
+.sa-selisih b { font: 600 0.875rem/1.3 var(--huruf-judul); white-space: nowrap; }
+.sa-kurang span { border-top: 3px dashed var(--jual); }
+.sa-kurang b { color: var(--jual); }
+
+.sa-kunci { display: flex; flex-wrap: wrap; gap: 0.1rem var(--j2); font-size: 0.9375rem; }
+.sa-kunci i { display: inline-block; width: 1rem; height: 0.9rem; margin-right: 0.4rem; vertical-align: -0.1rem; border: 1px solid var(--tinta); background-color: var(--warna, var(--permukaan)); }
+.sa-akar .sa-pembagian { display: grid; grid-template-columns: 1fr 1fr 1.7fr; margin-top: 0.3rem; line-height: 1.3; }
+.sa-pembagian b { display: block; } /* angkanya di baris sendiri, supaya tingginya tetap */
+.sa-orang { margin-top: 0.75rem; }
+.sa-skala { position: relative; height: 1.1rem; font: 0.8125rem/1.3 var(--huruf-judul); color: var(--tinta-pudar); }
+.sa-skala span { position: absolute; transform: translateX(-50%); }
+.sa-skala :nth-child(1) { transform: none; }
+.sa-skala :nth-child(2) { left: calc(100% / 3); }
+.sa-skala :nth-child(3) { left: calc(200% / 3); }
+.sa-skala :nth-child(4) { right: 0; transform: none; }
+.sa-akar .sa-legenda { margin-top: 0.4rem; font-size: 0.875rem; }
+.sa-kunci .sa-l-vault { background: var(--tinta-pudar); }
+.sa-kunci .sa-l-tangan { background: color-mix(in srgb, var(--tinta-pudar) 28%, var(--permukaan)); }
+.sa-kunci .sa-l-awal { width: 3px; margin-left: 0.4rem; margin-right: 0.8rem; border: 0; background: var(--tinta); }
+.sa-kunci .sa-hilang { border: 2px dashed var(--jual); }
+
+.sa-hasil { min-height: 7rem; padding: 0.5rem 0.75rem; border: 1px solid var(--garis); background: var(--latar); }
+.sa-hitung { min-height: 13.5rem; } /* cukup untuk pembagian terpanjang, supaya tabel di bawahnya diam di tempat */
+.sa-akar .sa-hitung p { margin-top: 0.35rem; overflow-wrap: anywhere; }
+.sa-hitung .sa-bagi { padding: 0.3rem 0.5rem; background: var(--latar); border-left: 3px solid var(--tinta); }
+.sa-angka table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: lining-nums tabular-nums; }
+.sa-angka :is(th, td) { padding: 0.3rem 0 0.3rem 0.5rem; text-align: right; vertical-align: top; border-bottom: 1px solid var(--garis); }
+.sa-angka :is(th, td):first-child { padding-left: 0; text-align: left; }
+.sa-angka :is(thead, tfoot) th { font-family: var(--huruf-judul); }
+.sa-angka tbody th { font-weight: 400; }
+.sa-angka :is(th, td):nth-child(2) { width: 40%; }
+.sa-akar .sa-angka .sa-pudar { margin-top: 0.4rem; }
+
+.sa-akar .sa-sederhana { margin-top: var(--j2); padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+.sa-akar .sa-sederhana ul { min-height: 9rem; padding-left: 1.25rem; list-style: disc; columns: 2; column-gap: var(--j3); }
+.sa-sederhana li { margin-bottom: 0.35rem; break-inside: avoid; }
+
+@media (max-width: 72rem) {
+  .sa-hasil { min-height: 8.75rem; }
+  .sa-hitung { min-height: 16.25rem; }
+  .sa-angka tbody tr { height: 3.4rem; } /* share Budi di Rumus C butuh dua baris */
+}
+@media (max-width: 60rem) {
+  .sa-isi { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .sa-angka { grid-column: 1; grid-row: auto; }
+  .sa-akar .sa-cerita { min-height: 4.35em; }
+  .sa-akar .sa-sederhana ul { min-height: 22rem; columns: 1; }
+}
+@media (max-width: 30rem) {
+  .sa-hasil { min-height: 13rem; }
+  .sa-hitung { min-height: 18rem; }
+  .sa-gambar h3 small { display: block; margin: 0; }
+  .sa-akar .sa-pembagian { grid-template-columns: 1fr 1fr; }
+  .sa-pembagian li:last-child { grid-column: 1 / -1; }
+  .sa-batang > span > b { width: min-content; padding: 0 0.15rem; }
+  .sa-batang > :is(.sa-di-vault, .sa-di-tangan) > b { text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) { .sa-batang > span { transition: none; } }

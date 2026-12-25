@@ -1,0 +1,8 @@
+1. Kerjakan TODO sesuai nomornya. Untuk TODO 1, bentuknya sama dengan `SapaanMalam`: `is` di kepala kontrak, lalu induknya diberi argumen di kepala constructor. Constructor yang sudah ada tetap menerima `aset_`.
+2. Celengan tidak bisa mengambil token dengan `transfer`, karena `transfer` memindahkan milik pemanggilnya, dan pemanggilnya adalah celengan sendiri. Untuk mengambil milik orang lain, pakai izin yang sudah ia berikan.
+3. Pakai fungsi `safe...` dari `SafeERC20` untuk token yang masuk dan keluar. Kalau tes token tanpa nilai kembali atau token yang menjawab `false` gagal, kamu masih memakai fungsi biasa.
+4. Share dicetak dengan `_mint` dan dibakar dengan `_burn`. Saat menarik, bakar dulu, baru kirim. Kamu tidak perlu memeriksa saldo share, karena `_burn` sudah menolak kalau kurang.
+5. Judul `_update` harus sama persis dengan milik `ERC20`, ditambah `override`. Yang diperiksa adalah pemilik share yang keluar, bukan pemanggil dan bukan penerima. Tepat pada detik `bukaPada`, share sudah boleh keluar.
+6. Kalau setoran berhasil tetapi share-nya tetap 0, `_update` buatanmu tidak meneruskan pekerjaan ke `_update` milik `ERC20`. Pakai `super`.
+7. Jawaban penuh TODO 1 dan 2. Kepala kontrak: `contract CelenganToken is ERC20 {`. Constructor: `constructor(IERC20 aset_) ERC20("Share Celengan", "sCEL") {`. Isi `setor`: `aset.safeTransferFrom(msg.sender, address(this), jumlah);` `_mint(msg.sender, jumlah);`. Isi `tarik`: `_burn(msg.sender, jumlah);` `aset.safeTransfer(msg.sender, jumlah);`.
+8. Jawaban penuh TODO 3. `function _update(address from, address to, uint256 value) internal override {` `if (block.timestamp < bukaPada[from]) revert MasihTerkunci(bukaPada[from]);` `super._update(from, to, value);` `}`.

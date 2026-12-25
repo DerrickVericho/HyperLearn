@@ -1,0 +1,10 @@
+1. Kerjakan TODO sesuai nomornya, karena hampir semua tes menyetor lebih dulu. `_setor` punya lima langkah: hitung share, tolak kalau 0, bungkus HYPE, cetak share, terbitkan `Deposit`.
+2. Kalau Ani menyetor 5 HYPE dan nilainya hanya sekitar 2,5, share dihitung setelah HYPE-nya dibungkus. Isi vault saat itu sudah memuat setoran Ani, jadi ia membeli share dengan harga yang ia naikkan sendiri.
+3. Di `receive()`, bandingkan `msg.sender` dengan `address(WHYPE)`. Kontrak WHYPE mengirim HYPE dengan gas yang sangat sedikit, jadi untuk kiriman itu jangan melakukan apa pun.
+4. `jumlah` di `tarik` adalah HYPE, bukan share. `withdraw(assets, receiver, owner)` menghitung dan membakar share-nya untukmu. `receiver` adalah kontrak ini, supaya WHYPE-nya bisa dibuka. `owner` adalah pemanggil.
+5. Setelah `withdraw` milik vault, WHYPE ada di `HypeJar`. Buka dengan `WHYPE.withdraw(jumlah)`, lalu kirim HYPE dengan `call` seperti di modul 5 dan periksa hasilnya.
+6. Timpa `maxRedeem`, bukan `maxWithdraw`: `maxWithdraw` dihitung dari `maxRedeem`. Selama terkunci jawabannya 0, dan selain itu pakai jawaban `super`. Yang diperiksa adalah `owner` di argumen, bukan pemanggil.
+7. `_decimalsOffset` hanya menjawab satu angka. Di rumus C pada visual, share virtualnya 1.000, yaitu 10 pangkat 3.
+8. Jawaban penuh TODO 1. `uint256 share = previewDeposit(msg.value);` `if (share == 0) revert JumlahNol();` `WHYPE.deposit{value: msg.value}();` `_mint(msg.sender, share);` `emit Deposit(msg.sender, msg.sender, msg.value, share);`.
+9. Jawaban penuh TODO 2. Isi `receive`: `if (msg.sender != address(WHYPE)) _setor();`. Isi `tarik`: `withdraw(jumlah, address(this), msg.sender);` `WHYPE.withdraw(jumlah);` `(bool ok, ) = msg.sender.call{value: jumlah}("");` `if (!ok) revert KirimGagal(msg.sender, jumlah);`.
+10. Jawaban penuh TODO 3 dan 4. `function maxRedeem(address owner) public view override returns (uint256) {` `if (block.timestamp < bukaPada[owner]) return 0;` `return super.maxRedeem(owner);` `}`. Lalu `function _decimalsOffset() internal pure override returns (uint8) {` `return 3;` `}`.

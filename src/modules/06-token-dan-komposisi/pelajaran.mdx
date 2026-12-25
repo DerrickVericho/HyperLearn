@@ -1,0 +1,622 @@
+---
+judul: Token dan komposisi
+ringkasan: Mengubah saldo celengan menjadi token yang dimengerti kontrak lain, dengan meminjam kode OpenZeppelin.
+tahap: 1
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Penjelajah from '../../komponen/Penjelajah.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import ShareDanAset from './visual/ShareDanAset';
+import koinContoh from './contoh/KoinContoh.sol?raw';
+import koinBerbatas from './contoh/KoinBerbatas.sol?raw';
+import awal1 from './lab/1-koin/awal.sol?raw';
+import tes1 from './lab/1-koin/tes.sol?raw';
+import petunjuk1 from './lab/1-koin/petunjuk.md?raw';
+import awal2 from './lab/2-celengan-token/awal.sol?raw';
+import tes2 from './lab/2-celengan-token/tes.sol?raw';
+import petunjuk2 from './lab/2-celengan-token/petunjuk.md?raw';
+import awal3 from './lab/3-hypejar-share/awal.sol?raw';
+import tes3 from './lab/3-hypejar-share/tes.sol?raw';
+import petunjuk3 from './lab/3-hypejar-share/petunjuk.md?raw';
+import solusi3 from './lab/3-hypejar-share/solusi.sol?raw';
+
+Saldo di `HypeJar` v2 hanya angka milik `HypeJar`. Ani tidak bisa mengirimnya ke Budi, dan kontrak lain tidak tahu cara membacanya.
+
+Di modul ini saldo itu menjadi token. Karena nama fungsi token sudah disepakati, wallet, bursa, dan kontrak lain langsung bisa memakainya. Menyusun aplikasi dari kontrak yang sudah ada seperti ini disebut **komposisi**.
+
+## 1. Token dan izin
+
+Mulai dari satu masalah. Token `koin` punya fungsi `transfer`, sama seperti WHYPE di modul 5.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: sebuah kontrak toko menjual barang seharga 10 koin. Ani memanggil koin.transfer(toko, 10). Apa yang diketahui kontrak toko pada saat itu?', pilihan: [
+    { teks: 'Pengirim dan jumlahnya, karena receive() milik toko dijalankan', alasan: 'receive() berjalan saat kontrak dikirimi HYPE. Di sini yang berubah hanya angka di kontrak koin.' },
+    { teks: 'Pengirim dan jumlahnya, dari event Transfer', alasan: 'Event hanya bisa dibaca dari luar chain.' },
+    { teks: 'Hanya jumlahnya, lewat msg.value', alasan: 'msg.value berisi HYPE, bukan token.' },
+    { teks: 'Tidak ada', benar: true, alasan: 'Kode toko tidak dijalankan. Yang berubah hanya dua angka di kontrak koin.' },
+  ] },
+]} />
+
+Jadi toko tidak bisa menunggu dibayar. Toko harus **mengambil** koinnya sendiri, dan Ani harus mengizinkannya lebih dulu. ERC-20 menyediakan tiga fungsi untuk itu:
+
+| Fungsi | Dipanggil oleh | Artinya |
+|---|---|---|
+| `approve(spender, value)` | Ani | "`spender` boleh memindahkan koinku, paling banyak `value`" |
+| `allowance(owner, spender)` | siapa saja | Membaca sisa izin itu |
+| `transferFrom(from, to, value)` | toko | Memindahkan koin `from` ke `to`, memakai izin untuk pemanggil |
+
+Dengan `transferFrom`, toko mengambil 10 koin dan mencatat pesanan Ani dalam satu panggilan.
+
+### Coba: beri izin
+
+`KoinContoh` adalah token lengkap. Kodenya pendek karena isinya dipinjam dari OpenZeppelin, pustaka kontrak yang banyak dipakai. Kamu akan menulis intinya sendiri di lab 1, lalu membongkar pinjaman ini di bagian 2.
+
+Ani yang men-deploy, jadi ia memegang 100 koin. Isian jumlah memakai aturan Solidity: `10 ether` berarti 10 koin, karena token ini punya 18 desimal seperti HYPE.
+
+1. Sebagai Ani, `transfer` ke Budi, `10 ether`.
+2. Masih Ani, `approve` untuk Citra, `50 ether`. Apakah saldo Ani berubah?
+3. Sebagai Citra, `transferFrom` dari Ani ke Citra, `30 ether`.
+4. Ulangi langkah 3. Diterima atau ditolak?
+5. Sebagai Ani, `transfer` ke Budi, `60 ether`.
+6. Sebagai Citra, `transferFrom` dari Ani ke Citra, `20 ether`.
+7. Sebagai Budi, `transfer` ke Ani, `40 ether`.
+8. Tebak dulu: Ani tidak memanggil `approve` lagi. Bisakah Citra mengambil koin yang baru datang ini? Sebagai Citra, ulangi langkah 6.
+
+<Penjelajah client:only="react" kode={koinContoh} kontrak="KoinContoh" />
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Ani 90, Budi 10.
+2. Saldo tidak berubah. Yang bertambah hanya `_allowances[Ani][Citra]`, menjadi 50 ether.
+3. Ani 60, Citra 30, sisa izin 20. Ani tidak melakukan apa pun di langkah ini.
+4. Dibatalkan dengan `ERC20InsufficientAllowance`: sisa izin 20, diminta 30.
+5. Ani 0, Budi 70. Izin untuk Citra tetap 20.
+6. Dibatalkan dengan `ERC20InsufficientBalance`. Izin adalah batas, bukan jaminan ada isinya.
+7. Ani 40, Budi 30.
+8. Bisa. Ani 20, Citra 50, dan izinnya habis. Izin dan saldo adalah dua catatan terpisah, jadi izin tetap berlaku sampai dipakai habis atau diganti.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kasus baru: Ani memberi Citra izin 50, dan Citra sudah memakai 30. Lalu Ani memanggil approve untuk Citra dengan jumlah 10. Berapa izin Citra sekarang?', pilihan: [
+    { teks: '30, karena sisa 20 ditambah 10', alasan: 'approve menulis angka baru. Ia tidak menjumlahkannya dengan sisa lama.' },
+    { teks: '10', benar: true, alasan: 'approve menimpa izin lama, berapa pun sisanya.' },
+    { teks: '60, karena 50 ditambah 10', alasan: 'Yang 30 sudah dipakai, dan approve tidak menjumlahkan apa pun.' },
+    { teks: '20, karena izin lama belum habis', alasan: 'Izin lama tidak perlu habis dulu untuk diganti.' },
+  ] },
+]} />
+
+### Izin tanpa batas
+
+Banyak aplikasi meminta izin sebesar `type(uint256).max`, angka terbesar yang muat di `uint256`, supaya kamu cukup menyetujui sekali. WHYPE dan token OpenZeppelin tidak mengurangi izin sebesar ini saat dipakai.
+
+Akibatnya seperti langkah 8, tetapi tanpa batas: semua koinmu sekarang, dan semua yang datang nanti. Kalau kontrak yang kamu beri izin punya celah, penyerang bisa mengambil semuanya. Token API biasanya punya masa berlaku. Izin ERC-20 tidak.
+
+Dua kebiasaan yang mengurangi risikonya: izinkan secukupnya, dan cabut izin lama dengan `approve(spender, 0)`.
+
+### Dua hal kecil sebelum lab
+
+Izin disimpan per pemilik dan per pemakai, jadi mapping-nya bertingkat, seperti dict di dalam dict:
+
+```solidity
+mapping(address pemilih => mapping(uint256 nomor => bool)) public sudahMemilih;
+
+function pilih(uint256 nomor) external {
+    sudahMemilih[msg.sender][nomor] = true;
+}
+```
+
+Fungsi token juga menjanjikan jawaban lewat `returns (bool)`. Kalau kamu lupa menulis `return true;`, jawabannya `false`, karena itu nilai awal `bool`. Python akan memberi `None`.
+
+## Lab 1: token dari nol
+
+Tulis inti ERC-20 tanpa pustaka. Mapping, event, error, dan constructor sudah ada. Nama fungsinya mengikuti standar, jadi tetap bahasa Inggris.
+
+- `transfer` memindahkan koin pemanggil. Kalau saldonya tidak cukup, tolak dengan `SaldoKurang(tersedia, diminta)`.
+- `approve` **menimpa** izin lama, tidak menambahnya. Koin tidak berpindah.
+- `transferFrom` memakai izin untuk pemanggil. Kalau izinnya tidak cukup, tolak dengan `IzinKurang(tersedia, diminta)`. Izin berkurang sebanyak yang dipakai.
+- Ketiganya mengembalikan `true` kalau berhasil.
+- `Transfer` terbit satu kali per perpindahan, dan `Approval` satu kali per `approve`.
+
+Di ketiga lab, kerjakan TODO menurut nomornya, bukan menurut letaknya di file.
+
+<Lab client:only="react" id="06-token-dan-komposisi:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Coba rusakkan.** Ganti isi `_pindah` dengan versi ini, yang membaca kedua saldo lebih dulu. Tebak tes mana yang gagal, kalau ada.
+
+```solidity
+uint256 saldoPengirim = balanceOf[from];
+uint256 saldoPenerima = balanceOf[to];
+if (value > saldoPengirim) revert SaldoKurang(saldoPengirim, value);
+balanceOf[from] = saldoPengirim - value;
+balanceOf[to] = saldoPenerima + value;
+emit Transfer(from, to, value);
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Hanya `testKirimKeDiriSendiri`. Ani mengirim 40 koin ke dirinya sendiri, dan saldonya menjadi 140.
+
+`from` dan `to` adalah alamat yang sama, jadi kedua variabel berisi 100. Baris kelima menimpa hasil baris keempat. `totalSupply` tetap 100, sehingga 40 koin itu muncul dari udara.
+
+</details>
+
+## 2. Meminjam kode orang
+
+Token yang kamu tulis sudah bekerja. Di pekerjaan nyata, orang jarang menulis ulang bagian ini. Mereka mewarisi kode yang sudah lama dipakai dan diperiksa.
+
+Pewarisan di Solidity mirip class di Python. Kedua kode ini menghasilkan `Halo, Ani. Selamat malam.`
+
+<div class="berdampingan">
+
+```python
+class Sapaan:
+    def __init__(self, nama):
+        self.nama = nama
+
+    def teks(self):
+        return "Halo, " + self.nama
+
+
+class SapaanMalam(Sapaan):
+    def __init__(self, nama):
+        super().__init__(nama)
+
+    def teks(self):
+        return super().teks() + ". Selamat malam."
+```
+
+```solidity
+contract Sapaan {
+    string public nama;
+
+    constructor(string memory nama_) {
+        nama = nama_;
+    }
+
+    function teks()
+        public view virtual returns (string memory)
+    {
+        return string.concat("Halo, ", nama);
+    }
+}
+
+contract SapaanMalam is Sapaan {
+    constructor(string memory nama_) Sapaan(nama_) {}
+
+    function teks()
+        public view override returns (string memory)
+    {
+        return string.concat(
+            super.teks(), ". Selamat malam."
+        );
+    }
+}
+```
+
+</div>
+
+- **`is`** menandai turunan. `Sapaan` disebut induk.
+- **`Sapaan(nama_)`** di kepala constructor memberi argumen ke constructor induk. Python menuliskannya di dalam badan `__init__`.
+- **`virtual`** berarti "boleh ditimpa", dan **`override`** berarti "aku memang menimpa". Keduanya wajib. Di Python, salah ketik nama method diam-diam menjadi method baru. Di sini compiler menolaknya.
+- **`super.teks()`** menjalankan versi induk. `string.concat` menyambung teks, karena `+` hanya untuk angka.
+
+Satu perbedaan penting: induk bukan kontrak terpisah di chain. Kodenya disalin ke dalam kontrakmu saat compile. Kalau OpenZeppelin merilis perbaikan, kontrak yang sudah di-deploy tidak ikut berubah.
+
+### Membaca ERC20 milik OpenZeppelin
+
+`import {X} from "..."` mengambil `X` dari file lain. Ini potongan dari [ERC20.sol versi 5.6.1](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.6.1/contracts/token/ERC20/ERC20.sol), dengan isi fungsi yang dipotong:
+
+```solidity
+abstract contract ERC20 is Context, IERC20, IERC20Metadata, IERC20Errors {
+    mapping(address account => uint256) private _balances;
+
+    function transfer(address to, uint256 value) public virtual returns (bool) { ... }
+    function _mint(address account, uint256 value) internal { ... }
+    function _burn(address account, uint256 value) internal { ... }
+    function _update(address from, address to, uint256 value) internal virtual { ... }
+}
+```
+
+- Satu kontrak boleh punya beberapa induk. Yang berawalan `I` adalah interface.
+- **`abstract`** berarti kontrak ini hanya untuk diwarisi. `new ERC20(...)` ditolak compiler, mirip `abc.ABC`.
+- **`_mint`** mencetak token baru, dan **`_burn`** memusnahkannya. Keduanya `internal`: turunan yang memutuskan siapa boleh memakainya.
+- **`_balances`** `private`, jadi turunan tidak bisa menyentuhnya langsung. Garis bawah di Python hanya kebiasaan. Di sini compiler menegakkannya.
+- Hanya fungsi bertanda `virtual` yang bisa kamu timpa. `_mint` tidak termasuk.
+
+Sekarang sebuah turunan. Siapa pun boleh mengambil koin, tetapi ada batas 100 koin per orang. `address(0)` adalah alamat nol, yang tidak dimiliki siapa pun.
+
+```solidity
+function ambil(uint256 jumlah) external {
+    _mint(msg.sender, jumlah);
+}
+
+function _update(address from, address to, uint256 value) internal override {
+    uint256 saldoNanti = balanceOf(to) + value;
+    if (to != address(0) && saldoNanti > BATAS) revert MelebihiBatas(to, saldoNanti);
+    super._update(from, to, value);
+}
+```
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: turunan ini hanya menimpa _update. Panggilan mana yang terkena batas 100 koin?', pilihan: [
+    { teks: 'Hanya ambil, karena fungsi itu ada di kontrak yang sama', alasan: 'Letaknya tidak menentukan. ambil memanggil _mint milik induk, sama seperti fungsi lain yang memakai kode induk.' },
+    { teks: 'Hanya transfer, karena _update mengurus perpindahan', alasan: 'Mencetak juga dianggap perpindahan, yaitu dari alamat nol.' },
+    { teks: 'ambil, transfer, dan transferFrom', benar: true, alasan: 'Ketiganya berakhir di _update, dan yang dijalankan adalah versi turunan.' },
+    { teks: 'Tidak ada, karena kode induk memanggil _update milik induk', alasan: 'Panggilan ke fungsi virtual memakai versi turunan, sama seperti method di Python.' },
+  ] },
+]} />
+
+### Coba: koin berbatas
+
+1. Sebagai Ani, `ambil` `60 ether`. Lihat `from` di event-nya.
+2. Ulangi langkah 1. Diterima atau ditolak?
+3. Sebagai Budi, `ambil` `80 ether`.
+4. Sebagai Ani, `transfer` ke Budi, `30 ether`. Diterima atau ditolak?
+5. Sebagai Budi, `buang` `50 ether`. Fungsi ini memanggil `_burn`.
+6. Sebagai Ani, ulangi langkah 4.
+
+<Penjelajah client:only="react" kode={koinBerbatas} kontrak="KoinBerbatas" />
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Ani 60. Event `Transfer` terbit dengan `from` alamat nol.
+2. Dibatalkan dengan `MelebihiBatas`: saldo Ani akan menjadi 120.
+3. Budi 80.
+4. Dibatalkan juga: saldo Budi akan menjadi 110.
+5. Budi 30. Event-nya `Transfer` ke alamat nol, dan `_totalSupply` turun menjadi 90.
+6. Berhasil. Ani 30, Budi 60.
+
+</details>
+
+Mencetak, memindahkan, dan membakar semuanya melewati `_update`. Fungsi `_pindah` buatanmu di lab 1 berperan mirip. Jadi satu aturan di sini menjaga semua pintu, seperti kunci waktu di modul 5.
+
+Kamu akan menemukan tutorial lama yang menimpa `_beforeTokenTransfer`. Fungsi itu dihapus di OpenZeppelin versi 5. Selalu cocokkan contoh dengan versi yang kamu pakai.
+
+## 3. Token yang tidak patuh
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: sebuah token menjawab false saat gagal, tanpa revert. Kontrakmu menjalankan token.transferFrom(msg.sender, address(this), 5); lalu mencetak 5 token bukti setor. Apa yang terjadi kalau pemanggil tidak punya token itu?', pilihan: [
+    { teks: 'Pemanggil mendapat bukti setor tanpa membayar', benar: true, alasan: 'Jawaban false diabaikan, dan baris berikutnya tetap berjalan.' },
+    { teks: 'Compiler menolak, karena jawabannya tidak ditampung', alasan: 'Untuk panggilan lewat interface, compiler bahkan tidak memberi peringatan.' },
+    { teks: 'Transaksi dibatalkan, karena interface meneruskan kegagalan', alasan: 'Yang diteruskan hanya revert. Menurut EVM, false adalah jawaban yang sah.' },
+    { teks: 'Bukti setornya tercetak, lalu dibatalkan di akhir blok', alasan: 'Tidak ada pemeriksaan otomatis setelah transaksi selesai.' },
+  ] },
+]} />
+
+Memeriksa jawabannya dengan `if (!...) revert`, seperti di modul 5, menutup celah itu. Tetapi muncul masalah kedua: ada token yang tidak menjawab apa pun. USDT di Ethereum begitu. Solidity menunggu `bool`, mendapat data kosong, lalu revert, padahal transfernya berhasil.
+
+**`SafeERC20`** dari OpenZeppelin menangani keduanya:
+
+| Jawaban token | `token.transfer(...)` tanpa periksa | Dengan `if (!...) revert` | `token.safeTransfer(...)` |
+|---|---|---|---|
+| `true` | berhasil | berhasil | berhasil |
+| `false` | **lolos diam-diam** | ditolak | ditolak |
+| kosong | ditolak | **ditolak** | berhasil |
+
+Pasangannya untuk mengambil token adalah `safeTransferFrom(from, to, value)`.
+
+### library, using, dan immutable
+
+`SafeERC20` adalah **`library`**, yaitu kumpulan fungsi tanpa saldo dan tanpa state sendiri. `using` membuatnya bisa dipanggil seperti method:
+
+```solidity
+library Persen {
+    function bagian(uint256 jumlah, uint256 bps) internal pure returns (uint256) {
+        return jumlah * bps / 10_000;
+    }
+}
+
+contract Toko {
+    using Persen for uint256;
+
+    address public immutable penjual;
+
+    constructor() {
+        penjual = msg.sender;
+    }
+
+    function biaya(uint256 harga) external pure returns (uint256) {
+        return harga.bagian(50); // sama dengan Persen.bagian(harga, 50)
+    }
+}
+```
+
+**`immutable`** mirip `constant`, tetapi nilainya diisi saat deploy, lalu tidak bisa diubah lagi.
+
+Di lab berikutnya, baris `using SafeERC20 for IERC20;` sudah ada. **`IERC20`** adalah interface ERC-20 dari OpenZeppelin, jadi kamu tidak perlu mengetik daftar fungsinya seperti `IWHYPE` di modul 5.
+
+## Lab 2: celengan untuk token apa pun
+
+Penabung menyetor token dan mendapat **share**, yaitu token bukti kepemilikan. Untuk sekarang, 1 token menjadi 1 share.
+
+- Kontraknya turunan `ERC20`. Nama dan simbol share-nya bebas.
+- `setor(jumlah)` mengambil token yang sudah diizinkan pemanggil, lalu mencetak share untuknya. Token yang tidak menjawab harus diterima, dan token yang menjawab `false` ditolak.
+- `tarik(jumlah)` membakar share pemanggil, lalu mengirim tokennya kembali.
+- Share milik orang yang terkunci tidak bisa keluar lewat jalan mana pun. Tolak dengan `MasihTerkunci(bukaPada)`. Ia tetap boleh menyetor dan menerima share. Tepat pada detik `bukaPada`, share-nya sudah boleh keluar.
+
+`kunci` dan `bukaPada` sudah ada, dengan aturan yang sama seperti modul 5.
+
+<Lab client:only="react" id="06-token-dan-komposisi:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Coba rusakkan.** Lakukan dua percobaan terpisah. Tebak dulu berapa tes yang gagal di masing-masing.
+
+1. Hapus `_update`. Taruh pemeriksaan kunci untuk `msg.sender` di awal `tarik`, lalu tambahkan ini:
+
+    ```solidity
+    function transfer(address to, uint256 value) public override returns (bool) {
+        if (block.timestamp < bukaPada[msg.sender]) revert MasihTerkunci(bukaPada[msg.sender]);
+        return super.transfer(to, value);
+    }
+    ```
+
+2. Kembalikan seperti semula, lalu hapus hanya baris `super._update(from, to, value);`.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Satu: `testKunciMenahanSemuaJalanKeluar`. `tarik` dan `transfer` terkunci, tetapi Citra memakai izin dari Ani dan memindahkan share-nya lewat `transferFrom`.
+2. Empat: `testSetorMencetakShare`, `testTarikMengembalikanToken`, `testShareBisaPindahLaluDitarik`, dan `testKunciTidakMenahanYangMasuk`. Setoran Ani diterima, tetapi share-nya 0. Tidak ada error. Tandanya hanya peringatan compiler bahwa `to` dan `value` tidak terpakai.
+
+</details>
+
+## 4. Share dan aset
+
+Celengan lab 2 menganggap 1 share selalu bernilai 1 token. Sekarang bayangkan ada yang mengirim 5 token ke celengan sebagai hadiah. Isinya bertambah, jumlah share tetap. Hadiah itu seharusnya milik semua pemegang share.
+
+Kontrak yang memegang satu jenis token dan membagi kepemilikannya lewat share disebut **vault**. Token yang dipegangnya disebut **aset**. Nilai satu share adalah isi vault dibagi jumlah semua share.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: isi vault 10, dan jumlah semua share 3 satuan terkecil. Budi menyetor 5. Menurut perbandingan itu, bagiannya 1,5 share. Berapa yang ia dapat?', pilihan: [
+    { teks: '1 share', benar: true, alasan: 'Dibulatkan ke bawah. Sisanya menjadi milik semua pemegang share, tidak khusus milik Budi.' },
+    { teks: '1,5 share', alasan: 'EVM hanya mengenal bilangan bulat. Desimal token hanya cara menampilkan.' },
+    { teks: '2 share', alasan: 'Budi akan memegang 2 dari 5 share, yang bernilai 6, padahal ia membayar 5. Selisihnya diambil dari penabung lama.' },
+    { teks: 'Setorannya ditolak, karena tidak habis dibagi', alasan: 'Kebanyakan setoran tidak habis dibagi. Yang perlu diatur adalah arah pembulatannya.' },
+  ] },
+]} />
+
+Aturannya: sisa pembagian selalu untuk vault, bukan untuk orang yang sedang bertransaksi.
+
+| Yang dihitung | Dibulatkan |
+|---|---|
+| Share untuk penyetor, aset untuk penarik | ke bawah |
+| Share yang dibakar untuk menarik sejumlah aset | ke atas |
+
+Python punya `round()` ke bilangan terdekat. Di kontrak, setiap pembagian harus memilih siapa yang menanggung sisanya.
+
+### Coba: tiga rumus
+
+Visual ini membandingkan tiga cara menghitung share untuk kejadian yang sama.
+
+- **Rumus A**: setoran × semua share / isi vault. Penyetor pertama mendapat 1 share per satuan aset.
+- **Rumus B**: sama, tetapi menghitung seolah-olah ada tambahan 1 share dan 1 wei aset.
+- **Rumus C**: tambahannya 1.000 share dan 1 wei aset.
+
+**Skenario 1.** Citra memberi 5 WHYPE tanpa meminta share. Tebak dulu siapa yang mendapat manfaatnya, lalu jalankan sampai habis dengan rumus A. Ulangi dengan B dan C.
+
+**Skenario 2.** Penyetor pertamanya Budi, dan ia punya rencana lain. Jawab dulu sebelum menjalankannya:
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu, dengan rumus A. Vault kosong. Budi menyetor 1 wei dan mendapat 1 share, lalu mengirim 10 WHYPE langsung ke vault. Setelah itu Ani menyetor 10 WHYPE. Berapa share Ani?', pilihan: [
+    { teks: '10 WHYPE dalam wei, karena 1 wei selalu menjadi 1 share', alasan: 'Itu harga sebelum kiriman Budi. Sekarang isi vault jauh lebih besar, tetapi share-nya masih 1.' },
+    { teks: '1 share', alasan: 'Hampir. Hitung setoran Ani dikali 1, lalu dibagi isi vault. Isinya 10 WHYPE lebih 1 wei.' },
+    { teks: '0 share', benar: true, alasan: 'Hasil baginya sedikit di bawah 1, lalu dibulatkan ke bawah.' },
+    { teks: 'Setorannya ditolak', alasan: 'Rumusnya tidak menolak apa pun. Hasil 0 tetap hasil yang sah kalau tidak ada yang memeriksanya.' },
+  ] },
+]} />
+
+Pilih kiriman 10, lalu jalankan sampai habis dengan rumus A. Ulangi dengan B dan C. Terakhir, coba kiriman 20 dengan rumus B. Untuk setiap percobaan, catat perubahan milik Ani dan Budi.
+
+<ShareDanAset client:only="react" />
+
+<details>
+<summary>Cek hasil skenario 1</summary>
+
+Setelah hadiah, nilai milik Ani naik dari 10 menjadi 15, dengan jumlah share yang sama. Budi datang belakangan: ia membayar 15 dan mendapat nilai 15. Hadiah itu milik penabung yang sudah ada.
+
+Nilainya hampir sama di rumus B dan C: bedanya paling banyak 1 wei per orang. Jumlah share di rumus C 1.000 kali lebih banyak, tetapi yang penting adalah nilainya.
+
+</details>
+
+Harga share naik di sini karena ada yang memberi, bukan karena vault menghasilkan uang. Vault sungguhan mencari hasil dengan menaruh aset di tempat lain, dan itu membawa risiko rugi. Kita membahasnya di modul 10 dan 16.
+
+### Penyetor pertama
+
+<details>
+<summary>Cek hasil skenario 2</summary>
+
+| Rumus | Kiriman Budi | Ani | Budi |
+|---|---|---|---|
+| A | 10 | -10 | +10 |
+| B | 10 | -3,3333 | -3,3333 |
+| C | 10 | -0,0025 | -4,9987 |
+| B | 20 | -10 | -5 |
+
+Di rumus A, Budi membawa pulang seluruh setoran Ani. Di rumus B dan C, sebagian uangnya menjadi milik share tambahan yang tidak dipegang siapa pun, jadi Budi ikut rugi.
+
+</details>
+
+Ini **serangan inflasi**: harga satu share dibuat sangat mahal, sehingga pembulatan menelan setoran berikutnya.
+
+Rumus B adalah bawaan OpenZeppelin, dan rumus C yang akan kamu pakai. Share tambahannya disebut **share virtual**. Perhatikan baris terakhir tabel: di rumus B penyerang tidak untung, tetapi korbannya tetap kehilangan semua. Dengan rumus C, Budi harus mengirim sekitar 20.000 WHYPE supaya setoran 10 WHYPE menjadi 0 share, dan ia kehilangan sekitar separuhnya.
+
+## 5. HypeJar v3
+
+**ERC-4626** adalah standar untuk vault: share-nya token ERC-20, asetnya juga token ERC-20. `HypeJar` memakai WHYPE sebagai aset. Ini fungsi yang kamu perlukan:
+
+| Fungsi | Artinya |
+|---|---|
+| `deposit(assets, receiver)` | Menyetor aset, share untuk `receiver`. Butuh `approve` |
+| `withdraw(assets, receiver, owner)` | Membakar share `owner` secukupnya, lalu mengirim `assets` ke `receiver` |
+| `redeem(shares, receiver, owner)` | Sama, tetapi yang ditentukan jumlah share-nya |
+| `previewDeposit(assets)` | Hanya menghitung: share untuk setoran sebesar itu sekarang |
+| `convertToAssets(shares)` | Hanya menghitung: nilai share dalam aset |
+| `maxWithdraw(owner)`, `maxRedeem(owner)` | Aset atau share terbanyak yang bisa ditarik `owner` sekarang |
+
+Dua yang terakhir adalah janji ke kontrak lain, supaya mereka tidak perlu mencoba dan gagal. Standarnya mewajibkan jawaban 0 kalau penarikan sedang ditutup, walau hanya sementara.
+
+Begini OpenZeppelin mengisinya:
+
+```solidity
+function maxWithdraw(address owner) public view virtual returns (uint256) {
+    return previewRedeem(maxRedeem(owner));
+}
+
+function maxRedeem(address owner) public view virtual returns (uint256) {
+    return balanceOf(owner);
+}
+```
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Temanmu membuat vault dengan kunci waktu. Penarikan ditolak di _update, dan ia menimpa maxWithdraw supaya menjawab 0 saat terkunci. Fungsi max lainnya ia biarkan. Apa yang masih salah?', pilihan: [
+    { teks: 'Tidak ada, karena dananya tidak bisa keluar', alasan: 'Dananya aman, tetapi vault masih memberi jawaban yang salah kepada kontrak lain.' },
+    { teks: 'maxRedeem masih menjawab penuh', benar: true, alasan: 'maxWithdraw dihitung dari maxRedeem, bukan sebaliknya. Menimpa maxRedeem saja memperbaiki keduanya.' },
+    { teks: 'maxWithdraw seharusnya revert, bukan menjawab 0', alasan: 'Standarnya melarang fungsi ini revert.' },
+    { teks: 'previewRedeem seharusnya juga menjawab 0', alasan: 'Fungsi preview memang tidak memperhitungkan batas seperti kunci.' },
+  ] },
+]} />
+
+Jadi standarnya punya dua aturan lagi: `maxWithdraw` dan `maxRedeem` tidak boleh revert, dan fungsi `preview` tidak memperhitungkan batas seperti kunci.
+
+### Yang berubah dari v2
+
+- Saldo menjadi share, jadi bisa dikirim ke orang lain. Nilainya dalam WHYPE dibaca lewat `saldoDari`.
+- `tarikSebagaiWhype` tidak perlu lagi, karena `withdraw` standar sudah mengirim WHYPE.
+- Event `Disetor` dan `Ditarik` diganti `Deposit` dan `Withdraw` milik standar.
+- Kunci pindah ke `_update`, sama seperti lab 2.
+- `beriHadiah()` menambah isi vault tanpa memberi share.
+- Daftar penabung dilepas, karena share bisa berpindah kapan saja. Target dan progres dilepas supaya labnya fokus.
+- Jeda dan pemilik juga dilepas. Di vault standar, jeda berarti batas setoran ikut menjadi 0. Kita membahasnya bersama hak akses di modul 9.
+
+### Sintaks yang akan kamu temui
+
+```solidity
+interface IWHYPE is IERC20 {
+    function deposit() external payable;
+    function withdraw(uint256 wad) external;
+}
+
+contract HypeJar is ERC4626 {
+    constructor() ERC20("HypeJar Share", "sJAR") ERC4626(WHYPE) {}
+}
+```
+
+- Interface juga bisa mewarisi. `IWHYPE` punya semua fungsi ERC-20, ditambah dua ini.
+- `ERC4626` adalah turunan `ERC20`, jadi constructor-mu mengisi keduanya. Event `Deposit(sender, owner, assets, shares)` juga diwarisi.
+- `_decimalsOffset()` menentukan share virtual: jawabannya `n` berarti 10 pangkat `n` share. Bawaannya 0, yaitu rumus B. Judulnya `function _decimalsOffset() internal view virtual returns (uint8)`. `uint8` menampung 0 sampai 255. Saat menimpa, kamu boleh mengganti `view` dengan `pure`.
+
+## Lab 3: vault untuk HYPE
+
+Selesaikan lab 2 dulu, karena kode awal di sini berisi jawabannya. Warisan, `kunci`, `_update`, `saldoDari`, dan `beriHadiah` sudah ada.
+
+**Menyetor.** `setor()` membungkus HYPE menjadi WHYPE dan memberi share sesuai harga **sebelum** setoran itu masuk. Kalau hasilnya 0 share, tolak dengan `JumlahNol()`. Terbitkan `Deposit` satu kali. HYPE yang dikirim langsung juga dianggap setoran, kecuali kalau pengirimnya kontrak WHYPE.
+
+**Menarik.** `tarik(jumlah)` mengirim HYPE ke pemanggil. `jumlah` dalam HYPE, bukan share. Kalau pengirimannya gagal, tolak dengan `KirimGagal(penerima, jumlah)`. Ingat dari modul 5: saat membuka bungkus, WHYPE mengirim HYPE dengan hanya 2.300 gas.
+
+**Jujur saat terkunci.** `maxRedeem` dan `maxWithdraw` menjawab 0 selama terkunci.
+
+**Penyetor pertama.** Budi menyetor 1 wei, 10 WHYPE dikirim langsung ke vault, lalu Ani menyetor 10 HYPE. Nilai milik Ani harus tetap paling sedikit 9,99 HYPE.
+
+<Lab client:only="react" id="06-token-dan-komposisi:3" awal={awal3} tes={tes3} petunjuk={petunjuk3} />
+
+**Coba rusakkan.** Lakukan dua percobaan terpisah.
+
+1. Di `_setor`, pindahkan `WHYPE.deposit{value: msg.value}();` ke baris pertama. Ani menyetor 5 HYPE ke vault kosong. Tebak nilai miliknya, lalu cari di hasil tes.
+2. Kembalikan, lalu hapus seluruh fungsi `_decimalsOffset`. Tebak tes mana yang gagal.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Sekitar 2,5 HYPE. Saat harga dihitung, isi vault sudah memuat setoran Ani, jadi ia hanya mendapat 999 share. Sekitar separuh isinya menjadi milik share virtual. Tujuh tes gagal: `testSetorMencetakShare`, `testSetorSesudahHargaNaik`, `testKirimLangsungAdalahSetoran`, `testTarikMengirimHype`, `testCatatanSudahBenarSaatHypeTiba`, `testBatasTarikJujurSaatTerkunci`, dan `testPenyetorPertamaTidakMerugikanBerikutnya`.
+2. Hanya `testPenyetorPertamaTidakMerugikanBerikutnya`: nilai Ani 6,6666 dari 10 HYPE. Tes lain lulus, jadi pemakaian biasa tidak akan menunjukkan masalah ini.
+
+</details>
+
+### Jalankan vault-mu
+
+Penjelajah menulis share Ani sebagai "10000 ether". Itu bukan 10.000 HYPE: share ini punya 21 desimal, 18 dari WHYPE ditambah 3, sedangkan keterangannya dihitung dengan 18. Pakai `saldoDari` untuk melihat nilainya.
+
+1. Sebagai Ani, `setor` 10 HYPE.
+2. Sebagai Citra, `beriHadiah` 5 HYPE. Lalu baca `saldoDari` untuk Ani.
+3. Sebagai Budi, kirim 15 HYPE langsung. Lalu baca `saldoDari` untuk Budi.
+4. Sebagai Ani, `kunci` `7 days`. Baca `maxWithdraw` untuk Ani.
+5. Masih Ani, coba `tarik` `12 ether`, lalu coba `transfer` ke Budi `1000 ether`. Apakah alasan penolakannya sama?
+6. Majukan waktu `7 days`, lalu `tarik` `12 ether`.
+7. Baca `saldoDari` untuk Ani, lalu untuk Budi.
+
+<Penjelajah client:only="react" kode={solusi3} kontrak="HypeJar" />
+
+<details>
+<summary>Cek hasil</summary>
+
+1. WHYPE milik `HypeJar` menjadi 10, dan HYPE Ani 9990.
+2. 14999999999999999999, yaitu 15 kurang 1 wei. Yang 1 wei hilang karena pembulatan ke bawah.
+3. Juga 15 kurang 1 wei. Hadiah tadi bukan untuk Budi.
+4. 0.
+5. Berbeda. `tarik` dibatalkan dengan `ERC4626ExceededMaxWithdraw`, karena `withdraw` membaca `maxWithdraw` lebih dulu. `transfer` dibatalkan dengan `MasihTerkunci(1798761600)` dari `_update`.
+6. Berhasil. HYPE Ani 10002, dan WHYPE milik `HypeJar` 18. Di event `Withdraw`, `receiver` adalah alamat `HypeJar` sendiri, karena WHYPE-nya dibuka dulu sebelum HYPE dikirim ke Ani.
+7. Ani 3 kurang 1 wei, Budi 15.
+
+</details>
+
+Dua batas yang perlu kamu tahu:
+
+- Hadiah ke vault yang masih kosong hampir seluruhnya menjadi milik share virtual, dan tidak bisa ditarik siapa pun.
+- `deposit` bawaan OpenZeppelin tidak menolak hasil 0 share. Penjagaan `JumlahNol` hanya ada di jalur `setor` dan kiriman langsung.
+
+Kode ini bahan belajar dan belum diaudit. Jangan dipakai untuk uang sungguhan.
+
+## Tantangan: dari file kosong
+
+Sejauh ini selalu ada kerangka. Sekarang tanpa kerangka, di editor lab 1.
+
+**Salin dulu kode lab 1 ke tempat lain.** Editor menyimpan setiap ketikan, jadi kode lamamu akan tertimpa. Lalu hapus semua isinya.
+
+**Bagian 1.** Tulis `Koin` dari ingatan, mulai dari baris `// SPDX-License-Identifier: MIT` dan `pragma solidity ^0.8.28;`. Buka spesifikasi di lab 1 kalau perlu, tetapi jangan lihat kode lamamu. Ciri yang harus ada:
+
+- Kontrak bernama `Koin`, dengan `constructor(uint256 jumlahAwal)` yang memberi semua koin awal ke pembuatnya.
+- `totalSupply`, `balanceOf`, dan `allowance` bisa dibaca dari luar.
+- Event `Transfer` dan `Approval`, masing-masing dengan dua alamat yang `indexed`.
+- Error `SaldoKurang` dan `IzinKurang`.
+
+Selesai kalau 8 dari 8 tes lulus.
+
+**Bagian 2.** Hapus lagi semuanya. Tulis `Koin` sebagai turunan `ERC20` milik OpenZeppelin, dengan constructor yang sama. Tebak dulu: berapa tes yang lulus, dan kenapa sisanya gagal?
+
+<details>
+<summary>Cek hasil bagian 2</summary>
+
+5 dari 8 tes lulus. Yang gagal: `testTransferMelebihiSaldoDitolak`, `testTransferFromMelebihiIzinDitolak`, dan `testIzinTidakMenciptakanSaldo`.
+
+Token itu tetap menolak dengan benar, tetapi nama error-nya `ERC20InsufficientBalance` dan `ERC20InsufficientAllowance`. Standar ERC-20 mengatur nama fungsi dan event, bukan nama error. Kontrak lain tidak boleh menganggap semua token memakai error yang sama.
+
+</details>
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="06-token-dan-komposisi:1" tanya="Kenapa ERC-20 butuh approve dan transferFrom, dan apa risiko izin tanpa batas?" poin={[
+  'transfer tidak menjalankan kode penerima, jadi kontrak penerima tidak tahu siapa yang membayar.',
+  'Dengan izin, kontrak mengambil token dan mencatatnya dalam satu panggilan.',
+  'Izin tanpa batas berlaku untuk saldo sekarang dan nanti, tanpa masa berlaku. Celah di kontrak yang diberi izin bisa menguras semuanya.',
+  'Mitigasi: izinkan secukupnya, dan cabut izin lama dengan approve(spender, 0).',
+]} />
+
+<Wawancara client:only="react" id="06-token-dan-komposisi:2" tanya="Jelaskan serangan inflasi pada vault ERC-4626, dan bagaimana kamu mencegahnya." poin={[
+  'Penyerang menjadi penyetor pertama dengan jumlah sangat kecil, lalu mengirim aset langsung ke vault sehingga harga satu share melonjak.',
+  'Share korban dibulatkan ke bawah menjadi sedikit atau 0.',
+  'Pencegahan: share virtual, setoran awal oleh pembuat vault, atau menolak hasil di bawah jumlah minimum yang diminta penyetor.',
+  'Nilai tambah: dengan offset 0, penyerang tidak untung, tetapi korban tetap bisa rugi.',
+]} />
+
+<Wawancara client:only="react" id="06-token-dan-komposisi:3" tanya="Kamu harus menambah aturan 'share tidak bisa keluar selama terkunci' di atas vault OpenZeppelin. Di mana kamu menaruhnya, dan apa lagi yang harus berubah?" poin={[
+  'Di _update, karena transfer, transferFrom, dan pembakaran semuanya melewatinya.',
+  'Yang diperiksa adalah pemilik share (from), bukan pemanggil. super._update wajib dipanggil.',
+  'maxRedeem harus menjawab 0 selama terkunci, dan maxWithdraw ikut karena dihitung darinya.',
+  'Nilai tambah: periksa versi pustakanya. Cara versi 4, _beforeTokenTransfer, sudah dihapus di versi 5.',
+]} />
