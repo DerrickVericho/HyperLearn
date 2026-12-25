@@ -1,8 +1,8 @@
 # Status
 
-**Fase sekarang:** Fase 0 selesai, menunggu keputusan untuk mulai Fase 1.
+**Fase sekarang:** Fase 1.
 
-**Berikutnya:** Fase 1, yaitu modul 2 (order book dan perps) dan modul 4 (Solidity untuk orang Python).
+**Berikutnya:** Fase 2 sampai 5 berurutan. Pengguna meminta semuanya dieksekusi, jadi `siap-dicoba` tidak menahan fase berikutnya.
 
 ## Modul
 
@@ -11,9 +11,9 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | # | Modul | Fase | Status |
 |---|---|---|---|
 | 1 | Peta Hyperliquid | 2 | antre |
-| 2 | Order book dan perps | 1 | antre |
+| 2 | Order book dan perps | 1 | brief |
 | 3 | Staking dan HIP | 2 | antre |
-| 4 | Solidity untuk orang Python | 1 | antre |
+| 4 | Solidity untuk orang Python | 1 | brief |
 | 5 | HYPE masuk dan keluar | 2 | antre |
 | 6 | Token dan komposisi | 2 | antre |
 | 7 | Isi perut EVM | 3 | antre |
@@ -34,6 +34,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 |---|---|---|
 | 2026-12-25 | Lab di browser, lalu Foundry mulai modul 8 | Pilihan pengguna |
 | 2026-12-25 | Biaya precompile di simulator memakai hasil ukur, bukan rumus docs | Hasil di mainnet dan testnet sama, dan setengah dari rumus docs |
+| 2026-12-25 | Semua fase dieksekusi tanpa gerbang persetujuan per fase | Permintaan pengguna |
 | 2026-12-25 | Tes halaman memakai Edge bawaan Windows | Tidak perlu mengunduh browser |
 
 ## Belum beres

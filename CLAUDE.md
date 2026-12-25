@@ -22,4 +22,4 @@ Baca `STATUS.md` di awal sesi. Kurikulum: `rencana-belajar-hyperliquid.md`. Cara
 - Solidity dikunci di 0.8.39 dengan target Cancun. TypeScript di versi 6 karena `@astrojs/check` belum menerima versi 7.
 - Mainnet hanya untuk membaca. Jangan pernah meminta private key atau seed phrase.
 - Tanpa dependency baru kecuali benar-benar perlu, dan catat alasannya di `STATUS.md`.
-- Berhenti di akhir setiap fase dan tunggu keputusan pengguna.
+- Pengguna meminta semua fase dieksekusi berurutan tanpa menunggu persetujuan per fase (2026-12-25). Tetap berhenti kalau ada status `terhambat`.
