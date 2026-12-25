@@ -30,13 +30,13 @@ Lab bisa satu (`lab/tes.sol`) atau bertahap (`lab/1-nama/tes.sol`). Setiap folde
 
 ## Mesin untuk `tes.sol`
 
-Cheatcode Foundry yang tersedia: `vm.warp`, `vm.recordLogs`, `vm.getRecordedLogs`. Waktu mulai 1798156800 (2026-12-25 00:00 UTC). WHYPE asli terpasang di `0x5555555555555555555555555555555555555555`. Contoh pemakaiannya ada di `tes/mesin.test.ts`.
+Cheatcode Foundry yang tersedia: `vm.warp`, `vm.recordLogs`, `vm.getRecordedLogs`. Waktu mulai 1798156800 (2026-12-25 00:00 UTC). WHYPE asli terpasang di `0x5555555555555555555555555555555555555555`. `import {...} from "@openzeppelin/contracts/..."` bisa dipakai di lab dan Penjelajah untuk folder `access`, `interfaces`, `token`, dan `utils`. Contoh pemakaiannya ada di `tes/mesin.test.ts`.
 
 ## Aturan
 
 - Kode tiga proyek portofolio ditulis pengguna. Claude hanya bertanya, memberi petunjuk, dan me-review.
 - Setiap angka tentang Hyperliquid punya sumber dan tanggal di `brief.md`.
-- Solidity dikunci di 0.8.39 dengan target Cancun. TypeScript di versi 6 karena `@astrojs/check` belum menerima versi 7.
+- Solidity dikunci di 0.8.39 dengan target Cancun, OpenZeppelin di 5.6.1. TypeScript di versi 6 karena `@astrojs/check` belum menerima versi 7.
 - Mainnet hanya untuk membaca. Jangan pernah meminta private key atau seed phrase.
 - Tanpa dependency baru kecuali benar-benar perlu, dan catat alasannya di `STATUS.md`.
 - Pengguna meminta semua fase dieksekusi berurutan tanpa menunggu persetujuan per fase (2026-12-25). Tetap berhenti kalau ada status `terhambat`.

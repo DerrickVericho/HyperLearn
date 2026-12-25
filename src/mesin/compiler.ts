@@ -1,5 +1,6 @@
 // Bagian compiler yang sama untuk browser dan Node: menyusun masukan dan membaca keluaran solc.
 import type { Abi, Hex } from 'viem';
+import { lengkapi } from './pustaka';
 import type { TataLetak } from './storage';
 
 export interface Galat {
@@ -26,10 +27,11 @@ export type Solc = (input: string) => Promise<string>;
 export async function compile(solc: Solc, sumber: Record<string, string>): Promise<HasilCompile> {
   const input = {
     language: 'Solidity',
-    sources: Object.fromEntries(Object.entries(sumber).map(([nama, content]) => [nama, { content }])),
+    sources: Object.fromEntries(Object.entries(await lengkapi(sumber)).map(([nama, content]) => [nama, { content }])),
     settings: {
       evmVersion: 'cancun', // HyperEVM memakai Cancun
-      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'storageLayout'] } },
+      // Pustaka hanya dibaca. Yang menghasilkan bytecode cukup file milik kita.
+      outputSelection: Object.fromEntries(Object.keys(sumber).map((f) => [f, { '*': ['abi', 'evm.bytecode.object', 'storageLayout'] }])),
     },
   };
   const output = JSON.parse(await solc(JSON.stringify(input)));

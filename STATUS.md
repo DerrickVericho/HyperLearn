@@ -36,15 +36,16 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 2026-12-25 | Biaya precompile di simulator memakai hasil ukur, bukan rumus docs | Hasil di mainnet dan testnet sama, dan setengah dari rumus docs |
 | 2026-12-25 | Semua fase dieksekusi tanpa gerbang persetujuan per fase | Permintaan pengguna |
 | 2026-12-25 | Tes halaman memakai Edge bawaan Windows | Tidak perlu mengunduh browser |
+| 2026-12-26 | Dependency baru: `@openzeppelin/contracts` 5.6.1 | Modul 6 mengajarkan membaca dan memperluas kode standar industri. Menyalinnya manual membuat versinya tidak terlacak |
 
 ## Belum beres
 
 - `npm audit` melaporkan 9 kerentanan di paket turunan (alat baris perintah solc dan alat build). Perbaikan otomatisnya menurunkan solc ke 0.8.36. Web hanya jalan lokal, jadi dibiarkan dan dicek lagi tiap fase.
 - Simulator baru meniru oracle (`0x807`) dan nomor blok L1 (`0x809`). Precompile lain dan CoreWriter ditambah saat modulnya dibuat.
-- Definisi subagent belum pernah dijalankan. Ujian pertamanya di Fase 1.
 
 ## Titik lanjut (2026-12-26)
 
-- **Modul 5:** brief diterima. Pelajaran, petunjuk lab, dan visual tarik berulang sedang dibuat.
+- **Modul 5:** pelajaran, tiga lab, dan visual selesai. Sedang diuji sebagai pemula.
+- **Modul 6:** brief sedang ditulis. Mesin sudah bisa mengimpor OpenZeppelin.
 - **Modul 1:** brief diterima. Pelajaran dan dua visual sedang dibuat. Modul 13 nanti memuat bagian singkat CCTP.
-- **Sesudahnya:** modul 6, modul 3, lalu Fase 3.
+- **Sesudahnya:** modul 3, lalu Fase 3.

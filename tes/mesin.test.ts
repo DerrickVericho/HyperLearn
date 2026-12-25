@@ -166,3 +166,28 @@ test('kontrak tes boleh melewati 24 KB, sama seperti di forge test', async () =>
   const k = (await compile(solcNode, { 'T.sol': tes })).kontrak['T.sol:T'];
   await expect((await Simulator.buat(CORE_BAWAAN)).deploy(k)).rejects.toThrow();
 });
+
+test('kontrak bisa memakai OpenZeppelin, dan pustakanya tidak ikut menjadi hasil', async () => {
+  const kode = `pragma solidity ^0.8.28;
+import {ERC4626, ERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/extensions/ERC4626.sol";
+contract Lab is ERC4626 { constructor(IERC20 a) ERC20("Share", "S") ERC4626(a) {} }`;
+  const tes = `pragma solidity ^0.8.28;
+import "./Lab.sol";
+interface IWHYPE is IERC20 { function deposit() external payable; }
+contract T {
+  function testSetor() public {
+    IWHYPE w = IWHYPE(${WHYPE});
+    Lab v = new Lab(w);
+    w.deposit{value: 5}();
+    w.approve(address(v), 5);
+    v.deposit(5, address(this));
+    require(v.balanceOf(address(this)) == 5 && w.balanceOf(address(v)) == 5);
+  }
+}`;
+  const h = await jalankanLab(solcNode, kode, tes);
+  expect(h.galat.filter((g) => g.tingkat === 'error')).toEqual([]);
+  expect(h.tes.map((t) => [t.nama, t.lulus, t.sebab])).toEqual([['testSetor', true, undefined]]);
+  expect(Object.keys((await compile(solcNode, { 'Lab.sol': kode })).kontrak)).toEqual(['Lab.sol:Lab']);
+  const salah = await compile(solcNode, { 'A.sol': 'import "@openzeppelin/contracts/TidakAda.sol"; contract A {}' });
+  expect(salah.galat.map((g) => g.pesan).join()).toContain('not found');
+});
