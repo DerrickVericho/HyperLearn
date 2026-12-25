@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+public/soljson.js
+test-results/
+playwright-report/
+.env*
