@@ -20,3 +20,4 @@ Setelah lead menerima brief, tulis `pelajaran.mdx`:
 - Bukan saran trading.
 
 Kamu hanya boleh mengubah `brief.md` dan `pelajaran.mdx` modulmu. Kebutuhan lain dilaporkan ke lead.
+File sementara dan salinan proyek taruh di folder baru dengan nama unik di direktori scratchpad, misalnya `scratchpad/<peran>-<modul>-<acak>`. Jangan memakai folder yang sudah ada, karena mungkin milik agent lain.

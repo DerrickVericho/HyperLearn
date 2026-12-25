@@ -58,10 +58,10 @@ Setiap bagian memakai pola tebak dulu, baru jalankan.
 | Bagian | Isi | Interaksi |
 |---|---|---|
 | 1. Kontrak bukan sekadar class | Struktur kontrak, state, constructor, `msg.sender`, tipe dasar. `PapanPoin` versi Python dan Solidity berdampingan | Penjelajah A, langkah 1-4 |
-| 2. Baca, tulis, sembunyikan | Variabel lokal, `view`, `pure`, visibility, getter, `private` | Penjelajah A, langkah 5-6, lalu **lab 1** |
-| 3. Gagal berarti batal semua | Revert, `require`, custom error, modifier, overflow | Penjelajah A, langkah 7-11, lalu **lab 2** |
+| 2. Baca, tulis, sembunyikan | Variabel lokal, `view`, `pure`, visibility, getter, `private` | Penjelajah A, langkah 5-7, lalu **lab 1** |
+| 3. Gagal berarti batal semua | Revert, `require`, custom error, modifier, overflow | Penjelajah A di-deploy ulang, langkah 8-12, lalu **lab 2** |
 | 4. Menyusun data | Struct, array, storage dan memory, berhitung tanpa float | Penjelajah B, lalu **lab 3** |
-| 5. Rusak dan jelaskan | Serangan ke v1, kuis, pertanyaan wawancara | Pelajar menyerang kontraknya sendiri |
+| 5. Serang celenganmu | Serangan ke v1, pertanyaan wawancara | Penjelajah dengan solusi lab 1 |
 
 ### Perbandingan dengan Python, dan batasnya
 
@@ -382,20 +382,21 @@ Kode awal: bentuk akhir v1 dengan struct dan `daftarPenabung` sudah dideklarasik
 
 ### Percobaan "rusak" setelah lab 3
 
-Siapa pun bisa memanggil `setor(type(uint256).max - totalSimpanan)` karena v1 tidak meminta HYPE. Setelah itu setoran orang lain, bahkan 1 wei, gagal karena `totalSimpanan` meluap. Setoran terbuka lagi kalau penyerang menarik semuanya. Sudah dijalankan dan hasilnya persis begitu. Pelajar diminta menemukan sendiri sebabnya. Jawabannya menjadi alasan modul 5: angka harus didukung aset.
+Siapa pun bisa memanggil `setor(type(uint256).max - totalSimpanan)` karena v1 tidak meminta HYPE. Setelah itu setoran siapa pun, bahkan 1 wei, gagal karena `totalSimpanan` meluap. Setoran terbuka lagi kalau penyerang menarik semuanya. Sudah dijalankan dan hasilnya persis begitu. Pelajar diminta menemukan sendiri sebabnya. Jawabannya menjadi alasan modul 5: angka harus didukung aset.
 
 ## Visual
 
-Satu komponen saja, yaitu penjelajah kontrak dari lead, dengan dua kontrak contoh. Tidak ada visual tambahan: konsep tersulit, storage dan memory, sudah terlihat dari kontrak B.
+Satu komponen saja, yaitu penjelajah kontrak dari lead, dengan dua kontrak contoh di `contoh/`. Bagian 5 memakainya sekali lagi dengan solusi lab 1. Tidak ada visual tambahan: konsep tersulit, storage dan memory, sudah terlihat dari kontrak B.
 
 Yang harus ditampilkan komponen:
 
-- Pilihan akun: Alice (pen-deploy) dan Budi.
-- Pertanyaan tebakan sebelum tombol panggil, supaya pola "tebak" tidak terlewat.
+- Pilihan akun: Ani (pen-deploy), Budi, dan Citra.
 - Hasil: nilai kembali, atau nama error beserta argumennya.
 - Storage sebelum dan sesudah, per variabel. Nilai yang berubah ditandai dengan teks, bukan hanya warna.
 - Untuk mapping: satu baris per akun yang dikenal. Beri catatan bahwa baris itu ada karena halaman tahu alamatnya, bukan karena kontrak menyimpan daftar kunci.
-- Label "baca" untuk `view` dan `pure`, "transaksi" untuk lainnya.
+- Label "baca" untuk `view` dan `pure`.
+
+Tebakan ditaruh di pelajaran, lewat `Kuis` atau kalimat ajakan tepat sebelum langkahnya.
 
 ### Kontrak A: `PapanPoin`
 
@@ -472,25 +473,26 @@ contract PapanPoin {
 }
 ```
 
-Deploy sebagai Alice dengan `kodeRahasia = 777`. Letak storage: `pemilik` dan `musim` berbagi slot 0, `_kodeRahasia` slot 1, `totalPoin` slot 2, `poin` slot 3.
+Deploy sebagai Ani dengan `kodeRahasia = 777`. Letak storage: `pemilik` dan `musim` berbagi slot 0, `_kodeRahasia` slot 1, `totalPoin` slot 2, `poin` slot 3.
 
-Hasil berikut berasal dari simulator dan bisa langsung dipakai sebagai tes komponen:
+Hasil berikut berasal dari simulator dan bisa langsung dipakai sebagai tes komponen. Sebelum langkah 8 kontrak di-deploy ulang, supaya bagian 3 tidak bergantung pada langkah sebelumnya:
 
 | # | Akun | Panggilan | Hasil | Storage sesudahnya | Pelajaran |
 |---|---|---|---|---|---|
-| 1 | Alice | `poin(Budi)` | 0 | Tidak berubah | Kunci yang belum ada terbaca 0, bukan `KeyError` |
-| 2 | Alice | `klaim(10)` | berhasil | Alice 10, total 10 | State menetap |
-| 3 | Budi | `klaim(4)` | berhasil | Alice 10, Budi 4, total 14 | `msg.sender` menentukan baris mana yang ditulis |
-| 4 | Alice | `klaim(5)` | berhasil | Alice 15, Budi 4, total 19 | `+=` pada state |
-| 5 | Alice | `cobaTambah(100)` | 115 | Tidak berubah | Variabel lokal hilang |
-| 6 | - | Lihat `_kodeRahasia` | 777 | Tidak berubah | `private` tidak berarti rahasia |
-| 7 | Alice | `klaimLaluGagal(100)` | `SengajaGagal(115)` | Alice 15, total 19 | Di dalam fungsi nilainya sempat 115, lalu semua dibatalkan. Kode Python di atas menyisakan 115 dan 119 |
-| 8 | Budi | `musimBerikutnya()` | `BukanPemilik(Budi)` | `musim` 254 | Modifier menolak |
-| 9 | Alice | `musimBerikutnya()` | berhasil | `musim` 255 | Pemilik lolos |
-| 10 | Alice | `musimBerikutnya()` | angka meluap | `musim` 255 | `uint8` penuh, jadi revert dan tidak kembali ke 0 |
-| 11 | Alice | `hitungBonus(3)` | 7 | Tidak berubah | 3 × 2,5 = 7,5 dibulatkan ke bawah |
+| 1 | Ani | `poin(Budi)` | 0 | Tidak berubah | Kunci yang belum ada terbaca 0, bukan `KeyError` |
+| 2 | Ani | `klaim(10)` | berhasil | Ani 10, total 10 | State menetap |
+| 3 | Budi | `klaim(4)` | berhasil | Ani 10, Budi 4, total 14 | `msg.sender` menentukan baris mana yang ditulis |
+| 4 | Ani | `klaim(5)` | berhasil | Ani 15, Budi 4, total 19 | `+=` pada state |
+| 5 | Ani | `cobaTambah(100)` | 115 | Tidak berubah | Variabel lokal hilang |
+| 6 | Ani | `hitungBonus(3)` | 7 | Tidak berubah | 3 × 2,5 = 7,5 dibulatkan ke bawah |
+| 7 | - | Lihat baris `_kodeRahasia` | 777 | Tidak berubah | `private` tidak berarti rahasia |
+| 8 | Ani | `klaim(15)` | berhasil | Ani 15, total 15 | Persiapan |
+| 9 | Ani | `klaimLaluGagal(100)` | `SengajaGagal(115)` | Ani 15, total 15 | Di dalam fungsi nilainya sempat 115, lalu semua dibatalkan. Kode Python di atas menyisakan 115 |
+| 10 | Budi | `musimBerikutnya()` | `BukanPemilik(Budi)` | `musim` 254 | Modifier menolak |
+| 11 | Ani | `musimBerikutnya()` | berhasil | `musim` 255 | Pemilik lolos |
+| 12 | Ani | `musimBerikutnya()` | angka meluap | `musim` 255 | `uint8` penuh, jadi revert dan tidak kembali ke 0 |
 
-Kontrol tambahan untuk komponen: nilai Alice ada di slot `0x3d5f08ca17424ce91ef6d6c19014cf2cfe6d08bfab17bdcb25acf796e78396c7`, dengan Alice = `AKUN` (`0x00000000000000000000000000000000000a11ce`). Untuk Budi = `0x0000000000000000000000000000000000000b0d`, slotnya `0xe089e19ac71b0f4c44d816fbee2c0affdfa55b80ab2923b447f44b82fc16cf11`. Hash ini cukup untuk tes. Jangan ditampilkan sebagai materi, karena letak storage dibahas di modul 7.
+Kontrol tambahan untuk komponen: nilai Ani ada di slot `0x3d5f08ca17424ce91ef6d6c19014cf2cfe6d08bfab17bdcb25acf796e78396c7`, dengan Ani = `AKUN` (`0x00000000000000000000000000000000000a11ce`). Untuk Budi = `0x0000000000000000000000000000000000000b0d`, slotnya `0xe089e19ac71b0f4c44d816fbee2c0affdfa55b80ab2923b447f44b82fc16cf11`. Hash ini cukup untuk tes. Jangan ditampilkan sebagai materi, karena letak storage dibahas di modul 7.
 
 ### Kontrak B: `SalinanAtauAsli`
 
@@ -498,6 +500,7 @@ Kontrol tambahan untuk komponen: nilai Alice ada di slot `0x3d5f08ca17424ce91ef6
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+/// Dua fungsi yang tampak sama. Hanya satu yang benar-benar menyimpan.
 contract SalinanAtauAsli {
     struct Trader {
         uint256 poin;
@@ -527,12 +530,12 @@ contract SalinanAtauAsli {
 
 | # | Akun | Panggilan | Hasil | Storage sesudahnya | Pelajaran |
 |---|---|---|---|---|---|
-| 1 | Alice | `lewatMemory(10)` | berhasil | Kosong | Berhasil tanpa error, tetapi yang berubah hanya salinan |
-| 2 | Alice | `lewatStorage(10)` | berhasil | Alice: poin 10, aktif | `storage` menunjuk data asli, seperti referensi objek di Python |
-| 3 | Alice | `masukDaftar()` dua kali | berhasil | `daftar` berisi Alice dua kali | Array tidak mencegah isi ganda |
-| 4 | Alice | `daftar(2)` | revert tanpa pesan | Tidak berubah | Indeks di luar batas gagal, tidak terbaca 0 seperti mapping |
+| 1 | Ani | `lewatMemory(10)` | berhasil | Kosong | Berhasil tanpa error, tetapi yang berubah hanya salinan |
+| 2 | Ani | `lewatStorage(10)` | berhasil | Ani: poin 10, aktif | `storage` menunjuk data asli, seperti referensi objek di Python |
+| 3 | Ani | `masukDaftar()` dua kali | berhasil | `daftar` berisi Ani dua kali | Array tidak mencegah isi ganda |
+| 4 | Ani | `daftar(2)` | revert tanpa pesan | Tidak berubah | Indeks di luar batas gagal, tidak terbaca 0 seperti mapping |
 
-Compiler memberi peringatan untuk `lewatMemory`: `Function state mutability can be restricted to view`. Tampilkan, karena itu petunjuk nyata bahwa fungsi tersebut tidak mengubah apa pun.
+Compiler memberi peringatan untuk `lewatMemory`: `Function state mutability can be restricted to view`. Kutip di pelajaran, karena itu petunjuk nyata bahwa fungsi tersebut tidak mengubah apa pun.
 
 ### Penyederhanaan yang ditulis di dekat komponen
 
@@ -542,6 +545,8 @@ Compiler memberi peringatan untuk `lewatMemory`: `Function state mutability can 
 - Fungsi baca dijalankan di EVM yang sama. Di jaringan asli, halaman web memakai `eth_call`.
 
 ## Kuis
+
+Di pelajaran, kuis disebar di dekat materinya dan sebagian dipakai sebagai tebakan. Kalimatnya disesuaikan dengan kontrak contoh.
 
 **1. `mapping(address => uint256) public poin;` Apa hasil `poin(alamat)` untuk alamat yang belum pernah muncul?**
 
@@ -557,7 +562,7 @@ Compiler memberi peringatan untuk `lewatMemory`: `Function state mutability can 
 - C. `HypeJar`. *Salah: `HypeJar` adalah yang dipanggil, bukan pemanggil.*
 - D. `Perantara`. **Benar: `msg.sender` adalah pemanggil langsung.**
 
-**3. Poin Alice 15. Sebuah fungsi menambah 100, lalu menjalankan `revert`. Berapa poin Alice sesudahnya?**
+**3. Poin Ani 15. Sebuah fungsi menambah 100, lalu menjalankan `revert`. Berapa poin Ani sesudahnya?**
 
 - A. 115. *Salah: itu yang terjadi di Python setelah `raise`.*
 - B. 0. *Salah: revert mengembalikan ke keadaan sebelum panggilan, bukan ke nilai awal tipe.*
@@ -578,7 +583,7 @@ Compiler memberi peringatan untuk `lewatMemory`: `Function state mutability can 
 - C. Siapa pun. **Benar: `private` membatasi kontrak lain, bukan orang yang membaca data chain.**
 - D. Kontrak turunannya. *Salah: itu `internal`.*
 
-**6. Saldo 1 HYPE, target 3 HYPE, keduanya `uint256`. Berapa hasil `saldo / target * 10_000`?**
+**6. Saldo 1 HYPE, target 3 HYPE, keduanya variabel `uint256`. Berapa hasil `saldo / target * 10_000`?**
 
 - A. 3333. *Salah: itu hasil kalau perkaliannya dilakukan dulu.*
 - B. 0. **Benar: 1 / 3 dibulatkan menjadi 0, lalu 0 × 10.000 tetap 0.**

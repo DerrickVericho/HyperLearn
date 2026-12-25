@@ -18,3 +18,4 @@ Aturan:
 
 Selesai kalau `npx vitest run` dan `npx astro check` lulus, dan kamu sudah melihat hasilnya di browser.
 Kamu hanya boleh mengubah folder `visual/` modulmu.
+File sementara dan salinan proyek taruh di folder baru dengan nama unik di direktori scratchpad, misalnya `scratchpad/<peran>-<modul>-<acak>`. Jangan memakai folder yang sudah ada, karena mungkin milik agent lain.

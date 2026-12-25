@@ -26,6 +26,8 @@ for (const m of modul) {
   test(`modul ${m} terbuka`, async ({ page }) => {
     await page.goto(`/modul/${m}/`);
     await expect(page.locator('h1')).toBeVisible();
+    // Astro menghapus atribut ssr setelah komponen interaktif selesai dimuat.
+    await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 15_000 });
     await page.waitForLoadState('networkidle');
   });
 }
@@ -89,5 +91,17 @@ test('kuis, wawancara, dan tanda selesai', async ({ page }) => {
 
   await page.getByRole('checkbox', { name: 'Saya sudah paham modul ini' }).check();
   await page.goto('/');
-  await expect(page.getByText('sudah paham', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-selesai]:visible')).toHaveAttribute('data-selesai', '00-uji-mesin');
+});
+
+test('dua penjelajah untuk kontrak yang sama tidak saling mengganggu', async ({ page }) => {
+  await page.goto('/modul/04-solidity-untuk-python/');
+  const semua = page.getByRole('region', { name: 'Penjelajah PapanPoin' });
+  for (const i of [0, 1]) await semua.nth(i).getByRole('button', { name: 'Deploy PapanPoin' }).click();
+  await expect(semua.nth(1).getByRole('radio', { name: 'Ani' })).toBeChecked();
+  await expect(semua.nth(0).getByRole('radio', { name: 'Ani' })).toBeChecked();
+
+  await semua.nth(0).getByRole('radio', { name: 'Budi' }).check();
+  await semua.nth(0).getByRole('button', { name: 'musimBerikutnya' }).click();
+  await expect(semua.nth(0).getByRole('log')).toContainText('dibatalkan: BukanPemilik(Budi)');
 });

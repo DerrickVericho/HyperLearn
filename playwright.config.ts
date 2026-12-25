@@ -1,11 +1,15 @@
 import { defineConfig } from '@playwright/test';
 
+// SITUS=http://localhost:4321 menguji dev server yang sedang berjalan, tanpa build.
+// Berguna saat modul lain belum bisa di-build. npm run cek selalu memakai hasil build.
+const situs = process.env.SITUS;
+
 export default defineConfig({
   testDir: 'tes',
   testMatch: '*.halaman.ts',
   timeout: 30_000,
   fullyParallel: true,
   // Memakai Edge yang sudah ada di Windows, jadi tidak perlu mengunduh browser.
-  use: { baseURL: 'http://localhost:4399', channel: 'msedge' },
-  webServer: { command: 'npx astro preview --port 4399', url: 'http://localhost:4399', reuseExistingServer: false },
+  use: { baseURL: situs ?? 'http://localhost:4399', channel: 'msedge' },
+  webServer: situs ? undefined : { command: 'npx astro preview --port 4399', url: 'http://localhost:4399', reuseExistingServer: false },
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { formatEther, parseEther, type Abi, type AbiFunction, type AbiParameter, type Address } from 'viem';
 import { compile, type Kontrak } from '../mesin/compiler';
 import { AKUN_CONTOH, Simulator, type HasilPanggilan } from '../mesin/evm';
@@ -23,6 +23,7 @@ interface Catatan { no: number; dari: string; panggilan: string; hasil: HasilPan
 interface Keadaan { storage: BarisStorage[]; saldo: [string, bigint][] }
 
 export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = false }: Props) {
+  const idGrup = useId(); // satu halaman bisa memuat kontrak yang sama dua kali
   const [rantai, setRantai] = useState<Rantai>();
   const [keadaan, setKeadaan] = useState<Keadaan>();
   const [berubah, setBerubah] = useState<Set<string>>(new Set());
@@ -112,7 +113,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
             <legend>Panggil sebagai</legend>
             {Object.keys(AKUN_CONTOH).map((n) => (
               <label key={n}>
-                <input type="radio" name={`akun-${kontrak}`} checked={dari === n} onChange={() => setDari(n)} /> {n}
+                <input type="radio" name={idGrup} checked={dari === n} onChange={() => setDari(n)} /> {n}
               </label>
             ))}
           </fieldset>
@@ -157,7 +158,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
             {c.hasil.berhasil ? (
               <span className="benar">berhasil{c.hasil.nilai !== undefined && `, hasilnya ${tulis(c.hasil.nilai)}`}</span>
             ) : (
-              <span className="salah">dibatalkan: {c.hasil.sebab}</span>
+              <span className="salah">dibatalkan: {c.hasil.sebab?.replace(/0x[0-9a-f]{40}\b/gi, (a) => namaAkun(a, AKUN_CONTOH))}</span>
             )}{' '}
             <small>({c.hasil.gas.toLocaleString('id-ID')} gas eksekusi)</small>
             {c.hasil.event.map((e, i) => (

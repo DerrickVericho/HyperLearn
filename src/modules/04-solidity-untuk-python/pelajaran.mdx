@@ -1,0 +1,558 @@
+---
+judul: Solidity untuk orang Python
+ringkasan: Menulis kontrak pencatat pertamamu, dan menemukan kebiasaan Python yang menyesatkan di Solidity.
+tahap: 1
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Penjelajah from '../../komponen/Penjelajah.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import papanPoin from './contoh/PapanPoin.sol?raw';
+import salinanAtauAsli from './contoh/SalinanAtauAsli.sol?raw';
+import awal1 from './lab/1-catat-setoran/awal.sol?raw';
+import tes1 from './lab/1-catat-setoran/tes.sol?raw';
+import petunjuk1 from './lab/1-catat-setoran/petunjuk.md?raw';
+import solusi1 from './lab/1-catat-setoran/solusi.sol?raw';
+import awal2 from './lab/2-tolak-dengan-benar/awal.sol?raw';
+import tes2 from './lab/2-tolak-dengan-benar/tes.sol?raw';
+import petunjuk2 from './lab/2-tolak-dengan-benar/petunjuk.md?raw';
+import awal3 from './lab/3-struct-dan-target/awal.sol?raw';
+import tes3 from './lab/3-struct-dan-target/tes.sol?raw';
+import petunjuk3 from './lab/3-struct-dan-target/petunjuk.md?raw';
+
+Di Python, `raise` di tengah fungsi tidak mengembalikan variabel yang sudah terlanjur kamu ubah. Di Solidity, semuanya kembali seperti semula. Bahasanya terlihat mirip, tetapi beberapa kebiasaan Python akan menipumu.
+
+Di modul ini kamu membangun `HypeJar`, celengan yang mencatat setoran setiap orang. Versi ini hanya mencatat **angka**. HYPE sungguhan baru masuk di modul 5.
+
+## 1. Kontrak bukan sekadar class
+
+**Kontrak** adalah program yang disimpan di blockchain bersama datanya. Bentuknya mirip class. Bandingkan papan poin yang sama dalam dua bahasa:
+
+<div class="berdampingan">
+
+```python
+from collections import defaultdict
+
+class PapanPoin:
+    def __init__(self, pemanggil: str):
+        self.pemilik = pemanggil
+        self.total_poin = 0
+        self.poin = defaultdict(int)
+
+    def klaim(self, pemanggil: str, jumlah: int) -> None:
+        self.poin[pemanggil] += jumlah
+        self.total_poin += jumlah
+```
+
+```solidity
+contract PapanPoin {
+    address public pemilik;
+    uint256 public totalPoin;
+    mapping(address trader => uint256) public poin;
+
+    constructor() {
+        pemilik = msg.sender;
+    }
+
+    function klaim(uint256 jumlah) external {
+        poin[msg.sender] += jumlah;
+        totalPoin += jumlah;
+    }
+}
+```
+
+</div>
+
+Yang perlu kamu perhatikan:
+
+- **Tipe wajib ditulis di depan nama**, dan setiap pernyataan diakhiri titik koma.
+- Variabel di badan kontrak disebut **state**. Nilainya disimpan permanen di chain. Tidak perlu `self`.
+- **`constructor`** berjalan sekali, saat kontrak di-**deploy**, yaitu dipasang ke chain. Sesudah itu tidak bisa dipanggil lagi.
+- **`msg.sender`** adalah alamat yang memanggil fungsi. Di versi Python, siapa pun bisa mengaku sebagai `pemanggil`. Di Solidity, EVM yang mengisinya, jadi tidak bisa dipalsukan.
+
+Perbedaan terbesarnya: objek Python hilang saat proses berhenti. Kontrak punya alamat dan tetap ada, dan siapa pun boleh memanggil fungsinya.
+
+### Tipe yang kamu butuhkan sekarang
+
+| Tipe | Isi | Nilai awal |
+|---|---|---|
+| `uint256` | Bilangan bulat dari 0 sampai 2²⁵⁶ - 1 | 0 |
+| `uint8` | Bilangan bulat dari 0 sampai 255 | 0 |
+| `address` | Alamat 20 byte milik orang atau kontrak | alamat nol |
+| `bool` | `true` atau `false`, huruf kecil | `false` |
+| `string` | Teks | kosong |
+
+Tidak ada `None`. Variabel yang belum diisi berisi nilai nol menurut tipenya.
+
+Tidak ada `float` juga. Jumlah HYPE disimpan dalam **wei**, satuan terkecilnya: 1 HYPE = 10¹⁸ wei. Solidity punya singkatan `1 ether` untuk angka 10¹⁸, jadi di HyperEVM `2 ether` berarti 2 HYPE. Kata "ether" di sini hanya pengali.
+
+### Mapping bukan dict
+
+`mapping(address => uint256)` memasangkan alamat dengan angka. Nama di dalamnya, seperti `trader`, hanya keterangan dan boleh dihapus.
+
+Mapping tidak menyimpan daftar kuncinya. Karena itu tidak ada `len`, `in`, `keys()`, atau `for`. Lalu apa yang terjadi kalau kuncinya belum pernah diisi?
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: apa hasil poin(alamat) untuk alamat yang belum pernah muncul?', pilihan: [
+    { teks: 'Gagal, seperti KeyError', alasan: 'Itu perilaku dict. Mapping tidak tahu kunci mana yang pernah diisi.' },
+    { teks: '0', benar: true, alasan: 'Setiap kunci dianggap ada dan bernilai nol menurut tipenya.' },
+    { teks: 'null', alasan: 'Solidity tidak punya null. Setiap tipe punya nilai nol.' },
+    { teks: 'Compiler menolak', alasan: 'Alamatnya baru diketahui saat kontrak berjalan.' },
+  ] },
+]} />
+
+### Coba: siapa yang memanggil?
+
+Kontrak di bawah adalah `PapanPoin` dengan beberapa fungsi tambahan. Baca kodenya sebentar. Bagian yang belum kamu kenal akan dijelaskan bertahap.
+
+Deploy, lalu ikuti urutan ini. Tebak isi storage sebelum menekan tombolnya. **Storage** adalah tempat state disimpan.
+
+1. Sebagai Ani, panggil `poin` untuk alamat Budi.
+2. Sebagai Ani, `klaim` 10.
+3. Ganti ke Budi, `klaim` 4.
+4. Kembali ke Ani, `klaim` 5.
+
+<Penjelajah client:only="react" kode={papanPoin} kontrak="PapanPoin" args={[777]} />
+
+<details>
+<summary>Cek hasil</summary>
+
+Langkah 1 menghasilkan 0 dan storage tidak berubah. Setelah langkah 4, poin Ani 15, poin Budi 4, dan `totalPoin` 19. Fungsinya sama, tetapi baris yang berubah ditentukan oleh pemanggilnya.
+
+Baris untuk setiap akun muncul karena halaman ini tahu alamat mereka. Kontraknya sendiri tidak punya daftar itu.
+
+</details>
+
+Semua ini berjalan di browser. Di jaringan asli, transaksi ditandatangani wallet, menunggu masuk blok, dan membayar **gas**, yaitu biaya komputasi.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Ani memanggil kontrak Perantara, lalu Perantara memanggil klaim(5) di PapanPoin. Poin siapa yang bertambah?', pilihan: [
+    { teks: 'Ani', alasan: 'Ani memang memulai transaksinya, tetapi bukan pemanggil langsung PapanPoin. Alamat pemulai transaksi ada di tx.origin.' },
+    { teks: 'Pemilik PapanPoin', alasan: 'Variabel pemilik tidak dipakai di fungsi klaim.' },
+    { teks: 'PapanPoin', alasan: 'PapanPoin adalah yang dipanggil, bukan pemanggil.' },
+    { teks: 'Perantara', benar: true, alasan: 'msg.sender adalah pemanggil langsung, dan itu bisa berupa kontrak.' },
+  ] },
+]} />
+
+Kontrak pun bisa menjadi pengguna. Tes di lab memakai cara ini untuk berperan sebagai Ani dan Budi.
+
+## 2. Baca, tulis, sembunyikan
+
+Bentuk fungsi di Solidity:
+
+```solidity
+function cobaTambah(uint256 jumlah) external view returns (uint256) {
+    uint256 sementara = poin[msg.sender];
+    sementara += jumlah;
+    return sementara;
+}
+```
+
+Setelah parameter ada dua keterangan, lalu tipe nilai kembali di dalam `returns (...)`.
+
+### Boleh menyentuh state atau tidak
+
+| Keterangan | Membaca state | Mengubah state |
+|---|---|---|
+| tanpa keterangan | Ya | Ya |
+| `view` | Ya | Tidak |
+| `pure` | Tidak | Tidak |
+
+Python tidak punya padanannya. Di Solidity, compiler menolak fungsi `view` yang mencoba mengubah state. Fungsi `view` dan `pure` yang dipanggil dari luar chain juga tidak butuh transaksi.
+
+### Lokal atau state
+
+`sementara` adalah **variabel lokal**. Ia menerima salinan angka, dan hilang saat fungsi selesai.
+
+Kembali ke penjelajah di atas. Sebagai Ani, panggil `cobaTambah` dengan 100. Lalu panggil `hitungBonus` dengan 3, yang menghitung 2,5 kali lipat. Tebak keduanya dulu.
+
+<details>
+<summary>Cek hasil</summary>
+
+`cobaTambah` mengembalikan 115, tetapi poin Ani di storage tetap 15. `hitungBonus` mengembalikan 7, bukan 7,5, karena sisa pembagian dibuang.
+
+</details>
+
+Jebakan yang sering muncul: menulis tipe di depan nama berarti membuat variabel **baru**.
+
+```solidity
+constructor() {
+    address pemilik = msg.sender; // salah: ini variabel lokal baru, state pemilik tetap kosong
+}
+```
+
+Versi yang benar adalah `pemilik = msg.sender;`. Compiler hanya memberi peringatan, tidak menolak.
+
+### Siapa yang boleh memanggil
+
+**Visibility** menentukan dari mana sebuah fungsi atau variabel bisa dicapai.
+
+| Visibility | Dari luar | Dari kontrak ini | Dari kontrak turunan |
+|---|---|---|---|
+| `external` (hanya fungsi) | Ya | Tidak langsung | Tidak langsung |
+| `public` | Ya | Ya | Ya |
+| `internal` | Tidak | Ya | Ya |
+| `private` | Tidak | Ya | Tidak |
+
+Kontrak turunan dibahas di modul 6. Untuk sekarang: `external` untuk pintu masuk, `internal` untuk fungsi pembantu.
+
+Variabel state `public` otomatis mendapat fungsi baca dengan nama yang sama, disebut **getter**. Karena itu `poin` dan `totalPoin` muncul sebagai tombol. Orang lain bisa membacanya, tetapi tidak bisa mengisinya.
+
+Nama yang bukan untuk luar biasanya diawali garis bawah. Python hanya menyepakatinya. Solidity menegakkannya lewat compiler.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kamu menyimpan kode undian di uint256 private _kodeRahasia. Siapa yang bisa membacanya?', pilihan: [
+    { teks: 'Hanya pemilik kontrak', alasan: 'private tidak mengenal pemilik. Itu hanya aturan antar kode.' },
+    { teks: 'Hanya kontrak itu sendiri', alasan: 'Itu benar kalau pembacanya kontrak lain. Orang di luar chain bisa membaca storage langsung.' },
+    { teks: 'Siapa pun', benar: true, alasan: 'private membatasi kontrak lain, bukan orang yang membaca data chain.' },
+    { teks: 'Kontrak turunannya', alasan: 'Yang bisa dicapai kontrak turunan adalah internal.' },
+  ] },
+]} />
+
+Buktikan di penjelajah: `_kodeRahasia` tidak punya tombol, tetapi nilainya, 777, terlihat di tabel storage. Jangan pernah menyimpan rahasia di kontrak.
+
+### Dua hal kecil sebelum lab
+
+Teks dan data lain yang panjangnya tidak tetap perlu keterangan lokasi. Untuk parameter constructor, tulis `string memory nama_`. **Memory** adalah tempat sementara selama panggilan. Garis bawah di belakang mencegah bentrok dengan state `nama`.
+
+Dua baris pertama setiap file juga selalu mirip:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+```
+
+Baris pertama menyatakan lisensi. Baris kedua menyatakan versi compiler yang diterima: 0.8.28 atau lebih baru, sebelum 0.9.0.
+
+## Lab 1: catat setoran
+
+Terjemahkan celengan ini ke Solidity:
+
+```python
+class HypeJar:
+    def __init__(self, nama, pemanggil):
+        self.nama = nama
+        self.pemilik = pemanggil
+        self.total_simpanan = 0
+        self._saldo = defaultdict(int)
+
+    def setor(self, pemanggil, jumlah):
+        self._saldo[pemanggil] += jumlah
+        self.total_simpanan += jumlah
+
+    def saldo_dari(self, penabung):
+        return self._saldo[penabung]
+```
+
+State-nya sudah disiapkan. Kamu mengisi constructor, `setor`, dan `saldoDari`.
+
+- `setor` mencatat atas nama pemanggil.
+- `saldoDari` mengembalikan saldo alamat yang **diminta**, yang belum tentu pemanggil.
+- `totalSimpanan` dicatat berjalan, karena mapping tidak bisa dijumlahkan dengan `for`.
+
+<Lab client:only="react" id="04-solidity-untuk-python:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Rusak.** Setelah lulus, ganti `+=` pada saldo menjadi `=`. Tebak tes mana yang gagal, lalu jalankan. Coba juga menambahkan `uint256 x = 1.5;` di `setor` dan baca pesan compiler.
+
+## 3. Gagal berarti batal semua
+
+`PapanPoin` punya fungsi yang sengaja gagal setelah mengubah state:
+
+<div class="berdampingan">
+
+```python
+def klaim_lalu_gagal(self, pemanggil, jumlah):
+    self.poin[pemanggil] += jumlah
+    self.total_poin += jumlah
+    raise RuntimeError("sengaja gagal")
+```
+
+```solidity
+function klaimLaluGagal(uint256 jumlah) external {
+    poin[msg.sender] += jumlah;
+    totalPoin += jumlah;
+    revert SengajaGagal(poin[msg.sender]);
+}
+```
+
+</div>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: poin Ani 15, lalu ia memanggil klaimLaluGagal(100) di Solidity. Berapa poinnya sesudah itu?', pilihan: [
+    { teks: '115', alasan: 'Itu yang terjadi di Python setelah raise.' },
+    { teks: '0', alasan: 'Yang dipulihkan adalah keadaan sebelum panggilan, bukan nilai awal tipe.' },
+    { teks: '15', benar: true, alasan: 'Semua perubahan state dalam panggilan itu dibatalkan.' },
+    { teks: 'Tergantung apakah penambahan ditulis sebelum revert', alasan: 'Urutannya tidak berpengaruh. Semuanya dibatalkan.' },
+  ] },
+]} />
+
+Buktikan dengan kontrak yang baru di-deploy. Sebagai Ani, `klaim` 15, lalu `klaimLaluGagal` 100.
+
+<Penjelajah client:only="react" kode={papanPoin} kontrak="PapanPoin" args={[777]} />
+
+<details>
+<summary>Cek hasil</summary>
+
+Panggilannya dibatalkan dengan `SengajaGagal(115)`. Di dalam fungsi, poin Ani sempat menjadi 115. Setelah revert, storage kembali ke 15 untuk Ani dan total.
+
+</details>
+
+**Revert** membatalkan semua perubahan state dalam panggilan itu, termasuk yang dilakukan kontrak lain yang dipanggilnya. Error lalu naik ke pemanggil, seperti exception. Pemanggil berupa kontrak bisa menangkapnya dengan `try/catch`.
+
+Satu hal tidak kembali: gas yang sudah terpakai. Di jaringan asli, transaksi yang gagal tetap membayar.
+
+### Menolak dengan alasan yang jelas
+
+**Custom error** dideklarasikan di badan kontrak, lalu dipakai dengan `revert`:
+
+```solidity
+error TerlaluBanyak(uint256 batas, uint256 diminta);
+
+function klaimTerbatas(uint256 jumlah) external {
+    if (jumlah > 100) revert TerlaluBanyak(100, jumlah);
+    poin[msg.sender] += jumlah;
+}
+```
+
+Argumennya membantu pemanggil tahu apa yang salah. Kondisi `if` harus berupa `bool`, jadi tulis `if (jumlah > 0)`, bukan `if (jumlah)`.
+
+Kamu juga akan sering menemui `require`, yang gagal kalau kondisinya **salah**:
+
+```solidity
+require(jumlah <= 100, "terlalu banyak");
+require(jumlah <= 100, TerlaluBanyak(100, jumlah));
+```
+
+Keduanya membatalkan panggilan. Di lab, kita memakai `if` dengan `revert`.
+
+Jangan mengganti penolakan dengan `return`. Transaksinya akan tercatat berhasil, padahal tidak ada yang terjadi.
+
+### Modifier
+
+**Modifier** adalah pemeriksaan yang bisa dipasang di banyak fungsi, mirip decorator:
+
+```solidity
+modifier hanyaPemilik() {
+    if (msg.sender != pemilik) revert BukanPemilik(msg.sender);
+    _;
+}
+
+function musimBerikutnya() external hanyaPemilik {
+    musim += 1;
+}
+```
+
+Tanda `_;` adalah tempat isi fungsi disisipkan. Tidak seperti decorator, modifier tidak bisa membaca atau mengganti nilai kembali fungsinya. Modifier yang ditulis tetapi tidak dipasang tidak melindungi apa pun.
+
+### Angka punya batas
+
+`int` di Python membesar sesuai kebutuhan. Tipe Solidity punya batas, dan `musim` bertipe `uint8` yang dimulai dari 254.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'musim bernilai 255, lalu pemilik memanggil musimBerikutnya(). Apa yang terjadi di Solidity 0.8.39?', pilihan: [
+    { teks: 'musim menjadi 0', alasan: 'Itu perilaku sebelum versi 0.8.0, atau di dalam blok unchecked yang mematikan pemeriksaan.' },
+    { teks: 'musim menjadi 256', alasan: 'Batas uint8 adalah 255. Tipenya tidak melebar seperti int di Python.' },
+    { teks: 'musim tetap 255 dan transaksi berhasil', alasan: 'Nilainya memang tetap, tetapi transaksinya gagal.' },
+    { teks: 'Transaksi dibatalkan', benar: true, alasan: 'Angka yang meluap menghasilkan revert berjenis Panic.' },
+  ] },
+]} />
+
+Di penjelajah yang sama, panggil `musimBerikutnya` sebagai Budi, lalu dua kali sebagai Ani.
+
+<details>
+<summary>Cek hasil</summary>
+
+Budi ditolak dengan `BukanPemilik(Budi)`. Aslinya error itu berisi alamat, dan halaman ini menggantinya dengan nama. Ani, yang men-deploy, berhasil mengubah `musim` menjadi 255. Panggilan kedua Ani dibatalkan karena angka meluap.
+
+</details>
+
+Hal yang sama berlaku ke bawah: `0 - 1` pada `uint256` juga dibatalkan. **Panic** seperti ini menandakan bug, dan tidak memberi tahu pengguna apa yang salah. Karena itu, periksa dulu dan beri error yang jelas.
+
+Pengecualiannya konversi tipe. `uint8(x)` dengan `x` bernilai 300 menghasilkan 44 tanpa error, karena bit atasnya dipotong.
+
+## Lab 2: tolak dengan benar
+
+Selesaikan lab 1 dulu, karena kode awal di sini berisi jawabannya.
+
+Pencatatan sekarang dipindah ke dua fungsi `internal`: `_catatSetoran` dan `_catatPenarikan`. Fungsi `setor` dan `tarik` hanya meneruskan `msg.sender`. Pemisahan ini berguna di modul 5, saat jumlahnya berasal dari HYPE yang benar-benar dikirim.
+
+Aturan yang harus kamu tulis:
+
+- `setor` ditolak dengan `SedangDijeda()` saat dijeda, dan dengan `JumlahNol()` untuk jumlah 0.
+- `tarik` ditolak dengan `JumlahNol()` untuk 0, dan `SaldoKurang(tersedia, diminta)` kalau saldo tidak cukup.
+- `aturJeda` hanya untuk pemilik. Pemanggil lain mendapat `BukanPemilik(msg.sender)`.
+- `tarik` **tetap berjalan** saat dijeda. Pemilik tidak boleh bisa mengunci simpanan orang.
+
+Dua error belum dideklarasikan. Nama dan urutan argumennya harus persis.
+
+<Lab client:only="react" id="04-solidity-untuk-python:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Rusak.** Hapus pemeriksaan saldo di `_catatPenarikan`. Penarikan berlebih tetap gagal, tetapi pesannya berubah. Kenapa?
+
+<details>
+<summary>Cek hasil</summary>
+
+Pengurangannya meluap ke bawah, jadi Solidity membatalkan dengan Panic. Dana tetap aman, tetapi pemanggil tidak tahu bahwa masalahnya saldo kurang.
+
+</details>
+
+## 4. Menyusun data
+
+**Struct** mengelompokkan beberapa nilai, mirip `dataclass` tanpa method. Struct bisa menjadi isi mapping:
+
+```solidity
+struct Trader {
+    uint256 poin;
+    bool aktif;
+}
+
+mapping(address => Trader) public trader;
+```
+
+Isinya dibaca dan ditulis dengan titik, misalnya `trader[msg.sender].poin += 10;`. Trader yang belum pernah ada berisi `poin` 0 dan `aktif` `false`.
+
+### Salinan atau aslinya?
+
+Di Python, `t = trader["ani"]` menunjuk objek yang sama, jadi mengubah `t` ikut mengubah isi dict. Di Solidity kamu harus memilih, dan salah satunya berbahaya:
+
+- `Trader storage t = trader[msg.sender];` menunjuk data asli di storage.
+- `Trader memory t = trader[msg.sender];` membuat **salinan** sementara.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: Trader memory t = trader[msg.sender]; lalu t.poin += 10; Apa akibatnya?', pilihan: [
+    { teks: 'Poin di storage tidak berubah, dan tidak ada error', benar: true, alasan: 't adalah salinan. Perubahannya hilang saat fungsi selesai.' },
+    { teks: 'Poin di storage bertambah 10', alasan: 'Itu berlaku untuk storage, atau untuk objek di Python.' },
+    { teks: 'Transaksi dibatalkan', alasan: 'Mengubah memory itu sah, jadi kesalahannya tidak terlihat.' },
+    { teks: 'Compiler menolak', alasan: 'Paling jauh muncul peringatan. Kodenya tetap bisa di-deploy.' },
+  ] },
+]} />
+
+Sebagai Ani, panggil `lewatMemory` 10, lalu `lewatStorage` 10. Perhatikan storage setelah masing-masing.
+
+<Penjelajah client:only="react" kode={salinanAtauAsli} kontrak="SalinanAtauAsli" />
+
+<details>
+<summary>Cek hasil</summary>
+
+Keduanya berhasil. Hanya `lewatStorage` yang mengubah storage: poin 10 dan `aktif` menjadi `true`.
+
+</details>
+
+Untuk `lewatMemory`, compiler memberi peringatan `Function state mutability can be restricted to view`. Artinya: fungsi ini tidak mengubah state apa pun. Kalau kamu yakin sedang menyimpan sesuatu, peringatan itu tanda ada bug.
+
+### Array
+
+`address[] public daftar;` adalah array yang panjangnya bisa bertambah, mirip `list`. Tambah isi dengan `daftar.push(alamat)` dan baca panjangnya dengan `daftar.length`.
+
+Di penjelajah tadi, panggil `masukDaftar` dua kali sebagai Ani, lalu baca `daftar` dengan indeks 2.
+
+<details>
+<summary>Cek hasil</summary>
+
+Ani tercatat dua kali, karena array tidak mencegah isi ganda. Indeks 2 tidak ada, jadi panggilannya dibatalkan. Bedakan dengan mapping, yang akan menjawab 0.
+
+</details>
+
+Array melengkapi mapping: mapping untuk mencari cepat, array untuk mengingat siapa saja yang ada. Supaya tidak ganda, kamu perlu tahu apakah seseorang sudah terdaftar.
+
+Saldo 0 tidak bisa dipakai sebagai tanda. Orang yang menarik semua uangnya juga bersaldo 0. Simpan penanda `bool` tersendiri.
+
+Hindari `for` atas seluruh array yang terus tumbuh. Setiap putaran memakan gas, dan suatu saat fungsinya terlalu mahal untuk dijalankan.
+
+### Pecahan tanpa float
+
+Pembagian selalu dibulatkan ke arah nol. Misalkan `a` bernilai 2 dan `b` bernilai 3, keduanya `uint256`:
+
+```solidity
+a / b * 100; // 0, karena 2 / 3 sudah menjadi 0
+a * 100 / b; // 66
+```
+
+**Kalikan dulu, baru bagi.** Pembagian dengan 0 dibatalkan, jadi tangani kasus itu sebelum menghitung.
+
+Untuk pecahan yang lebih halus dari persen, dunia keuangan memakai **basis poin** (bps): 10.000 bps = 100%. Satuan ini mungkin sudah kamu kenal dari fee trading. Di kode, angka itu disimpan sebagai konstanta:
+
+```solidity
+uint256 public constant BPS = 10_000;
+```
+
+`constant` berarti nilainya ditetapkan saat compile dan tidak bisa berubah.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Saldo 1 HYPE dan target 3 HYPE, keduanya variabel uint256. Berapa hasil saldo / target * 10_000?', pilihan: [
+    { teks: '3333', alasan: 'Itu hasilnya kalau perkaliannya dilakukan dulu.' },
+    { teks: '0', benar: true, alasan: '1 / 3 menjadi 0, lalu 0 dikali 10.000 tetap 0.' },
+    { teks: '3333,33', alasan: 'Tidak ada pecahan di uint256.' },
+    { teks: 'Dibatalkan', alasan: 'Yang dibatalkan adalah pembagian dengan nol. Pembulatan terjadi tanpa error.' },
+  ] },
+]} />
+
+## Lab 3: struct dan target
+
+Setiap penabung sekarang punya target. Saldo sudah dipindah ke dalam struct `Celengan`, tetapi `saldoDari` masih dipanggil dengan cara yang sama dari luar. Itulah gunanya menyembunyikan mapping di balik fungsi.
+
+- `aturTarget` hanya mengubah target pemanggil. Saldonya tetap.
+- `targetDari` mengembalikan target alamat yang diminta.
+- `progresBps` menghitung saldo dibanding target dalam bps, dibulatkan ke bawah. Tanpa target, hasilnya 0. Hasil di atas 10.000 dibiarkan. Tugasmu mengisi pembantunya, `_bps`.
+- `daftarPenabung` mencatat setiap orang **satu kali**, pada setoran pertamanya. Mengatur target saja belum mendaftarkan.
+- `jumlahPenabung` mengembalikan panjang daftar itu.
+
+<Lab client:only="react" id="04-solidity-untuk-python:3" awal={awal3} tes={tes3} petunjuk={petunjuk3} />
+
+**Rusak.** Tulis ulang `aturTarget` memakai `Celengan memory c`. Jalankan tes, lalu buka peringatan compiler di bawah hasilnya.
+
+## 5. Serang celenganmu
+
+Kontrakmu lulus semua tes, tetapi masih bisa dilumpuhkan orang lain. Petunjuknya: `setor` percaya pada angka apa pun yang diketik.
+
+Di bawah ini versi lab 1. Kelemahannya sama dengan versi terakhirmu. Mulai dengan Ani menyetor 5. Lalu, sebagai Budi, cari satu setoran yang membuat Citra tidak bisa menyetor 1 pun.
+
+<Penjelajah client:only="react" kode={solusi1} kontrak="HypeJar" args={['Celengan Lebaran']} />
+
+<details>
+<summary>Petunjuk</summary>
+
+`totalSimpanan` bertipe `uint256` dan dipakai bersama oleh semua orang. Apa yang terjadi saat nilainya sudah maksimum? Hitung angkanya dengan Python.
+
+</details>
+
+<details>
+<summary>Cek hasil</summary>
+
+Budi menyetor `2**256 - 1 - 5`, yaitu:
+
+```text
+115792089237316195423570985008687907853269984665640564039457584007913129639930
+```
+
+Total sekarang tepat di batas `uint256`. Setoran Citra membuatnya meluap, jadi dibatalkan.
+
+</details>
+
+Pemeriksaan overflow bekerja dengan benar, dan justru itu yang dimanfaatkan penyerang. Akar masalahnya: angka tidak didukung aset. Di modul 5, `setor` memakai jumlah HYPE yang benar-benar dikirim, sehingga serangan ini tidak lagi mungkin.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="04-solidity-untuk-python:1" tanya="Kenapa mapping tidak bisa diiterasi, dan apa yang kamu lakukan kalau perlu daftar semua pengguna?" poin={[
+  'Mapping tidak menyimpan kunci. Kunci hanya dipakai untuk menghitung letak nilainya.',
+  'Array pendamping bisa mencatat pengguna, dengan penanda supaya tidak ganda.',
+  'Total dicatat berjalan, bukan dihitung dengan loop.',
+  'Loop atas daftar yang terus tumbuh makin mahal, sampai suatu saat tidak bisa dijalankan.',
+]} />
+
+<Wawancara client:only="react" id="04-solidity-untuk-python:2" tanya="Apa beda require dengan teks, custom error, dan Panic? Kenapa fungsi sebaiknya revert, bukan mengembalikan false?" poin={[
+  'require dengan teks membawa pesan untuk dibaca manusia.',
+  'Custom error punya nama dan argumen yang bisa dibaca program.',
+  'Panic menandakan bug, misalnya overflow, bukan masukan pengguna yang salah.',
+  'Revert membatalkan semua perubahan state. Nilai false bisa diabaikan, sehingga kegagalan tampak berhasil.',
+]} />
+
+<Wawancara client:only="react" id="04-solidity-untuk-python:3" tanya="Review HypeJar versi ini. Apa masalah terbesarnya, dan bagaimana kamu membuktikannya?" poin={[
+  'Angka tidak didukung aset, jadi siapa pun bisa mencatat jumlah berapa pun.',
+  'Satu orang bisa membawa total ke batas uint256 dan menghentikan setoran orang lain.',
+  'Buktinya berupa tes dengan dua pengguna: satu menyerang, satu gagal menyetor.',
+  'Perbaikannya memakai jumlah aset yang benar-benar diterima.',
+  'Nilai tambah: bahas wewenang pemilik, dan kenapa penarikan tidak ikut dijeda.',
+]} />
