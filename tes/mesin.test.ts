@@ -157,3 +157,12 @@ test('WHYPE asli: bungkus, kirim, buka, dan kirim langsung', async () => {
   expect((await sim.kirim(WHYPE, abi, 3n, Budi)).event.map((e) => e.nama)).toEqual(['Deposit']);
   expect([(await w('balanceOf', [Ani])).nilai, (await w('balanceOf', [Budi])).nilai, await sim.saldo(WHYPE)]).toEqual([3n, 4n, 7n]);
 });
+
+test('kontrak tes boleh melewati 24 KB, sama seperti di forge test', async () => {
+  const besar = `hex"${'00'.repeat(25_000)}"`;
+  const tes = `pragma solidity ^0.8.28; contract T { bytes constant B = ${besar}; function testA() public pure { require(B.length == 25000); } }`;
+  const h = await jalankanLab(solcNode, 'pragma solidity ^0.8.28; contract L {}', tes);
+  expect(h.tes.map((t) => [t.nama, t.lulus, t.sebab])).toEqual([['testA', true, undefined]]);
+  const k = (await compile(solcNode, { 'T.sol': tes })).kontrak['T.sol:T'];
+  await expect((await Simulator.buat(CORE_BAWAAN)).deploy(k)).rejects.toThrow();
+});

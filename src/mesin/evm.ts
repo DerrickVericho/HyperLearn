@@ -106,7 +106,8 @@ export class Simulator {
     });
   }
 
-  static async buat(core: HyperCoreTiruan): Promise<Simulator> {
+  /** `tanpaBatasUkuran` meniru forge test, yang tidak memakai batas kontrak 24 KB. */
+  static async buat(core: HyperCoreTiruan, tanpaBatasUkuran = false): Promise<Simulator> {
     const blok = {
       header: {
         number: 1n, coinbase: createAddressFromString(numberToHex(0, { size: 20 })), timestamp: WAKTU_AWAL, difficulty: 0n,
@@ -116,6 +117,8 @@ export class Simulator {
     const rekaman: Log[] = [];
     const evm = await createEVM({
       common: createCustomCommon({ chainId: 999 }, Mainnet, { hardfork: Hardfork.Cancun }),
+      allowUnlimitedContractSize: tanpaBatasUkuran,
+      allowUnlimitedInitCodeSize: tanpaBatasUkuran,
       customPrecompiles: [
         {
           address: VM,

@@ -50,7 +50,7 @@ export async function jalankanLab(
 
     for (const nama of namaTes) {
       // Chain baru untuk setiap tes, sehingga tes tidak saling memengaruhi.
-      const sim = await Simulator.buat(core);
+      const sim = await Simulator.buat(core, true); // kontrak tes membawa salinan kode pelajar, jadi bisa melewati 24 KB
       try {
         const alamat = await sim.deploy(kontrak);
         await sim.isiSaldo(alamat, 1_000n * 10n ** 18n);
