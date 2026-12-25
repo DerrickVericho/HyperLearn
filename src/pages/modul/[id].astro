@@ -1,14 +1,23 @@
 ---
 import { getCollection, render } from 'astro:content';
 import Dasar from '../../tata-letak/Dasar.astro';
+import Selesai from '../../komponen/Selesai';
 
 export async function getStaticPaths() {
-  return (await getCollection('modul')).map((m) => ({ params: { id: m.id }, props: { m } }));
+  const urut = (await getCollection('modul')).sort((a, b) => a.id.localeCompare(b.id));
+  return urut.map((m, i) => ({ params: { id: m.id }, props: { m, lanjut: urut[i + 1] } }));
 }
-const { m } = Astro.props;
+const { m, lanjut } = Astro.props;
 const { Content } = await render(m);
 ---
 <Dasar judul={m.data.judul}>
   <h1>{m.data.judul}</h1>
   <Content />
+  <footer>
+    <Selesai client:only="react" id={m.id} />
+    {lanjut && <p>Berikutnya: <a href={`/modul/${lanjut.id}/`}>{lanjut.data.judul}</a></p>}
+  </footer>
 </Dasar>
+<style>
+  footer { margin-top: var(--j4); padding-top: var(--j2); border-top: 1px solid var(--garis); }
+</style>

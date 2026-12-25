@@ -1,5 +1,6 @@
 // Bagian compiler yang sama untuk browser dan Node: menyusun masukan dan membaca keluaran solc.
 import type { Abi, Hex } from 'viem';
+import type { TataLetak } from './storage';
 
 export interface Galat {
   tingkat: 'error' | 'warning' | 'info';
@@ -9,6 +10,7 @@ export interface Galat {
 export interface Kontrak {
   abi: Abi;
   bytecode: Hex;
+  tataLetak: TataLetak;
 }
 
 export interface HasilCompile {
@@ -27,7 +29,7 @@ export async function compile(solc: Solc, sumber: Record<string, string>): Promi
     sources: Object.fromEntries(Object.entries(sumber).map(([nama, content]) => [nama, { content }])),
     settings: {
       evmVersion: 'cancun', // HyperEVM memakai Cancun
-      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } },
+      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'storageLayout'] } },
     },
   };
   const output = JSON.parse(await solc(JSON.stringify(input)));
@@ -39,7 +41,7 @@ export async function compile(solc: Solc, sumber: Record<string, string>): Promi
   const kontrak: Record<string, Kontrak> = {};
   for (const [file, isi] of Object.entries<any>(output.contracts ?? {})) {
     for (const [nama, k] of Object.entries<any>(isi)) {
-      kontrak[`${file}:${nama}`] = { abi: k.abi, bytecode: `0x${k.evm.bytecode.object}` };
+      kontrak[`${file}:${nama}`] = { abi: k.abi, bytecode: `0x${k.evm.bytecode.object}`, tataLetak: k.storageLayout };
     }
   }
   return { berhasil: !galat.some((g) => g.tingkat === 'error'), galat, kontrak };

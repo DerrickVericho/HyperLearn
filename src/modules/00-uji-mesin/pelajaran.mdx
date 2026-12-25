@@ -4,6 +4,10 @@ ringkasan: Membaca harga dari oracle tiruan untuk memastikan compiler dan EVM be
 tahap: 0
 ---
 import Lab from '../../komponen/Lab.tsx';
+import Kuis from '../../komponen/Kuis.tsx';
+import Penjelajah from '../../komponen/Penjelajah.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import contoh from './contoh.sol?raw';
 import awal from './lab/awal.sol?raw';
 import tes from './lab/tes.sol?raw';
 import petunjuk from './lab/petunjuk.md?raw';
@@ -13,3 +17,20 @@ Halaman ini memeriksa mesin yang dipakai semua lab. Kode di bawah di-compile dan
 Kontrak perlu membaca harga dari alamat `0x807`. Di HyperEVM asli, alamat itu menjawab dengan harga oracle dari HyperCore. Di sini jawabannya berupa harga contoh.
 
 <Lab client:only="react" id="00-uji-mesin" awal={awal} tes={tes} petunjuk={petunjuk} />
+
+## Penjelajah kontrak
+
+Deploy kontrak ini, lalu panggil `tambah` sebagai akun yang berbeda.
+
+<Penjelajah client:only="react" kode={contoh} kontrak="Papan" />
+
+## Kuis
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Di mana kode Solidity di halaman ini dijalankan?', pilihan: [
+    { teks: 'Di browser', benar: true, alasan: 'Compiler dan EVM berjalan di halaman ini.' },
+    { teks: 'Di mainnet HyperEVM', alasan: 'Tidak ada transaksi yang dikirim ke jaringan mana pun.' },
+  ] },
+]} />
+
+<Wawancara client:only="react" id="00-uji-mesin:1" tanya="Kenapa hasil staticcall harus diperiksa?" poin={['Panggilan tingkat rendah tidak otomatis revert saat gagal.', 'Data kosong bisa terbaca sebagai angka yang salah.']} />

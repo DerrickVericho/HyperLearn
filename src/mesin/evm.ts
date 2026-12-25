@@ -4,11 +4,13 @@ import { createEVM, EVMError, type EVM, type ExecResult, type PrecompileInput } 
 import { bytesToHex, createAccount, createAddressFromString, hexToBytes } from '@ethereumjs/util';
 import {
   decodeErrorResult,
+  decodeEventLog,
   decodeFunctionResult,
   encodeDeployData,
   encodeFunctionData,
   hexToBigInt,
   numberToHex,
+  pad,
   type Abi,
   type Address,
   type Hex,
@@ -28,9 +30,16 @@ export interface HasilPanggilan {
   sebab?: string;
   /** Gas eksekusi saja, tanpa biaya dasar transaksi. */
   gas: bigint;
+  event: { nama: string; args: Record<string, unknown> }[];
 }
 
 export const AKUN: Address = '0x00000000000000000000000000000000000a11ce';
+/** Akun contoh di simulator. Ani adalah pengirim bawaan. */
+export const AKUN_CONTOH: Record<string, Address> = {
+  Ani: AKUN,
+  Budi: '0x0000000000000000000000000000000000000b0d',
+  Citra: '0x00000000000000000000000000000000000c174a',
+};
 const SALDO_AWAL = 10_000n * 10n ** 18n;
 const ORACLE_PX = numberToHex(0x807, { size: 20 });
 const BLOK_L1 = numberToHex(0x809, { size: 20 });
@@ -82,7 +91,7 @@ export class Simulator {
       ],
     });
     const sim = new Simulator(evm, core);
-    await sim.isiSaldo(AKUN, SALDO_AWAL);
+    for (const a of Object.values(AKUN_CONTOH)) await sim.isiSaldo(a, SALDO_AWAL);
     return sim;
   }
 
@@ -97,9 +106,14 @@ export class Simulator {
     return (await this.evm.stateManager.getAccount(createAddressFromString(alamat)))?.balance ?? 0n;
   }
 
-  async deploy(k: { abi: Abi; bytecode: Hex }, args: unknown[] = [], nilai = 0n) {
+  async slot(alamat: Address, slot: Hex): Promise<Hex> {
+    const isi = await this.evm.stateManager.getStorage(createAddressFromString(alamat), hexToBytes(slot));
+    return pad(bytesToHex(isi), { size: 32 });
+  }
+
+  async deploy(k: { abi: Abi; bytecode: Hex }, args: unknown[] = [], nilai = 0n, dari = AKUN) {
     const data = encodeDeployData({ abi: k.abi, bytecode: k.bytecode, args });
-    const r = await this.jalankan({ data, nilai, gas: GAS_BLOK_BESAR });
+    const r = await this.jalankan({ data, nilai, dari, gas: GAS_BLOK_BESAR });
     if (r.execResult.exceptionError || !r.createdAddress) {
       throw new Error(`Deploy gagal: ${bacaSebab(r.execResult, k.abi)}`);
     }
@@ -115,11 +129,12 @@ export class Simulator {
   ): Promise<HasilPanggilan> {
     const data = encodeFunctionData({ abi, functionName: fungsi, args });
     const { execResult: x } = await this.jalankan({ ke, data, ...opsi });
-    if (x.exceptionError) return { berhasil: false, sebab: bacaSebab(x, abi), gas: x.executionGasUsed };
+    if (x.exceptionError) return { berhasil: false, sebab: bacaSebab(x, abi), gas: x.executionGasUsed, event: [] };
     return {
       berhasil: true,
       nilai: decodeFunctionResult({ abi, functionName: fungsi, data: bytesToHex(x.returnValue) }),
       gas: x.executionGasUsed,
+      event: (x.logs ?? []).flatMap(([, topik, isi]) => bacaEvent(abi, topik, isi)),
     };
   }
 
@@ -139,6 +154,15 @@ export class Simulator {
     await this.evm.journal.cleanup();
     this.evm.transientStorage.clear();
     return hasil;
+  }
+}
+
+function bacaEvent(abi: Abi, topik: Uint8Array[], isi: Uint8Array) {
+  try {
+    const e = decodeEventLog({ abi, topics: topik.map((t) => bytesToHex(t)) as [Hex, ...Hex[]], data: bytesToHex(isi) });
+    return [{ nama: String(e.eventName), args: (e.args ?? {}) as Record<string, unknown> }];
+  } catch {
+    return []; // event milik kontrak lain yang ABI-nya tidak dikenal
   }
 }
 

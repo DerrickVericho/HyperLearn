@@ -33,9 +33,10 @@ for (const m of modul) {
 test('lab: kode awal gagal, solusi lulus, kode tersimpan', async ({ page }) => {
   const solusi = readFileSync('src/modules/00-uji-mesin/lab/solusi.sol', 'utf8');
   await page.goto('/modul/00-uji-mesin/');
+  const status = page.getByRole('region', { name: 'Lab kode' }).getByRole('status');
   const tombol = page.getByRole('button', { name: 'Jalankan tes' });
   await tombol.click();
-  await expect(page.getByRole('status')).toContainText('0 dari 3 tes lulus');
+  await expect(status).toContainText('0 dari 3 tes lulus');
 
   await page.getByRole('button', { name: 'Buka petunjuk 1 dari 3' }).click();
   await expect(page.getByText('staticcall mengembalikan dua nilai')).toBeVisible();
@@ -44,12 +45,49 @@ test('lab: kode awal gagal, solusi lulus, kode tersimpan', async ({ page }) => {
   const editor = page.getByRole('textbox', { name: 'Editor kode Solidity' });
   await editor.fill(solusi);
   await tombol.click();
-  await expect(page.getByRole('status')).toContainText('3 dari 3 tes lulus');
+  await expect(status).toContainText('3 dari 3 tes lulus');
 
   await page.reload();
   await expect(editor).toContainText('OracleGagal');
 
   await editor.fill('contract {');
   await tombol.click();
-  await expect(page.getByRole('status')).toContainText('Kode belum bisa di-compile');
+  await expect(status).toContainText('Kode belum bisa di-compile');
+});
+
+test('penjelajah: state, saldo, event, dan revert terlihat', async ({ page }) => {
+  await page.goto('/modul/00-uji-mesin/');
+  const p = page.getByRole('region', { name: 'Penjelajah Papan' });
+  await p.getByRole('button', { name: 'Deploy Papan' }).click();
+  await p.getByRole('radio', { name: 'Budi' }).check();
+  await p.getByLabel('jumlah').fill('5');
+  await p.getByLabel('kirim').fill('1.5');
+  await p.getByRole('button', { name: 'tambah' }).click();
+  await expect(p.getByRole('row', { name: 'skor[Budi] 5 berubah' })).toBeVisible();
+  await expect(p.getByRole('row', { name: 'Papan 1.5 berubah' })).toBeVisible();
+  await expect(p.getByRole('log')).toContainText('Event Tambah: siapa = Budi, jumlah = 5');
+
+  await p.getByLabel('jumlah').fill('0');
+  await p.getByRole('button', { name: 'tambah' }).click();
+  await expect(p.getByRole('log')).toContainText('dibatalkan: jumlah harus lebih dari 0');
+
+  await p.getByLabel('jumlah').fill('1.5');
+  await p.getByRole('button', { name: 'tambah' }).click();
+  await expect(p.getByRole('alert')).toContainText('bilangan bulat');
+});
+
+test('kuis, wawancara, dan tanda selesai', async ({ page }) => {
+  await page.goto('/modul/00-uji-mesin/');
+  await page.getByRole('radio', { name: 'Di mainnet HyperEVM' }).check();
+  await expect(page.getByText('Belum tepat.')).toBeVisible();
+  await page.getByRole('radio', { name: 'Di browser' }).check();
+  await expect(page.getByText('Benar.', { exact: true })).toBeVisible();
+
+  await page.getByLabel('Kenapa hasil staticcall').fill('x'.repeat(80));
+  await page.getByRole('button', { name: 'Bandingkan jawaban' }).click();
+  await expect(page.getByText('tidak otomatis revert')).toBeVisible();
+
+  await page.getByRole('checkbox', { name: 'Saya sudah paham modul ini' }).check();
+  await page.goto('/');
+  await expect(page.getByText('sudah paham', { exact: true })).toBeVisible();
 });

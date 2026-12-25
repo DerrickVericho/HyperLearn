@@ -1,0 +1,31 @@
+.kuis fieldset { margin: var(--j2) 0; padding: var(--j2); max-width: 68ch; border: 1px solid var(--garis); background: var(--permukaan); }
+.kuis legend, .wawancara > label { font: 600 1.125rem/1.35 var(--huruf-judul); }
+.kuis legend { float: left; width: 100%; margin-bottom: var(--j1); padding: 0; }
+.kuis label { clear: both; display: flex; gap: 0.75rem; align-items: baseline; padding: 0.4rem 0; cursor: pointer; }
+.kuis p { margin: var(--j1) 0 0; min-height: 1.65em; }
+.benar { color: var(--beli); }
+.salah { color: var(--jual); }
+
+.wawancara { max-width: 68ch; margin: var(--j3) 0; }
+.wawancara textarea { display: block; width: 100%; margin: var(--j1) 0; padding: 0.75rem; font: inherit; color: inherit; background: var(--permukaan); border: 1px solid var(--tinta-pudar); }
+
+.penjelajah { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; }
+.penjelajah .kode { margin: 0; overflow-x: auto; font: 0.9375rem/1.6 var(--huruf-kode); }
+.penjelajah .aksi { margin-top: var(--j2); }
+.penjelajah .dua-kolom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--j3); margin-top: var(--j2); }
+@media (max-width: 60rem) { .penjelajah .dua-kolom { grid-template-columns: minmax(0, 1fr); } }
+.penjelajah h3 { margin: var(--j2) 0 var(--j1); font-size: 1.125rem; }
+.penjelajah .akun { display: flex; gap: var(--j2); margin: 0 0 var(--j2); padding: 0; border: 0; }
+.penjelajah .akun legend { padding: 0; font: 600 1rem var(--huruf-judul); }
+.penjelajah .fungsi { display: flex; flex-wrap: wrap; align-items: end; gap: var(--j1); padding: var(--j1) 0; border-top: 1px solid var(--garis); }
+.penjelajah .fungsi label { display: grid; font-size: 0.9375rem; }
+.penjelajah :is(input:not([type='radio']), select) { width: 9rem; padding: 0.45rem; font: 1rem var(--huruf-kode); color: inherit; background: #fff; border: 1px solid var(--tinta-pudar); }
+.penjelajah table { width: 100%; border-collapse: collapse; }
+.penjelajah :is(th, td) { padding: 0.35rem 0.5rem 0.35rem 0; text-align: left; border-bottom: 1px solid var(--garis); overflow-wrap: anywhere; }
+.penjelajah tr.berubah td { background: color-mix(in srgb, var(--sorot) 35%, transparent); }
+.penjelajah .tanda { font: 600 0.8125rem var(--huruf-judul); }
+.penjelajah .riwayat li { padding: 0.35rem 0; }
+
+:is(.kuis, .wawancara, .penjelajah) button { padding: 0.5rem 0.9rem; font-size: 1rem; color: var(--tinta); background: transparent; border: 1px solid var(--tinta); cursor: pointer; }
+:is(.kuis, .wawancara, .penjelajah) button.utama { background: var(--tinta); color: var(--permukaan); }
+:is(.kuis, .wawancara, .penjelajah) button:disabled { opacity: 0.6; cursor: not-allowed; }

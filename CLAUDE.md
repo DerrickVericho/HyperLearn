@@ -15,6 +15,18 @@ Baca `STATUS.md` di awal sesi. Kurikulum: `rencana-belajar-hyperliquid.md`. Cara
 - `src/komponen/`, `src/gaya/token.css`, `src/tata-letak/`: bagian bersama. Hanya lead yang mengubah.
 - `src/modules/NN-nama/`: satu folder per modul. Contoh bentuknya `00-uji-mesin`.
 
+## Komponen untuk pelajaran.mdx
+
+Impor dari `../../komponen/`. Selalu pakai `client:only="react"`, karena klik sebelum hidrasi akan hilang. Contoh pemakaian semuanya ada di `src/modules/00-uji-mesin/pelajaran.mdx`.
+
+- `<Lab id awal tes petunjuk />`: editor dan tes. File `.sol` dan `petunjuk.md` diimpor dengan `?raw`. `id` harus unik, misalnya `04-solidity-untuk-python:1`.
+- `<Penjelajah kode kontrak args? tampilkanSlot? />`: deploy kontrak contoh, panggil fungsinya sebagai Ani, Budi, atau Citra, lihat storage, saldo, dan event.
+- `<Kuis soal={[{ tanya, pilihan: [{ teks, benar?, alasan }] }]} />`: pilihan ganda. Juga dipakai untuk "tebak dulu".
+- `<Wawancara id tanya poin />`: pertanyaan terbuka. Poin jawaban terbuka setelah pelajar menulis.
+- Kotak "sudah paham" dan tautan modul berikutnya ditambahkan otomatis.
+
+Lab bisa satu (`lab/tes.sol`) atau bertahap (`lab/1-nama/tes.sol`). Setiap folder lab berisi `awal.sol`, `solusi.sol`, `tes.sol`, `petunjuk.md`, dan minimal satu `salah-*.sol`.
+
 ## Aturan
 
 - Kode tiga proyek portofolio ditulis pengguna. Claude hanya bertanya, memberi petunjuk, dan me-review.
