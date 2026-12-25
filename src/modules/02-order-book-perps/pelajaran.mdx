@@ -56,7 +56,7 @@ Bedanya terletak pada apa yang terjadi saat order pertama kali menyentuh book.
 
 ## Percobaan 1: pasang order
 
-Mulai dari mode biasa. Mode satu blok dipakai nanti.
+Setiap batang adalah satu level harga, dan setiap potongannya adalah satu order. Yang paling kiri antre paling depan.
 
 <OrderBook client:only="react" />
 
@@ -100,7 +100,7 @@ Tekan "Muat book HYPE asli". Ordermu tetap hanya ada di halaman ini.
 
 API publik memberi total ukuran per level, bukan ukuran setiap order. Karena itu simulasi menggabungkan satu level menjadi satu order. Coba IOC kecil, lalu yang besar, dan perhatikan harga rata-ratanya bergeser. Selisih itu disebut **slippage**.
 
-## Satu blok, tiga kelompok
+## Satu blok, tiga kategori
 
 Kembali ke pertanyaan awal. Transaksi yang masuk chain dikelompokkan dalam **bundle**, dan satu blok bisa memuat beberapa bundle. Di dalam setiap bundle, aksi diurutkan seperti ini:
 
@@ -108,14 +108,14 @@ Kembali ke pertanyaan awal. Transaksi yang masuk chain dikelompokkan dalam **bun
 2. Cancel.
 3. Aksi yang mengirim minimal satu GTC atau IOC.
 
-Di dalam satu kelompok, urutannya mengikuti usulan **block proposer**, validator yang menyusun blok itu.
+Di dalam satu kategori, urutannya mengikuti usulan **block proposer**, validator yang menyusun blok itu.
 
-Bentuknya mirip `sorted(aksi, key=kelompok)`, karena `sorted` di Python stabil. Bedanya, urutan awalnya ditentukan proposer, bukan jam kamu mengirim.
+Bentuknya mirip `sorted(aksi, key=kategori)`, karena `sorted` di Python stabil. Bedanya, urutan awalnya ditentukan proposer, bukan jam kamu mengirim.
 
 <Kuis client:only="react" soal={[
   { tanya: 'Dalam satu bundle datang berurutan: IOC beli dari Tara, cancel order jual milikmu, lalu ALO jual barumu. Apa urutan eksekusinya?', pilihan: [
     { teks: 'IOC, cancel, ALO', alasan: 'Itu urutan datang.' },
-    { teks: 'Cancel, ALO, IOC', alasan: 'Tebakan yang umum, tetapi ALO ada di kelompok sebelum cancel.' },
+    { teks: 'Cancel, ALO, IOC', alasan: 'Tebakan yang umum, tetapi ALO ada di kategori sebelum cancel.' },
     { teks: 'ALO, IOC, cancel', alasan: 'Kalau begini, IOC masih bisa mengambil quote lama yang ingin kamu tarik.' },
     { teks: 'ALO, cancel, IOC', benar: true, alasan: 'Aksi tanpa GTC atau IOC dulu, lalu cancel, lalu aksi dengan GTC atau IOC.' },
   ] },
@@ -123,7 +123,9 @@ Bentuknya mirip `sorted(aksi, key=kelompok)`, karena `sorted` di Python stabil. 
 
 ## Percobaan 2: jalankan satu blok
 
-Naik ke simulasi tadi dan pindah ke mode satu blok. Setiap skenario dijalankan dua kali, yaitu menurut urutan datang dan urutan Hyperliquid.
+Pilih skenario, lalu tekan "Jalankan blok". Setiap skenario dijalankan dua kali, yaitu menurut urutan datang dan urutan Hyperliquid.
+
+<OrderBook client:only="react" mulai="blok" />
 
 **Skenario "Quote basi".** Quote adalah harga yang dipasang market maker, pihak yang terus menawarkan harga beli dan jual. Quote menjadi basi saat harga wajar sudah bergerak, tetapi ordernya belum ditarik.
 
@@ -140,15 +142,15 @@ Ditolak. ALO kamu dieksekusi saat kedua order jual itu masih ada. Setelah itu ba
 
 </details>
 
-**Skenario "GTC kehilangan antrean".** Kamu datang lebih dulu dengan GTC, Kiki menyusul dengan ALO di harga yang sama. Kiki tetap di depan, karena GTC masuk kelompok 3 walaupun tidak menyeberang.
+**Skenario "GTC kehilangan antrean".** Kamu datang lebih dulu dengan GTC, Kiki menyusul dengan ALO di harga yang sama. Kiki tetap di depan, karena GTC masuk kategori 3 walaupun tidak menyeberang.
 
 ### Yang tidak dijamin
 
 - Urutan ini berlaku per bundle. Cancel yang masuk bundle berikutnya tetap bisa terlambat.
-- Satu aksi bisa berisi banyak order. Satu GTC atau IOC di dalamnya memindahkan seluruh aksi ke kelompok 3.
+- Satu aksi bisa berisi banyak order. Satu GTC atau IOC di dalamnya memindahkan seluruh aksi ke kategori 3.
 - Prioritas waktu punya pengecualian. Trader bisa membayar **priority fee**, dan ALO yang baru antre kurang dari 400 ms bisa disalip ALO yang membayar lebih tinggi.
 
-Ada juga aksi **modify**, yang mengganti order lama dengan yang baru. Kelompoknya mengikuti order baru: modify ke ALO masuk kelompok 1, modify ke GTC atau IOC masuk kelompok 3.
+Ada juga aksi **modify**, yang mengganti order lama dengan yang baru. Kategorinya mengikuti order baru: modify ke ALO masuk kategori 1, modify ke GTC atau IOC masuk kategori 3.
 
 ## Tiga harga untuk satu aset
 
