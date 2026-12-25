@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { formatEther, parseEther, type Abi, type AbiFunction, type AbiParameter, type Address } from 'viem';
+import { formatEther, parseAbi, parseEther, type Abi, type AbiFunction, type AbiParameter, type Address } from 'viem';
 import { compile, type Kontrak } from '../mesin/compiler';
-import { AKUN_CONTOH, Simulator, type HasilPanggilan } from '../mesin/evm';
+import { AKUN_CONTOH, Simulator, WHYPE, type HasilPanggilan } from '../mesin/evm';
 import { CORE_BAWAAN } from '../mesin/lab';
 import { solcBrowser } from '../mesin/solc-browser';
 import { bacaStorage, namaAkun, type BarisStorage } from '../mesin/storage';
@@ -19,8 +19,9 @@ interface Props {
 }
 
 interface Rantai { sim: Simulator; k: Kontrak; alamat: Address }
-interface Catatan { no: number; dari: string; panggilan: string; hasil: HasilPanggilan }
-interface Keadaan { storage: BarisStorage[]; saldo: [string, bigint][] }
+interface Catatan { no: number; dari: string; kerja: string; panggilan: string; hasil: HasilPanggilan }
+interface Keadaan { storage: BarisStorage[]; saldo: { nama: string; hype: bigint; whype: bigint }[]; waktu: bigint }
+const ABI_SALDO = parseAbi(['function balanceOf(address) view returns (uint256)']);
 
 export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = false }: Props) {
   const idGrup = useId(); // satu halaman bisa memuat kontrak yang sama dua kali
@@ -39,7 +40,8 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
     const akun = { ...AKUN_CONTOH, [kontrak]: alamat };
     return {
       storage: await bacaStorage(k.tataLetak, (s) => sim.slot(alamat, s), AKUN_CONTOH),
-      saldo: await Promise.all(Object.entries(akun).map(async ([n, a]) => [n, await sim.saldo(a)] as [string, bigint])),
+      saldo: await Promise.all(Object.entries(akun).map(async ([nama, a]) => ({ nama, hype: await sim.saldo(a), whype: await saldoWhype(sim, a) }))),
+      waktu: sim.waktu,
     };
   }
 
@@ -64,25 +66,38 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
     }
   }
 
-  async function panggil(f: AbiFunction, isian: string[], hype: string) {
+  function panggil(f: AbiFunction, isian: string[], hype: string) {
+    const bayar = f.stateMutability === 'payable';
+    return jalankan('memanggil', `${f.name}(${isian.join(', ')})${bayar ? ` + ${hype || 0} HYPE` : ''}`, ({ sim, k, alamat }) =>
+      sim.panggil(alamat, k.abi, f.name, f.inputs.map((p, i) => ubahIsian(p, isian[i] ?? '')), {
+        dari: AKUN_CONTOH[dari],
+        nilai: bayar ? bacaHype(hype) : 0n,
+      }));
+  }
+
+  async function majukan(teks: string) {
+    if (!rantai || sibuk) return;
+    try {
+      rantai.sim.majukanWaktu(bacaAngka('detik', teks));
+      setGalat('');
+      setBerubah(new Set());
+      setKeadaan(await baca(rantai));
+    } catch (e) {
+      setGalat((e as Error).message);
+    }
+  }
+
+  async function jalankan(kerja: string, panggilan: string, aksi: (r: Rantai) => Promise<HasilPanggilan>) {
     if (!rantai || !keadaan || sibuk) return;
     setSibuk(true);
     setGalat('');
     try {
-      const nilai = f.inputs.map((p, i) => ubahIsian(p, isian[i] ?? ''));
-      const hasil = await rantai.sim.panggil(rantai.alamat, rantai.k.abi, f.name, nilai, {
-        dari: AKUN_CONTOH[dari],
-        nilai: f.stateMutability === 'payable' ? parseEther(hype || '0') : 0n,
-      });
+      const hasil = await aksi(rantai);
       const baru = await baca(rantai);
-      const lama = new Map([...keadaan.storage.map((b) => [b.nama, b.nilai] as const), ...keadaan.saldo.map(([n, s]) => [`saldo:${n}`, String(s)] as const)]);
-      setBerubah(new Set([
-        ...baru.storage.filter((b) => lama.get(b.nama) !== b.nilai).map((b) => b.nama),
-        ...baru.saldo.filter(([n, s]) => lama.get(`saldo:${n}`) !== String(s)).map(([n]) => `saldo:${n}`),
-      ]));
+      const lama = nilaiBernama(keadaan);
+      setBerubah(new Set([...nilaiBernama(baru)].filter(([n, v]) => lama.get(n) !== v).map(([n]) => n)));
       setKeadaan(baru);
-      const panggilan = `${f.name}(${isian.join(', ')})${f.stateMutability === 'payable' ? ` + ${hype || 0} HYPE` : ''}`;
-      setCatatan((c) => [{ no: c.length + 1, dari, panggilan, hasil }, ...c]);
+      setCatatan((c) => [{ no: c.length + 1, dari, kerja, panggilan, hasil }, ...c]);
     } catch (e) {
       setGalat(e instanceof Error ? e.message.split('\n')[0] : String(e));
     } finally {
@@ -105,6 +120,9 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
   }
 
   const fungsi = (rantai.k.abi as Abi).filter((i): i is AbiFunction => i.type === 'function');
+  const terimaLangsung = (rantai.k.abi as Abi).some((i) => i.type === 'receive');
+  const adaWhype = keadaan.saldo.some((s) => s.whype > 0n);
+  const tanda = (kunci: string) => berubah.has(kunci) && <span className="tanda"> berubah</span>;
   return (
     <section className="penjelajah" aria-label={`Penjelajah ${kontrak}`} ref={isi} tabIndex={-1}>
       <details>
@@ -124,6 +142,16 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
           {fungsi.map((f) => (
             <FormFungsi key={f.name + f.inputs.length} f={f} sibuk={sibuk} panggil={panggil} />
           ))}
+          {terimaLangsung && (
+            <FormSatu label="kirim" satuan="HYPE" tombol="Kirim HYPE langsung" sibuk={sibuk}
+              kirim={(v) => jalankan('mengirim', `${v || 0} HYPE langsung`, ({ sim, k, alamat }) => sim.kirim(alamat, k.abi, bacaHype(v), AKUN_CONTOH[dari]))} />
+          )}
+          {/block\.timestamp/.test(kode) && (
+            <>
+              <FormSatu label="maju" satuan="detik, atau 7 days" tombol="Majukan waktu" sibuk={sibuk} kirim={majukan} />
+              <p role="status">Waktu blok: {String(keadaan.waktu)} <small>({tulisWaktu(keadaan.waktu)})</small></p>
+            </>
+          )}
           {galat && <p role="alert" className="salah">{galat}</p>}
           <button onClick={mulai} aria-disabled={sibuk}>Deploy ulang dari nol</button>
         </div>
@@ -136,18 +164,20 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
                 <tr key={b.nama} className={berubah.has(b.nama) ? 'berubah' : ''}>
                   {tampilkanSlot && <td><code title={b.slot}>{pendek(b.slot)}</code></td>}
                   <td><code>{b.nama}</code></td>
-                  <td>{pendek(b.nilai)}{berubah.has(b.nama) && <span className="tanda"> berubah</span>}</td>
+                  <td>{pendek(b.nilai)}{b.tipe === 'uint256' && <small>{dalamEther(b.nilai)}</small>}{tanda(b.nama)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <h3>Saldo HYPE</h3>
+          <h3>Saldo {adaWhype ? 'HYPE dan WHYPE' : 'HYPE'}</h3>
           <table>
+            {adaWhype && <thead><tr><th>Pemilik</th><th>HYPE</th><th>WHYPE</th></tr></thead>}
             <tbody>
-              {keadaan.saldo.map(([n, s]) => (
-                <tr key={n} className={berubah.has(`saldo:${n}`) ? 'berubah' : ''}>
+              {keadaan.saldo.map(({ nama: n, hype, whype }) => (
+                <tr key={n} className={berubah.has(`saldo:${n}`) || berubah.has(`whype:${n}`) ? 'berubah' : ''}>
                   <td>{n}</td>
-                  <td>{formatEther(s)}{berubah.has(`saldo:${n}`) && <span className="tanda"> berubah</span>}</td>
+                  <td>{formatEther(hype)}{tanda(`saldo:${n}`)}</td>
+                  {adaWhype && <td>{formatEther(whype)}{tanda(`whype:${n}`)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -158,7 +188,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
       <ol className="riwayat" reversed role="log">
         {catatan.map((c) => (
           <li key={c.no}>
-            <strong>{c.dari}</strong> memanggil <code>{c.panggilan}</code>{' '}
+            <strong>{c.dari}</strong> {c.kerja} <code>{c.panggilan}</code>{' '}
             {c.hasil.berhasil ? (
               <span className="benar">berhasil{c.hasil.nilai !== undefined && `, hasilnya ${tulis(c.hasil.nilai)}`}</span>
             ) : (
@@ -194,7 +224,7 @@ function FormFungsi({ f, sibuk, panggil }: { f: AbiFunction; sibuk: boolean; pan
             {opsi ? (
               <select value={isian[i]} onChange={(e) => ganti(i, e.target.value)}>{opsi.map((o) => <option key={o}>{o}</option>)}</select>
             ) : (
-              <input value={isian[i]} onChange={(e) => ganti(i, e.target.value)} inputMode={/int/.test(p.type) ? 'numeric' : 'text'} />
+              <input value={isian[i]} onChange={(e) => ganti(i, e.target.value)} />
             )}
           </label>
         );
@@ -207,19 +237,59 @@ function FormFungsi({ f, sibuk, panggil }: { f: AbiFunction; sibuk: boolean; pan
   );
 }
 
+function FormSatu({ label, satuan, tombol, sibuk, kirim }: { label: string; satuan: string; tombol: string; sibuk: boolean; kirim: (v: string) => void }) {
+  const [v, setV] = useState('');
+  return (
+    <form className="fungsi" onSubmit={(e) => { e.preventDefault(); kirim(v); }}>
+      <label>{label} <small>{satuan}</small><input value={v} onChange={(e) => setV(e.target.value)} /></label>
+      <button aria-disabled={sibuk}>{tombol}</button>
+    </form>
+  );
+}
+
+const saldoWhype = async (sim: Simulator, a: Address) => (await sim.panggil(WHYPE, ABI_SALDO, 'balanceOf', [a])).nilai as bigint;
+
+const nilaiBernama = (k: Keadaan) => new Map([
+  ...k.storage.map((b) => [b.nama, b.nilai] as const),
+  ...k.saldo.flatMap((s) => [[`saldo:${s.nama}`, String(s.hype)], [`whype:${s.nama}`, String(s.whype)]] as const),
+]);
+
+function bacaHype(teks: string): bigint {
+  if (!/^(\d+(\.\d{1,18})?)?$/.test(teks.trim())) throw new Error('Isi jumlah HYPE dengan angka, misalnya 2 atau 0.5. Pakai titik untuk desimal.');
+  return parseEther(teks.trim() || '0');
+}
+
+const SATUAN: Record<string, bigint> = { ether: 10n ** 18n, days: 86_400n, hours: 3_600n, minutes: 60n, seconds: 1n };
+/** Bilangan bulat, atau penulisan dengan satuan seperti di Solidity: 2 ether, 0.5 ether, 7 days. */
+function bacaAngka(nama: string, teks: string): bigint {
+  const t = teks.trim();
+  if (!t) throw new Error(`Isi ${nama} dulu.`);
+  const m = /^(\d+)(?:\.(\d{1,18}))?\s*(ether|days|hours|minutes|seconds)$/.exec(t);
+  if (m) {
+    const [, bulat, pecahan = '', satuan] = m;
+    const pembagi = 10n ** BigInt(pecahan.length);
+    const nilai = BigInt(bulat + pecahan) * SATUAN[satuan];
+    if (nilai % pembagi === 0n) return nilai / pembagi;
+  } else if (/^-?\d+$/.test(t)) return BigInt(t);
+  throw new Error(`Isi ${nama} dengan bilangan bulat, misalnya 5, atau dengan satuan, misalnya 2 ether atau 7 days.`);
+}
+
 function ubahIsian(p: AbiParameter, teks: string): unknown {
   const nama = p.name || p.type;
   if (p.type === 'address') return AKUN_CONTOH[teks];
   if (p.type === 'bool') return teks === 'true';
-  if (/^u?int\d*$/.test(p.type)) {
-    if (!teks.trim()) throw new Error(`Isi ${nama} dulu.`);
-    if (!/^-?\d+$/.test(teks.trim())) throw new Error(`Isi ${nama} dengan bilangan bulat yang sudah jadi, misalnya 5. Pecahan dan rumus tidak diterima.`);
-    return BigInt(teks.trim());
-  }
+  if (/^u?int\d*$/.test(p.type)) return bacaAngka(nama, teks);
   if (/\[|tuple/.test(p.type)) {
     try { return JSON.parse(teks); } catch { throw new Error(`Isi ${nama} dalam format JSON, misalnya [1, 2]`); }
   }
   return teks;
+}
+
+const tulisWaktu = (w: bigint) => `${new Date(Number(w) * 1000).toLocaleString('id-ID', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'medium' })} UTC`;
+
+/** Keterangan untuk angka yang terlihat seperti jumlah wei. Angka kecil dan angka raksasa dibiarkan. */
+function dalamEther(s: string): string {
+  return /^\d{16,27}$/.test(s) ? ` (${formatEther(BigInt(s))} ether)` : '';
 }
 
 const pendek = (s: string) => (/^0x[0-9a-f]{20,}$/i.test(s) ? `${s.slice(0, 6)}...${s.slice(-4)}` : s);
@@ -227,5 +297,6 @@ const pendek = (s: string) => (/^0x[0-9a-f]{20,}$/i.test(s) ? `${s.slice(0, 6)}.
 function tulis(v: unknown): string {
   if (Array.isArray(v)) return `(${v.map(tulis).join(', ')})`;
   if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `${k}: ${tulis(x)}`).join(', ')}}`;
+  if (typeof v === 'bigint') return `${v}${dalamEther(String(v))}`;
   return pendek(namaAkun(String(v), AKUN_CONTOH));
 }

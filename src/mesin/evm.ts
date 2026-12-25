@@ -2,15 +2,20 @@
 import { createCustomCommon, Hardfork, Mainnet } from '@ethereumjs/common';
 import { createEVM, EVMError, type EVM, type ExecResult, type PrecompileInput } from '@ethereumjs/evm';
 import { bytesToHex, createAccount, createAddressFromString, hexToBytes } from '@ethereumjs/util';
+import { KODE_WHYPE } from './whype';
 import {
   decodeErrorResult,
   decodeEventLog,
   decodeFunctionResult,
+  encodeAbiParameters,
   encodeDeployData,
   encodeFunctionData,
   hexToBigInt,
   numberToHex,
   pad,
+  slice,
+  stringToHex,
+  toFunctionSelector,
   type Abi,
   type Address,
   type Hex,
@@ -44,6 +49,21 @@ const SALDO_AWAL = 10_000n * 10n ** 18n;
 const ORACLE_PX = numberToHex(0x807, { size: 20 });
 const BLOK_L1 = numberToHex(0x809, { size: 20 });
 /** Precompile standar Cancun (0x01 sampai 0x0a) ditambah precompile HyperCore. */
+/** Alamat cheatcode Foundry. Alamatnya sama di forge test, jadi tes.sol tetap bisa dipindah. */
+const VM = '0x7109709ecfa91a80626ff3989d68f67f5b1dd12d' as const;
+export const WHYPE: Address = '0x5555555555555555555555555555555555555555';
+/** 2026-12-25 00:00:00 UTC. */
+export const WAKTU_AWAL = 1_798_156_800n;
+const SEL = {
+  warp: toFunctionSelector('warp(uint256)'),
+  rekam: toFunctionSelector('recordLogs()'),
+  ambil: toFunctionSelector('getRecordedLogs()'),
+};
+const TIPE_LOG = [{ type: 'tuple[]', components: [
+  { name: 'topics', type: 'bytes32[]' }, { name: 'data', type: 'bytes' }, { name: 'emitter', type: 'address' },
+] }] as const;
+type Log = { topics: Hex[]; data: Hex; emitter: Address };
+
 const ALAMAT_PRECOMPILE = [...Array.from({ length: 10 }, (_, i) => numberToHex(i + 1, { size: 20 })), ORACLE_PX, BLOK_L1];
 export const GAS_BLOK_KECIL = 3_000_000n;
 export const GAS_BLOK_BESAR = 30_000_000n;
@@ -69,15 +89,47 @@ function precompileBaca(baca: (data: Uint8Array) => bigint | undefined) {
 }
 
 export class Simulator {
+  private dalam = 0;
   private constructor(
     private evm: EVM,
     readonly core: HyperCoreTiruan,
-  ) {}
+    private blok: { header: { timestamp: bigint } },
+    private rekaman: Log[],
+  ) {
+    // Log panggilan yang gagal sudah dikosongkan EVM, jadi yang terekam hanya yang benar-benar terbit.
+    evm.events.on('beforeMessage', () => { this.dalam++; });
+    evm.events.on('afterMessage', (r) => {
+      this.dalam--;
+      if (this.dalam !== 1) return; // panggilan langsung dari kontrak tes; log anaknya sudah termasuk
+      for (const [a, t, d] of r.execResult.logs ?? [])
+        this.rekaman.push({ topics: t.map((x) => bytesToHex(x)), data: bytesToHex(d), emitter: bytesToHex(a) });
+    });
+  }
 
   static async buat(core: HyperCoreTiruan): Promise<Simulator> {
+    const blok = {
+      header: {
+        number: 1n, coinbase: createAddressFromString(numberToHex(0, { size: 20 })), timestamp: WAKTU_AWAL, difficulty: 0n,
+        prevRandao: new Uint8Array(32), gasLimit: GAS_BLOK_BESAR, baseFeePerGas: 0n, slotNumber: 0n, getBlobGasPrice: () => undefined,
+      },
+    };
+    const rekaman: Log[] = [];
     const evm = await createEVM({
       common: createCustomCommon({ chainId: 999 }, Mainnet, { hardfork: Hardfork.Cancun }),
       customPrecompiles: [
+        {
+          address: VM,
+          function: ({ data }: PrecompileInput): ExecResult => {
+            const hex = bytesToHex(data);
+            const sel = slice(hex, 0, 4);
+            let kembali: Hex = '0x';
+            if (sel === SEL.warp) blok.header.timestamp = hexToBigInt(slice(hex, 4));
+            else if (sel === SEL.rekam) rekaman.length = 0;
+            else if (sel === SEL.ambil) kembali = encodeAbiParameters(TIPE_LOG, [rekaman.splice(0)]);
+            else return { returnValue: new Uint8Array(0), executionGasUsed: 0n, exceptionError: new EVMError(EVMError.errorMessages.REVERT) };
+            return { returnValue: hexToBytes(kembali), executionGasUsed: 0n };
+          },
+        },
         {
           address: ORACLE_PX,
           function: precompileBaca((data) =>
@@ -90,9 +142,28 @@ export class Simulator {
         },
       ],
     });
-    const sim = new Simulator(evm, core);
+    const sim = new Simulator(evm, core, blok, rekaman);
     for (const a of Object.values(AKUN_CONTOH)) await sim.isiSaldo(a, SALDO_AWAL);
+    // Solidity memeriksa ada tidaknya kode sebelum memanggil fungsi tanpa nilai kembali.
+    await evm.stateManager.putCode(createAddressFromString(VM), hexToBytes('0x00'));
+    const w = createAddressFromString(WHYPE);
+    await evm.stateManager.putCode(w, hexToBytes(KODE_WHYPE));
+    // string pendek: teks di kiri, panjang x 2 di byte terakhir. Isinya sama dengan slot 0-2 di mainnet.
+    const teks = (t: string) => hexToBytes(`${pad(stringToHex(t), { dir: 'right', size: 31 })}${(t.length * 2).toString(16).padStart(2, '0')}`);
+    await evm.stateManager.putStorage(w, hexToBytes(numberToHex(0, { size: 32 })), teks('Wrapped HYPE'));
+    await evm.stateManager.putStorage(w, hexToBytes(numberToHex(1, { size: 32 })), teks('WHYPE'));
+    await evm.stateManager.putStorage(w, hexToBytes(numberToHex(2, { size: 32 })), hexToBytes(numberToHex(18, { size: 32 })));
     return sim;
+  }
+
+  get waktu() { return this.blok.header.timestamp; }
+  majukanWaktu(detik: bigint) { this.blok.header.timestamp += detik; }
+
+  /** Mengirim HYPE tanpa memanggil fungsi, seperti tombol Send di wallet. */
+  async kirim(ke: Address, abi: Abi, nilai: bigint, dari = AKUN): Promise<HasilPanggilan> {
+    const { execResult: x } = await this.jalankan({ ke, data: '0x', nilai, dari });
+    if (x.exceptionError) return { berhasil: false, sebab: bacaSebab(x, abi), gas: x.executionGasUsed, event: [] };
+    return { berhasil: true, gas: x.executionGasUsed, event: (x.logs ?? []).flatMap(([, t, d]) => bacaEvent(abi, t, d)) };
   }
 
   async isiSaldo(alamat: Address, wei: bigint) {
@@ -149,6 +220,7 @@ export class Simulator {
       data: hexToBytes(o.data),
       value: o.nilai ?? 0n,
       gasLimit: o.gas ?? GAS_BLOK_KECIL,
+      block: this.blok as never,
     });
     // Setiap panggilan dianggap satu transaksi: alamat "hangat" dan transient storage direset.
     await this.evm.journal.cleanup();

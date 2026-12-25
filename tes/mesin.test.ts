@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
+import { parseAbi } from 'viem';
 import { compile } from '../src/mesin/compiler';
-import { AKUN, Simulator } from '../src/mesin/evm';
+import { AKUN, AKUN_CONTOH, Simulator, WAKTU_AWAL, WHYPE } from '../src/mesin/evm';
 import { CORE_BAWAAN, jalankanLab } from '../src/mesin/lab';
 import { solcNode } from '../src/mesin/solc-node';
 
@@ -93,4 +94,66 @@ test('hasil tes mengikuti urutan di file, bukan abjad', async () => {
   const tes = 'pragma solidity ^0.8.28; contract T { function testZ() public {} function testA() public {} function testM() public {} }';
   const h = await jalankanLab(solcNode, 'pragma solidity ^0.8.28; contract L {}', tes);
   expect(h.tes.map((t) => t.nama)).toEqual(['testZ', 'testA', 'testM']);
+});
+
+test('cheatcode waktu dan event bekerja seperti di Foundry', async () => {
+  const tes = `pragma solidity ^0.8.28;
+interface Vm {
+  struct Log { bytes32[] topics; bytes data; address emitter; }
+  function warp(uint256) external;
+  function recordLogs() external;
+  function getRecordedLogs() external returns (Log[] memory);
+}
+contract Sumber {
+  event Ada(uint256 indexed a, uint256 b);
+  function terbit(uint256 a) external { emit Ada(a, 9); }
+  function batal() external { emit Ada(1, 1); revert(); }
+  function lewat(Sumber s) external { s.terbit(5); try s.batal() {} catch {} }
+}
+contract T {
+  Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+  function testWaktu() public {
+    require(block.timestamp == ${WAKTU_AWAL}, "waktu awal");
+    vm.warp(block.timestamp + 7 days);
+    require(block.timestamp == ${WAKTU_AWAL} + 604800, "waktu maju");
+  }
+  function testWaktuKembaliDiTesBerikutnya() public view { require(block.timestamp == ${WAKTU_AWAL}, "waktu bocor"); }
+  function testEvent() public {
+    Sumber s = new Sumber();
+    s.terbit(1);
+    vm.recordLogs();
+    s.terbit(2);
+    try s.batal() {} catch {}
+    new Sumber().lewat(s);
+    Vm.Log[] memory l = vm.getRecordedLogs();
+    require(l.length == 2, "jumlah log");
+    require(l[0].emitter == address(s) && l[0].topics[1] == bytes32(uint256(2)) && abi.decode(l[0].data, (uint256)) == 9, "isi log");
+    require(l[1].topics[1] == bytes32(uint256(5)), "log panggilan dalam");
+    require(vm.getRecordedLogs().length == 0, "log harus habis setelah dibaca");
+  }
+}`;
+  const h = await jalankanLab(solcNode, 'pragma solidity ^0.8.28; contract L {}', tes);
+  expect(h.galat.filter((g) => g.tingkat === 'error')).toEqual([]);
+  expect(h.tes.map((t) => [t.nama, t.lulus, t.sebab])).toEqual([
+    ['testWaktu', true, undefined], ['testWaktuKembaliDiTesBerikutnya', true, undefined], ['testEvent', true, undefined],
+  ]);
+});
+
+test('WHYPE asli: bungkus, kirim, buka, dan kirim langsung', async () => {
+  const sim = await Simulator.buat(CORE_BAWAAN);
+  const abi = parseAbi([
+    'function deposit() payable', 'function withdraw(uint256)', 'function transfer(address,uint256) returns (bool)',
+    'function balanceOf(address) view returns (uint256)', 'function symbol() view returns (string)', 'function decimals() view returns (uint8)',
+    'event Deposit(address indexed dst, uint256 wad)',
+  ]);
+  const { Ani, Budi } = AKUN_CONTOH;
+  const w = (f: string, a: unknown[] = [], o = {}) => sim.panggil(WHYPE, abi, f, a, o);
+  expect([(await w('symbol')).nilai, (await w('decimals')).nilai]).toEqual(['WHYPE', 18]);
+  await w('deposit', [], { dari: Ani, nilai: 5n });
+  await w('transfer', [Budi, 2n], { dari: Ani });
+  const sebelum = await sim.saldo(Budi);
+  expect((await w('withdraw', [1n], { dari: Budi })).berhasil).toBe(true);
+  expect(await sim.saldo(Budi)).toBe(sebelum + 1n);
+  expect((await sim.kirim(WHYPE, abi, 3n, Budi)).event.map((e) => e.nama)).toEqual(['Deposit']);
+  expect([(await w('balanceOf', [Ani])).nilai, (await w('balanceOf', [Budi])).nilai, await sim.saldo(WHYPE)]).toEqual([3n, 4n, 7n]);
 });
