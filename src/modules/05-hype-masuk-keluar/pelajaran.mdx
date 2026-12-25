@@ -1,0 +1,515 @@
+---
+judul: HYPE masuk dan keluar
+ringkasan: Membuat celenganmu memegang HYPE sungguhan, lalu mengeluarkannya tanpa membuka celah.
+tahap: 1
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Penjelajah from '../../komponen/Penjelajah.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import TarikBerulang from './visual/TarikBerulang';
+import kotakTip from './contoh/KotakTip.sol?raw';
+import pengantar from './contoh/Pengantar.sol?raw';
+import whypeMini from './contoh/WhypeMini.sol?raw';
+import awal1 from './lab/1-terima-hype/awal.sol?raw';
+import tes1 from './lab/1-terima-hype/tes.sol?raw';
+import petunjuk1 from './lab/1-terima-hype/petunjuk.md?raw';
+import awal2 from './lab/2-kirim-hype/awal.sol?raw';
+import tes2 from './lab/2-kirim-hype/tes.sol?raw';
+import petunjuk2 from './lab/2-kirim-hype/petunjuk.md?raw';
+import awal3 from './lab/3-kunci-dan-whype/awal.sol?raw';
+import tes3 from './lab/3-kunci-dan-whype/tes.sol?raw';
+import petunjuk3 from './lab/3-kunci-dan-whype/petunjuk.md?raw';
+import solusi3 from './lab/3-kunci-dan-whype/solusi.sol?raw';
+
+Di akhir modul 4, Budi melumpuhkan celenganmu dengan mengetik angka raksasa. Sekarang jumlahnya tidak lagi diketik. `HypeJar` akan menghitung HYPE yang benar-benar diterima.
+
+Memegang uang membawa masalah baru: mengirimnya keluar bisa menjalankan kode milik orang lain, di tengah fungsimu.
+
+## 1. HYPE ikut di dalam panggilan
+
+Di FastAPI, body `{"jumlah": 5}` hanya pengakuan. Kamu masih harus mengecek apakah uangnya masuk. Di EVM, HYPE bisa dikirim **bersama** panggilan fungsi:
+
+```solidity
+function beriTip() external payable {
+    totalTip += msg.value;
+}
+```
+
+- **`payable`** berarti fungsi ini boleh menerima HYPE. Fungsi tanpa `payable` menolak panggilan yang membawa HYPE.
+- **`msg.value`** adalah jumlah yang dikirim panggilan ini, dalam wei. EVM yang mengisinya, jadi tidak bisa dipalsukan.
+- **`address(this).balance`** adalah seluruh HYPE yang dipegang kontrak. `this` adalah kontrak ini sendiri, dan `address(...)` mengambil alamatnya.
+
+Compiler dan docs Solidity menyebut token native sebagai "ether". Di HyperEVM, artinya HYPE.
+
+Jadi ada tiga angka yang mudah tertukar: kiriman saat ini, isi kontrak, dan catatanmu di storage.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: isi kontrak 2 HYPE. Budi memanggil fungsi payable dengan 3 HYPE. Berapa address(this).balance di baris pertama fungsi itu?', pilihan: [
+    { teks: '2 HYPE', alasan: 'HYPE dipindahkan sebelum kode fungsi berjalan, bukan sesudahnya.' },
+    { teks: '3 HYPE', alasan: 'Itu msg.value, yaitu jumlah yang dikirim panggilan ini saja.' },
+    { teks: '5 HYPE', benar: true, alasan: 'Kiriman Budi sudah termasuk. Karena itu isi kontrak tidak bisa dipakai untuk menghitung satu setoran.' },
+    { teks: '0 HYPE', alasan: 'Isi kontrak tidak direset di setiap panggilan.' },
+  ] },
+]} />
+
+### Coba: kotak tip
+
+Deploy, lalu ikuti urutan ini. Isian "kirim" adalah jumlah HYPE yang ikut dikirim. Bagian `receive` dan `event` di kodenya dijelaskan sesudah ini.
+
+1. Sebagai Ani, `beriTip` dengan 2 HYPE.
+2. Sebagai Budi, `intip` dengan 3 HYPE. Fungsi ini mengembalikan dua nilai: `msg.value` dan isi kontrak.
+3. Masih Budi, `beriTip` dengan 0 HYPE. Diterima atau ditolak?
+4. Sebagai Citra, `tipLaluGagal` dengan 4 HYPE. Ke mana HYPE-nya pergi?
+
+<Penjelajah client:only="react" kode={kotakTip} kontrak="KotakTip" />
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Isi kontrak 2 HYPE, saldo Ani 9998.
+2. Hasilnya 3 ether dan 5 ether. Isi kontrak menjadi 5.
+3. Berhasil, dan tidak ada yang berubah. `payable` berarti **boleh** membawa HYPE, bukan wajib.
+4. Dibatalkan dengan `SengajaGagal(9000000000000000000)`, yaitu 9 ether. Di dalam fungsi, 4 HYPE itu sempat masuk. Setelah revert, isi kontrak kembali 5 dan saldo Citra tetap 10000.
+
+</details>
+
+Revert mengembalikan HYPE bersama semua perubahan lain. Di jaringan asli, gas yang sudah terpakai tetap dibayar. Simulator ini tidak memotong gas dari saldo.
+
+Perhatikan juga bahwa `KotakTip` tidak punya fungsi untuk mengeluarkan HYPE. Yang masuk terjebak selamanya, dan tidak ada admin yang bisa menolong.
+
+## 2. Pintu tanpa nama dan catatan untuk dunia luar
+
+### receive
+
+Orang bisa menekan Send di wallet dan mengirim HYPE ke alamat kontrakmu tanpa memanggil fungsi apa pun. Yang berjalan adalah `receive`:
+
+```solidity
+receive() external payable {
+    _catat();
+}
+```
+
+Bentuknya tetap: tanpa kata `function`, tanpa parameter, tanpa nilai kembali, dan selalu `external payable`. Kalau kamu menulis `function receive()`, compiler hanya memberi peringatan, dan HYPE yang dikirim langsung tetap ditolak.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sebuah kontrak hanya punya setor() external payable, tanpa receive(). Seseorang mengirim 1 HYPE ke alamatnya lewat tombol Send di wallet. Apa yang terjadi?', pilihan: [
+    { teks: 'Pengirimannya gagal, dan HYPE tetap di wallet', benar: true, alasan: 'Tidak ada fungsi yang dipanggil, dan tidak ada receive() yang menampungnya. Yang terpakai hanya gas.' },
+    { teks: 'setor() dijalankan otomatis', alasan: 'Solidity tidak menebak. Fungsi hanya berjalan kalau dipanggil dengan namanya.' },
+    { teks: 'HYPE masuk tetapi tidak tercatat', alasan: 'Itu yang terjadi kalau ada receive() dengan isi kosong.' },
+    { teks: 'HYPE hangus', alasan: 'Revert mengembalikan HYPE yang dikirim.' },
+  ] },
+]} />
+
+### Event
+
+Web dan bot perlu tahu kapan ada setoran. Untuk itu kontrak menerbitkan **event**, yaitu catatan di log transaksi:
+
+```solidity
+event TipMasuk(address indexed pengirim, uint256 jumlah);
+
+emit TipMasuk(msg.sender, msg.value);
+```
+
+Baris `event` ditulis di badan kontrak, sedangkan `emit` di dalam fungsi. **`indexed`** membuat parameter itu bisa dicari dari luar chain, misalnya "semua tip dari Ani", mirip index di kolom database. Maksimal tiga parameter per event.
+
+Event mirip `logging.info`, dengan dua perbedaan:
+
+- Kalau panggilannya revert, event-nya ikut hilang. Log Python tetap ada.
+- Kontrak tidak bisa membaca event, termasuk miliknya sendiri. Event hanya untuk dunia luar.
+
+Di penjelajah tadi, sebagai Citra, isi 1 HYPE lalu tekan **Kirim HYPE langsung**. Lihat riwayatnya, lalu bandingkan dengan `tipLaluGagal`.
+
+<details>
+<summary>Cek hasil</summary>
+
+Event `TipMasuk` terbit dengan `pengirim = Citra`, dan isi kontrak menjadi 6. Tidak ada nama fungsi yang dipanggil. Pada `tipLaluGagal` tidak ada event, padahal baris `emit`-nya sempat berjalan.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrakmu ingin memberi bonus kepada orang yang pernah menyetor. Bisakah kontrak itu mencarinya dari event setoran?', pilihan: [
+    { teks: 'Bisa, asalkan alamatnya ditandai indexed', alasan: 'indexed hanya membantu pencarian dari luar chain.' },
+    { teks: 'Bisa, tetapi hanya event miliknya sendiri', alasan: 'Kontrak tidak bisa membaca event mana pun, termasuk miliknya.' },
+    { teks: 'Bisa, selama masih di blok yang sama', alasan: 'Tidak ada batas waktu yang membuatnya bisa dibaca kontrak.' },
+    { teks: 'Tidak bisa', benar: true, alasan: 'Log hanya dibaca dari luar. Data yang dibutuhkan kontrak harus disimpan di storage.' },
+  ] },
+]} />
+
+## Lab 1: terima HYPE
+
+Kode awalnya `HypeJar` dari modul 4. Selesaikan lab 3 di modul itu dulu, karena jawabannya ada di sini.
+
+- `setor()` tidak lagi punya parameter. Jumlahnya adalah HYPE yang dikirim.
+- HYPE yang dikirim langsung diperlakukan sama dengan `setor()`.
+- Event `Disetor(address penabung, uint256 jumlah)` terbit satu kali per setoran, dari pintu mana pun. Penabungnya harus bisa dicari, dan jumlahnya adalah setoran itu, bukan saldo.
+
+Aturan lama tetap berlaku: `JumlahNol()` untuk 0 dan `SedangDijeda()` saat dijeda. Dua aturan itu sudah ada di `_catatSetoran`.
+
+`tarik` di lab ini baru mencatat. HYPE-nya belum keluar.
+
+Tes bisa membaca event dan memajukan waktu lewat alat khusus bernama `Vm`. Kontrakmu tidak bisa, dan kamu tidak perlu memahami alat itu sekarang.
+
+<Lab client:only="react" id="05-hype-masuk-keluar:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Rusak.** Ganti `msg.value` di `setor()` menjadi `address(this).balance`. Tebak tes mana yang gagal, lalu jalankan.
+
+<details>
+<summary>Cek hasil</summary>
+
+`testSetorMencatatHypeYangDikirim` gagal: setelah 2 lalu 3 HYPE, saldonya 7, bukan 5. `testEventDisetorDariKeduaPintu` ikut gagal karena jumlah di event salah.
+
+Setoran pertama terlihat benar hanya karena kontraknya masih kosong. Bug seperti ini lolos kalau tesnya cuma satu setoran.
+
+</details>
+
+## 3. Mengirim berarti menyerahkan kendali
+
+Untuk mengirim HYPE, pakai `call`:
+
+```solidity
+(bool ok, ) = tujuan.call{value: jumlah}("");
+if (!ok) revert KirimGagal(tujuan, jumlah);
+```
+
+- `{value: jumlah}` adalah HYPE yang dikirim, dalam wei.
+- `("")` adalah data panggilan. Kosong berarti tidak memanggil fungsi apa pun, sama seperti tombol Send.
+- `call` mengembalikan dua nilai: berhasil atau tidak, dan data balasan. Koma di `(bool ok, )` membuang nilai kedua. Koma itu wajib.
+
+Kalau penerima menolak, `call` **tidak** ikut revert. Ia hanya mengembalikan `false`. Mirip `requests.post` yang mengembalikan status 500 tanpa exception, sampai kamu memanggil `raise_for_status()`.
+
+### Coba: rumah tanpa pintu
+
+`Pengantar` mengirim HYPE dari isinya sendiri. `rumah` adalah kontrak lain yang tidak punya `receive()`. Isian jumlah menerima penulisan seperti di Solidity, misalnya `2 ether`.
+
+1. Sebagai Ani, `isi` dengan 10 HYPE.
+2. `antar` ke Budi, `2 ether`.
+3. `antarKeRumahA`, `3 ether`. Tebak dulu: apakah panggilannya berhasil, dan berapa isi kontrak sesudahnya?
+4. `antarKeRumahB`, `3 ether`.
+5. `antar` ke Citra, `50 ether`, lebih banyak dari isi kontrak.
+
+<Penjelajah client:only="react" kode={pengantar} kontrak="Pengantar" />
+
+<details>
+<summary>Cek hasil</summary>
+
+2. Isi kontrak 8, saldo Budi 10002.
+3. Panggilannya **berhasil** dan event `Terkirim` terbit. Tetapi isi kontrak tetap 8, sedangkan `tercatatTerkirim` naik menjadi 5 ether. Catatan dan event-nya bohong.
+4. Dibatalkan dengan `KirimGagal`. Catatannya ikut kembali ke 5 ether.
+5. Dibatalkan juga. `ok` bernilai `false` kalau isi kontrak tidak cukup.
+
+</details>
+
+Untuk versi A, compiler memberi peringatan `Return value of low-level calls not used.` Jangan pernah mengabaikan yang satu ini.
+
+Satu batas lagi: `call` ke alamat yang tidak punya kode selalu berhasil, selama HYPE-nya cukup. Begitulah wallet biasa menerima HYPE. Alamat yang salah ketik juga akan "berhasil".
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sebuah fungsi mengurangi saldo Citra, lalu menjalankan citra.call{value: jumlah}("") tanpa memeriksa hasilnya. Citra adalah kontrak tanpa receive(). Apa akibatnya?', pilihan: [
+    { teks: 'Transaksi dibatalkan, jadi semuanya aman', alasan: 'call tidak meneruskan kegagalan. Ia mengembalikan false.' },
+    { teks: 'Saldo Citra berkurang, HYPE-nya tetap di kontrak, dan transaksi tercatat berhasil', benar: true, alasan: 'Catatan sudah berubah, tetapi uangnya tidak bergerak.' },
+    { teks: 'HYPE terkirim dan tersangkut di alamat Citra', alasan: 'Pengiriman yang gagal tidak memindahkan apa pun.' },
+    { teks: 'Compiler menolak kodenya', alasan: 'Hanya ada peringatan. Kodenya tetap bisa di-deploy.' },
+  ] },
+]} />
+
+### Kenapa bukan transfer
+
+Di kode lama kamu akan menemui `payable(tujuan).transfer(jumlah)`. Cara ini revert sendiri saat gagal, tetapi hanya memberi penerima 2.300 gas. Itu tidak cukup untuk menulis storage, jadi banyak kontrak penerima gagal. Compiler sudah menandainya `deprecated and scheduled for removal`.
+
+`call` meneruskan hampir semua gas yang tersisa. Penerima bisa melakukan apa saja dengan gas itu, dan di sinilah bahayanya.
+
+### Saat penerima memanggil balik
+
+Kalau penerimanya kontrak, `receive()` miliknya berjalan **di tengah** fungsimu. Kode itu boleh memanggil fungsimu lagi sebelum panggilan pertama selesai. Ini disebut **reentrancy**.
+
+Di Python, bayangkan `await` di tengah fungsi: state bisa berubah sebelum baris berikutnya berjalan. Bedanya, di sini yang berjalan selama kamu menunggu adalah kode pilihan penerima.
+
+Dua versi ini hanya berbeda letak satu baris:
+
+<div class="berdampingan">
+
+```solidity
+// Versi A
+function tarikSemua() external {
+    uint256 jumlah = saldo[msg.sender];
+    require(jumlah > 0, "saldo nol");
+    (bool ok, ) = msg.sender.call{value: jumlah}("");
+    require(ok, "kirim gagal");
+    saldo[msg.sender] = 0;
+}
+```
+
+```solidity
+// Versi B
+function tarikSemua() external {
+    uint256 jumlah = saldo[msg.sender];
+    require(jumlah > 0, "saldo nol");
+    saldo[msg.sender] = 0;
+    (bool ok, ) = msg.sender.call{value: jumlah}("");
+    require(ok, "kirim gagal");
+}
+```
+
+</div>
+
+Budi menabung lewat kontrak buatannya. Setiap kali menerima HYPE, kontrak itu langsung menarik lagi:
+
+```solidity
+receive() external payable {
+    if (address(_celengan).balance >= msg.value) {
+        try _celengan.tarikSemua() {} catch {}
+    }
+}
+```
+
+`try ... catch` membuat kontrak Budi tetap jalan walau penarikan berikutnya ditolak.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: Ani punya 2 HYPE di celengan, kontrak Budi 1 HYPE. Berapa HYPE yang dibawa kontrak Budi dari versi A?', pilihan: [
+    { teks: '1 HYPE', alasan: 'Ikuti urutannya: saat kontrak Budi menarik lagi, apakah saldonya sudah dikurangi?' },
+    { teks: '2 HYPE', alasan: 'Tidak ada yang menghentikannya di penarikan kedua. Catatannya masih 1.' },
+    { teks: '3 HYPE', benar: true, alasan: 'Setiap penarikan membaca catatan yang belum diubah, sampai celengan kosong.' },
+    { teks: '0, karena EVM menolak panggilan berulang', alasan: 'EVM mengizinkan kontrak dipanggil lagi sebelum panggilan pertamanya selesai.' },
+  ] },
+]} />
+
+Sekarang cocokkan tebakanmu. Jalankan versi A langkah demi langkah, lalu ulangi dengan versi B.
+
+<TarikBerulang client:only="react" />
+
+<details>
+<summary>Cek hasil</summary>
+
+Di versi A, kontrak Budi menyetor 1 dan membawa 3 HYPE. Catatan Ani masih 2, tetapi celengannya kosong. Di versi B, penarikan kedua membaca saldo 0 dan ditolak. Kontrak Budi hanya mendapat 1 HYPE miliknya.
+
+</details>
+
+Aturannya: **periksa, catat, baru kirim**. Istilah bakunya **checks-effects-interactions**. Berlaku untuk setiap panggilan ke kontrak lain, bukan hanya pengiriman HYPE. Modul 9 membahas serangan ini lebih dalam.
+
+## Lab 2: kirim HYPE
+
+Selesaikan lab 1 dulu, karena kode awal di sini berisi jawabannya.
+
+- `_kirim` mengirim HYPE dengan `call`. Kalau gagal, revert dengan `KirimGagal(penerima, jumlah)`, bertipe `address` dan `uint256`.
+- `tarik` mencatat penarikan dan mengirim HYPE ke pemanggil, dengan urutan yang benar.
+- Event `Ditarik(address penabung, uint256 jumlah)` terbit satu kali per penarikan. Penabungnya bisa dicari.
+
+Di tes, Citra adalah kontrak tanpa `receive()`, dan Dodi adalah penarik berulang seperti kontrak Budi tadi.
+
+<Lab client:only="react" id="05-hype-masuk-keluar:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Rusak.** Lakukan dua percobaan terpisah. Untuk masing-masing, tebak apakah Dodi berhasil mencuri.
+
+1. Tukar dua baris di `tarik`, sehingga `_kirim` dipanggil lebih dulu.
+2. Kembalikan urutannya, lalu hapus `_kirim` dari `tarik`. Sebagai gantinya, tulis `_kirim(penabung, jumlah);` di `_catatPenarikan`, tepat di atas `c.saldo = tersedia - jumlah;`.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Dodi tidak mencuri, karena `_catatPenarikan` masih memeriksa saldo sesudah pengiriman. Tetapi `testCatatanSudahBenarSaatHypeTiba` gagal: saat HYPE tiba, `saldoDari` masih menunjukkan 5, bukan 3. Kontrak lain yang membacanya saat itu mendapat angka salah.
+2. Dodi menyetor 1 dan membawa 13 HYPE. Pengiriman sekarang terjadi sesudah pemeriksaan, tetapi sebelum pengurangan. Setiap panggilan ulang lolos dengan saldo lama.
+
+</details>
+
+### Satu alamat khusus di Hyperliquid
+
+HYPE yang dikirim dari HyperEVM ke `0x2222222222222222222222222222222222222222` pindah ke HyperCore, ke akun milik pengirimnya. Kalau pengirimnya kontrak, yang menerima adalah akun kontrak itu, bukan kamu. Kita memakainya di modul 13.
+
+## 4. Waktu dan kontrak lain
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: sebuah celengan terkunci sampai Jumat pukul 00.00. Apa yang terjadi di kontrak tepat pada waktu itu?', pilihan: [
+    { teks: 'EVM menjalankan fungsi pembuka', alasan: 'Tidak ada cron di EVM. Kode hanya berjalan kalau dipanggil.' },
+    { teks: 'Validator menghapus kuncinya dari storage', alasan: 'Storage hanya berubah lewat transaksi yang menjalankan kode.' },
+    { teks: 'Kontrak menerbitkan event bahwa kuncinya terbuka', alasan: 'Event juga membutuhkan kode yang berjalan.' },
+    { teks: 'Tidak ada', benar: true, alasan: 'Storage tidak berubah. Panggilan berikutnya membandingkan waktu, dan sekarang lolos.' },
+  ] },
+]} />
+
+### block.timestamp
+
+`block.timestamp` adalah waktu blok dalam detik sejak 1 Januari 1970, seperti `int(time.time())`. Contoh pendaftaran yang ditutup setelah tiga hari:
+
+```solidity
+uint256 public tutupPada = block.timestamp + 3 days;
+
+function ikut() external {
+    if (block.timestamp >= tutupPada) revert SudahTutup(tutupPada);
+    peserta += 1;
+}
+```
+
+`1 days` hanyalah angka 86400. Ada juga `minutes`, `hours`, dan `weeks`. Tidak ada `months` atau `years`.
+
+Dua hal yang berbeda dari `time.time()`:
+
+- Nilainya tidak bergerak selama satu transaksi.
+- Di HyperEVM, dua blok berurutan bisa punya waktu yang sama. Docs Solidity menulis bahwa waktu selalu bertambah, tetapi blok kecil (tiap 1 detik) dan blok besar (tiap 1 menit) bisa jatuh di detik yang sama. Jangan memakai waktu sebagai nomor urut.
+
+### Memanggil kontrak lain
+
+**Interface** adalah daftar fungsi milik kontrak lain, tanpa isinya. Compiler memakainya untuk menyusun panggilan:
+
+```solidity
+interface IKotakTip {
+    function beriTip() external payable;
+    function tipDari(address pengirim) external view returns (uint256);
+}
+
+contract Penggemar {
+    IKotakTip public constant KOTAK = IKotakTip(0x1111111111111111111111111111111111111111);
+
+    function teruskan() external payable {
+        KOTAK.beriTip{value: msg.value}();
+    }
+}
+```
+
+- `IKotakTip(0x...)` berarti "perlakukan alamat ini sebagai `IKotakTip`".
+- `{value: ...}` menyertakan HYPE. Fungsi tujuannya harus `payable`.
+- Kamu cukup menulis fungsi yang dipakai.
+
+Mirip `typing.Protocol`, dan sama-sama tidak menjamin apa pun saat berjalan. Alamat yang salah tetap lolos compile, lalu gagal saat dipanggil.
+
+Berbeda dari `call`, panggilan lewat interface ikut revert kalau tujuannya revert. Tidak ada `ok` yang perlu diperiksa.
+
+### WHYPE: HYPE yang bisa dipegang seperti token
+
+HYPE adalah token native. Ia tidak punya kontrak, jadi tidak punya fungsi yang bisa dipanggil. Padahal kebanyakan aplikasi DeFi dibuat untuk **ERC-20**, yaitu kesepakatan nama fungsi token seperti `transfer` dan `balanceOf`.
+
+**WHYPE** (Wrapped HYPE) menjembataninya. Kamu menyetor HYPE dan mendapat WHYPE dengan jumlah sama. Kapan saja kamu bisa menukarnya kembali. Kontraknya ada di `0x5555555555555555555555555555555555555555`, di mainnet dan testnet, dan tidak bisa diubah.
+
+Di bawah ini versi ringkasnya, dengan nama fungsi seperti aslinya. `wad` berarti jumlah dalam satuan terkecil.
+
+1. Sebagai Ani, `deposit` dengan 5 HYPE.
+2. `transfer` ke Budi, `2 ether`. Apakah isi kontrak berubah?
+3. Sebagai Budi, `withdraw` `1 ether`.
+4. Masih Budi, `withdraw` `3 ether`.
+5. Baca `totalSupply`.
+
+<Penjelajah client:only="react" kode={whypeMini} kontrak="WhypeMini" />
+
+<details>
+<summary>Cek hasil</summary>
+
+1. `balanceOf[Ani]` 5 ether, isi kontrak 5 HYPE.
+2. Ani 3 ether, Budi 2 ether. Isi kontrak tetap 5 HYPE.
+3. Budi menerima 1 HYPE, padahal ia tidak pernah menyetor. Isi kontrak 4.
+4. Dibatalkan tanpa pesan. Kode aslinya juga begitu. Bandingkan dengan `SaldoKurang` milikmu.
+5. 4 ether, sama dengan isi kontrak. Setiap WHYPE didukung 1 HYPE.
+
+</details>
+
+Strukturnya mirip `HypeJar`: mapping saldo yang didukung HYPE. Tambahannya `transfer`, sehingga saldo bisa berpindah tangan. Itulah token, dan modul 6 melanjutkan dari sini.
+
+Jangan tertukar: `WHYPE.transfer(penerima, jumlah)` adalah fungsi token biasa. Itu bukan `payable(tujuan).transfer(jumlah)` yang ditinggalkan tadi.
+
+ERC-20 `transfer` mengembalikan `bool`, dan pemanggil wajib menangani `false`:
+
+```solidity
+if (!TOKEN.transfer(penerima, jumlah)) revert KirimGagal(penerima, jumlah);
+```
+
+WHYPE asli tidak pernah mengembalikan `false`: ia berhasil atau revert. Jadi tes tidak bisa menangkap pemeriksaan yang lupa kamu tulis. Tulis tetap, karena token lain bisa gagal dengan `false` tanpa revert, dan catatanmu akan bohong seperti di `antarKeRumahA`.
+
+Dua perbedaan `WhypeMini` dari aslinya:
+
+- Yang asli punya `approve`, `allowance`, dan `transferFrom`. Kita bahas di modul 6.
+- `withdraw` yang asli mengirim HYPE dengan cara lama, yang hanya memberi 2.300 gas. Kontrak yang menulis storage di `receive()` tidak bisa menerimanya, dan `HypeJar` termasuk di antaranya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Ani memegang 3 WHYPE dan mengirim 1 ke Budi dengan transfer. Apa yang berubah?', pilihan: [
+    { teks: 'Saldo HYPE Budi bertambah 1', alasan: 'Budi menerima token. HYPE baru ia dapat setelah memanggil withdraw.' },
+    { teks: 'Dua angka di mapping balanceOf milik kontrak WHYPE', benar: true, alasan: 'HYPE di dalam kontrak tidak bergerak. Kepemilikannya yang berpindah.' },
+    { teks: 'receive() milik Budi dijalankan', alasan: 'Tidak ada HYPE yang dikirim ke Budi, jadi kodenya tidak dipanggil.' },
+    { teks: 'Token berpindah ke dalam wallet Budi', alasan: 'Token tidak disimpan di wallet. Wallet hanya membaca angka dari kontrak token.' },
+  ] },
+]} />
+
+## Lab 3: kunci dan WHYPE
+
+Selesaikan lab 2 dulu. Dua fitur baru:
+
+**Kunci waktu.** Penabung mengunci celengannya sendiri lewat `kunci(lama)`, dengan `lama` dalam detik.
+
+- `lama` di atas `KUNCI_MAKS` (365 hari) ditolak dengan `KunciTerlaluLama(KUNCI_MAKS, lama)`. Tanpa batas, orang yang terbiasa dengan milidetik bisa mengunci uangnya belasan tahun.
+- Kunci bisa diperpanjang, tidak bisa dipersingkat. Kalau waktu buka barunya lebih cepat dari yang tersimpan, tolak dengan `MasihTerkunci` berisi waktu buka yang tersimpan.
+- Kalau diterima, simpan waktu bukanya dan terbitkan `Dikunci`.
+- Sebelum waktunya, **semua** penarikan ditolak dengan `MasihTerkunci(bukaPada)`. Tepat pada detik `bukaPada`, penarikan sudah boleh. Setoran tidak terpengaruh.
+
+**Tarik sebagai WHYPE.** Kontrak tanpa `receive()` bisa menyetor lewat `setor()`, tetapi tidak bisa menerima HYPE. Uangnya tersangkut. `tarikSebagaiWhype` memberinya WHYPE, dengan aturan yang sama seperti `tarik`. Kalau `transfer` mengembalikan `false`, revert dengan `KirimGagal(penerima, jumlah)`.
+
+Event, error, dan konstantanya sudah dideklarasikan. Kamu melengkapi interface `IWHYPE` dan isi fungsinya.
+
+<Lab client:only="react" id="05-hype-masuk-keluar:3" awal={awal3} tes={tes3} petunjuk={petunjuk3} />
+
+**Rusak.** Hapus pemeriksaan kunci dari `_catatPenarikan`, lalu taruh di awal `tarik`:
+
+```solidity
+uint256 buka = _celengan[msg.sender].bukaPada;
+if (block.timestamp < buka) revert MasihTerkunci(buka);
+```
+
+Tebak berapa tes yang gagal.
+
+<details>
+<summary>Cek hasil</summary>
+
+Satu: `testKunciBerlakuUntukSemuaJalanKeluar`. `tarik` tetap terkunci, tetapi `tarikSebagaiWhype` menjadi jalan memutar. Aturan yang dijaga di satu pintu tidak menjaga pintu lain, jadi taruh di fungsi yang dilewati semuanya.
+
+</details>
+
+## 5. Jalankan celenganmu
+
+Ini `HypeJar` lengkap. Waktu di simulator hanya bergerak kalau kamu memajukannya. Di HyperEVM, waktu mengikuti blok.
+
+1. Sebagai Ani, `setor` 5 HYPE. Sebagai Budi, kirim 7 HYPE langsung.
+2. Sebagai Ani, `tarik` `2 ether`, lalu `kunci` `7 days`.
+3. Coba `tarik` `1 ether`, lalu coba `kunci` `1 days`.
+4. Majukan waktu 604799 detik, satu detik kurang dari 7 hari. Coba `tarik` `1 ether` lagi.
+5. Majukan 1 detik, lalu `tarikSebagaiWhype` `1 ether`. Tebak dulu: apa yang terjadi dengan saldo HYPE Ani?
+
+<Penjelajah client:only="react" kode={solusi3} kontrak="HypeJar" args={['Celengan Lebaran']} />
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Isi kontrak 12 HYPE, dan `totalSimpanan` 12 ether.
+2. Isi kontrak 10, saldo Ani 9997. `bukaPada` milik Ani menjadi 1798761600.
+3. Keduanya dibatalkan dengan `MasihTerkunci(1798761600)`.
+4. Masih dibatalkan.
+5. Berhasil. Isi kontrak 9. Saldo HYPE Ani tetap 9997, dan kolom WHYPE menunjukkan 1.
+
+</details>
+
+### Isi kontrak dan catatan bisa berbeda
+
+Sejauh ini isi kontrak selalu sama dengan `totalSimpanan`. Jangan mengandalkan itu. HYPE bisa masuk **tanpa** menjalankan `receive()`. Contohnya `selfdestruct`, instruksi lama yang mengirim seluruh isi sebuah kontrak secara paksa. Kami mencobanya pada `HypeJar`: isinya bertambah 1 HYPE, `totalSimpanan` tidak.
+
+Yang harus selalu benar: isi kontrak **tidak kurang** dari `totalSimpanan`. Lebih banyak tidak merugikan siapa pun, selama kontrak tidak memakai `address(this).balance` untuk mencatat atau mensyaratkan keduanya sama persis.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="05-hype-masuk-keluar:1" tanya="Jelaskan reentrancy dengan contoh, dan sebutkan bagaimana kamu mencegahnya." poin={[
+  'Mengirim HYPE ke kontrak menjalankan kodenya, dan kode itu bisa memanggil balik sebelum fungsi pertama selesai.',
+  'Kalau catatan belum diubah, pemeriksaan yang sama lolos lagi.',
+  'Pencegahannya: periksa, catat, baru kirim (checks-effects-interactions).',
+  'Nilai tambah: celahnya ada di setiap panggilan ke kontrak lain, bukan hanya pengiriman HYPE.',
+]} />
+
+<Wawancara client:only="react" id="05-hype-masuk-keluar:2" tanya="Kenapa payable(x).transfer(...) tidak lagi disarankan untuk mengirim HYPE atau ETH, dan apa risiko penggantinya?" poin={[
+  'Penerima hanya mendapat 2.300 gas, sehingga kontrak yang menulis storage gagal menerima.',
+  'Penggantinya call, yang tidak revert sendiri. Hasilnya wajib diperiksa.',
+  'call meneruskan hampir semua gas, jadi urutan catat lalu kirim menjadi wajib.',
+  'Nilai tambah: withdraw di WHYPE masih memakai cara lama, jadi kontrak yang membukanya butuh receive() yang sangat murah.',
+]} />
+
+<Wawancara client:only="react" id="05-hype-masuk-keluar:3" tanya="Apakah address(this).balance selalu sama dengan jumlah saldo semua penabung di HypeJar? Kapan perbedaannya berbahaya?" poin={[
+  'Tidak selalu. HYPE bisa masuk tanpa menjalankan receive(), misalnya lewat selfdestruct.',
+  'Yang harus selalu benar: isi kontrak tidak kurang dari totalSimpanan.',
+  'Kalau kurang, ada penabung yang tidak bisa dibayar.',
+  'Kalau lebih, bahayanya muncul saat kontrak memakai saldo itu untuk mencatat atau mensyaratkan keduanya sama persis.',
+]} />

@@ -14,8 +14,8 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 2 | Order book dan perps | 1 | siap-dicoba |
 | 3 | Staking dan HIP | 2 | antre |
 | 4 | Solidity untuk orang Python | 1 | siap-dicoba |
-| 5 | HYPE masuk dan keluar | 2 | dibuat |
-| 6 | Token dan komposisi | 2 | antre |
+| 5 | HYPE masuk dan keluar | 2 | diuji |
+| 6 | Token dan komposisi | 2 | brief |
 | 7 | Isi perut EVM | 3 | antre |
 | 8 | Pindah ke Foundry | 3 | antre |
 | 9 | Keamanan | 3 | antre |

@@ -519,15 +519,16 @@ Persiapan tes: Ani 5 HYPE, Budi 7 HYPE, waktu mulai 2026-12-25 00:00:00 UTC (179
 | `testLamaKunciDibatasi` | 365 hari + 1 detik ditolak, tepat 365 hari berhasil |
 | `testTarikSebagaiWhype` | Citra tanpa `receive()` mendapat 2 WHYPE. WHYPE di `HypeJar` 0, saldo Citra 1, `totalSimpanan` sama dengan isi kontrak |
 | `testKunciBerlakuUntukSemuaJalanKeluar` | `tarikSebagaiWhype` ditolak saat terkunci |
+| `testEventDikunci` | `Dikunci` terbit satu kali dan berisi waktu buka, bukan lamanya |
 
-Kode awal gagal di keenam tes.
+Kode awal gagal di ketujuh tes.
 
 | File | Kesalahan | Tes yang menangkap |
 |---|---|---|
 | `salah-kunci-hanya-di-tarik` | Kunci diperiksa di `tarik`, jadi bisa dilewati lewat WHYPE. Paling penting di lab ini | `testKunciBerlaku...` |
 | `salah-batas-waktu` | `<=`, terlambat satu detik | `testTerbukaTepat...` |
 | `salah-bisa-dipersingkat` | Kunci baru selalu menimpa | `testKunciHanya...` |
-| `salah-simpan-lamanya` | Menyimpan `lama`, bukan `block.timestamp + lama` | Empat tes |
+| `salah-simpan-lamanya` | Menyimpan `lama`, bukan `block.timestamp + lama` | Lima tes |
 | `salah-kunci-memory` | Struct `memory`, kuncinya tidak tersimpan (mengulang modul 4) | Empat tes |
 | `salah-tanpa-batas` | `KUNCI_MAKS` tidak dipakai | `testLamaKunci...` |
 | `salah-whype-tanpa-value` | `WHYPE.deposit()` tanpa `{value: jumlah}`. `transfer` sesudahnya gagal | `testTarikSebagai...` |
@@ -604,7 +605,7 @@ pragma solidity ^0.8.28;
 /// Kontrak tanpa receive() dan tanpa fungsi payable.
 contract RumahTanpaPintu {}
 
-/// Mengantar HYPE dari isinya sendiri. Jumlah diketik dalam HYPE utuh supaya mudah.
+/// Mengantar HYPE dari isinya sendiri.
 contract Pengantar {
     RumahTanpaPintu public rumah = new RumahTanpaPintu();
     uint256 public tercatatTerkirim;
@@ -615,23 +616,20 @@ contract Pengantar {
 
     function isi() external payable {}
 
-    function antar(address tujuan, uint256 hype) external {
-        uint256 jumlah = hype * 1 ether;
+    function antar(address tujuan, uint256 jumlah) external {
         tercatatTerkirim += jumlah;
         (bool ok, ) = tujuan.call{value: jumlah}("");
         if (!ok) revert KirimGagal(tujuan, jumlah);
         emit Terkirim(tujuan, jumlah);
     }
 
-    function antarKeRumahA(uint256 hype) external {
-        uint256 jumlah = hype * 1 ether;
+    function antarKeRumahA(uint256 jumlah) external {
         tercatatTerkirim += jumlah;
         address(rumah).call{value: jumlah}("");
         emit Terkirim(address(rumah), jumlah);
     }
 
-    function antarKeRumahB(uint256 hype) external {
-        uint256 jumlah = hype * 1 ether;
+    function antarKeRumahB(uint256 jumlah) external {
         tercatatTerkirim += jumlah;
         (bool ok, ) = address(rumah).call{value: jumlah}("");
         if (!ok) revert KirimGagal(address(rumah), jumlah);
@@ -643,10 +641,10 @@ contract Pengantar {
 | # | Akun | Panggilan | Hasil | Sesudahnya | Pelajaran |
 |---|---|---|---|---|---|
 | 1 | Ani | `isi()` + 10 HYPE | berhasil | Isi kontrak 10 | Persiapan |
-| 2 | Ani | `antar(Budi, 2)` | berhasil, event `Terkirim` | Isi kontrak 8, Budi 10.002, `tercatatTerkirim` 2e18 | Wallet biasa selalu bisa menerima |
-| 3 | Ani | `antarKeRumahA(3)` | berhasil, event `Terkirim` 3e18 | Isi kontrak **tetap 8**, `tercatatTerkirim` 5e18 | Catatan dan event berbohong |
-| 4 | Ani | `antarKeRumahB(3)` | `KirimGagal(rumah, 3e18)` | Isi kontrak 8, `tercatatTerkirim` tetap 5e18 | Satu baris `if (!ok)` membatalkan semuanya |
-| 5 | Ani | `antar(Citra, 50)` | `KirimGagal(Citra, 50e18)` | Tidak berubah | `ok` juga `false` saat isi kontrak tidak cukup |
+| 2 | Ani | `antar(Budi, 2 ether)` | berhasil, event `Terkirim` | Isi kontrak 8, Budi 10.002, `tercatatTerkirim` 2e18 | Wallet biasa selalu bisa menerima |
+| 3 | Ani | `antarKeRumahA(3 ether)` | berhasil, event `Terkirim` 3e18 | Isi kontrak **tetap 8**, `tercatatTerkirim` 5e18 | Catatan dan event berbohong |
+| 4 | Ani | `antarKeRumahB(3 ether)` | `KirimGagal(rumah, 3e18)` | Isi kontrak 8, `tercatatTerkirim` tetap 5e18 | Satu baris `if (!ok)` membatalkan semuanya |
+| 5 | Ani | `antar(Citra, 50 ether)` | `KirimGagal(Citra, 50e18)` | Tidak berubah | `ok` juga `false` saat isi kontrak tidak cukup |
 
 Tebakan sebelum langkah 3: "Apakah panggilannya berhasil, dan berapa isi kontrak sesudahnya?" Setelah langkah 3, tunjukkan peringatan compiler `Return value of low-level calls not used.`
 
