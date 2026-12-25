@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import './belajar.css';
 
 interface Props {
@@ -18,6 +18,8 @@ export default function Wawancara({ id, tanya, poin }: Props) {
   const [jawaban, setJawaban] = useState('');
   const [terbuka, setTerbuka] = useState(false);
   useEffect(() => setJawaban(localStorage.getItem(kunci) ?? ''), [kunci]);
+  const poinRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (terbuka) poinRef.current?.focus(); }, [terbuka]);
   const kurang = MINIMAL - jawaban.trim().length;
 
   return (
@@ -34,7 +36,7 @@ export default function Wawancara({ id, tanya, poin }: Props) {
       />
       {terbuka ? (
         <>
-          <p>Bandingkan jawabanmu dengan poin ini:</p>
+          <p ref={poinRef} tabIndex={-1}>Bandingkan jawabanmu dengan poin ini:</p>
           <ul>{poin.map((p) => <li key={p}>{p}</li>)}</ul>
         </>
       ) : (

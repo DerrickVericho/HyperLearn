@@ -48,6 +48,12 @@ test('state tersimpan antar panggilan dan saldo berpindah', async () => {
   expect(await sim.saldo(AKUN)).toBe(10_000n * 10n ** 18n - 7n);
 });
 
+test('error tahap akhir solc tetap terbaca sebagai pesan', async () => {
+  const h = await compile(solcNode, { 'A.sol': 'pragma solidity ^0.8.28; contract A { function f() external pure { ufixed8x1 x = 1.5; x; } }' });
+  expect(h.berhasil).toBe(false);
+  expect(h.galat.map((g) => g.pesan).join()).toContain('Not yet implemented');
+});
+
 test('chain ID dan blok L1 sesuai HyperEVM tiruan', async () => {
   const { panggil } = await siapkan();
   expect((await panggil('idRantai')).nilai).toBe(999n);

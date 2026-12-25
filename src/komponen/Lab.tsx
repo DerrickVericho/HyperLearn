@@ -19,6 +19,7 @@ type Status = { jenis: 'diam' } | { jenis: 'jalan' } | { jenis: 'hasil'; hasil: 
 export default function Lab({ id, awal, tes, petunjuk }: Props) {
   const wadah = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView>(null);
+  const petunjukRef = useRef<HTMLOListElement>(null);
   const [status, setStatus] = useState<Status>({ jenis: 'diam' });
   const [terbuka, setTerbuka] = useState(0);
   const daftarPetunjuk = [...petunjuk.matchAll(/^\d+\.\s+(.+)$/gm)].map((m) => m[1].replaceAll('`', ''));
@@ -31,6 +32,7 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
       extensions: [
         basicSetup,
         solidity,
+        EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Editor kode Solidity' }),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) localStorage.setItem(kunci, u.state.doc.toString());
@@ -42,6 +44,7 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
   }, [kunci, awal]);
 
   async function jalankan() {
+    if (status.jenis === 'jalan') return;
     setStatus({ jenis: 'jalan' });
     try {
       const hasil = await jalankanLab(solcBrowser, editor.current!.state.doc.toString(), tes);
@@ -49,6 +52,11 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
     } catch (e) {
       setStatus({ jenis: 'gagal', pesan: e instanceof Error ? e.message : String(e) });
     }
+  }
+
+  function bukaPetunjuk() {
+    setTerbuka(terbuka + 1);
+    if (terbuka + 1 === daftarPetunjuk.length) petunjukRef.current?.focus(); // tombolnya hilang setelah ini
   }
 
   function ulangi() {
@@ -63,7 +71,7 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
       <div ref={wadah} className="lab-editor" />
       <div className="lab-hasil">
         <div className="lab-tombol">
-          <button className="utama" onClick={jalankan} disabled={status.jenis === 'jalan'}>
+          <button className="utama" onClick={jalankan} aria-disabled={status.jenis === 'jalan'}>
             {status.jenis === 'jalan' ? 'Menjalankan...' : 'Jalankan tes'}
           </button>
           <button onClick={ulangi}>Kembalikan kode awal</button>
@@ -73,13 +81,13 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
           {status.jenis === 'gagal' && <p className="salah">{status.pesan}</p>}
           {status.jenis === 'hasil' && <Hasil {...status.hasil} />}
         </div>
-        <ol className="lab-petunjuk" aria-live="polite">
+        <ol className="lab-petunjuk" aria-live="polite" ref={petunjukRef} tabIndex={-1}>
           {daftarPetunjuk.slice(0, terbuka).map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ol>
         {terbuka < daftarPetunjuk.length && (
-          <button onClick={() => setTerbuka(terbuka + 1)}>
+          <button onClick={bukaPetunjuk}>
             Buka petunjuk {terbuka + 1} dari {daftarPetunjuk.length}
           </button>
         )}

@@ -41,6 +41,7 @@ export async function compile(solc: Solc, sumber: Record<string, string>): Promi
   const kontrak: Record<string, Kontrak> = {};
   for (const [file, isi] of Object.entries<any>(output.contracts ?? {})) {
     for (const [nama, k] of Object.entries<any>(isi)) {
+      if (!k.evm) continue; // error tahap akhir, misalnya "Stack too deep": kontrak ada tanpa bytecode
       kontrak[`${file}:${nama}`] = { abi: k.abi, bytecode: `0x${k.evm.bytecode.object}`, tataLetak: k.storageLayout };
     }
   }

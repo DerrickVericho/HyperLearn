@@ -203,7 +203,7 @@ Nama yang bukan untuk luar biasanya diawali garis bawah. Python hanya menyepakat
 <Kuis client:only="react" soal={[
   { tanya: 'Kamu menyimpan kode undian di uint256 private _kodeRahasia. Siapa yang bisa membacanya?', pilihan: [
     { teks: 'Hanya pemilik kontrak', alasan: 'private tidak mengenal pemilik. Itu hanya aturan antar kode.' },
-    { teks: 'Hanya kontrak itu sendiri', alasan: 'Itu benar kalau pembacanya kontrak lain. Orang di luar chain bisa membaca storage langsung.' },
+    { teks: 'Hanya kontrak itu sendiri', alasan: 'Kontrak lain memang tidak bisa membacanya. Tetapi orang di luar chain bisa membaca storage langsung.' },
     { teks: 'Siapa pun', benar: true, alasan: 'private membatasi kontrak lain, bukan orang yang membaca data chain.' },
     { teks: 'Kontrak turunannya', alasan: 'Yang bisa dicapai kontrak turunan adalah internal.' },
   ] },
@@ -250,9 +250,20 @@ State-nya sudah disiapkan. Kamu mengisi constructor, `setor`, dan `saldoDari`.
 - `saldoDari` mengembalikan saldo alamat yang **diminta**, yang belum tentu pemanggil.
 - `totalSimpanan` dicatat berjalan, karena mapping tidak bisa dijumlahkan dengan `for`.
 
+Kalau compiler menunjuk baris yang kelihatannya benar, periksa titik koma di baris sebelumnya.
+
 <Lab client:only="react" id="04-solidity-untuk-python:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
 
 **Rusak.** Setelah lulus, ganti `+=` pada saldo menjadi `=`. Tebak tes mana yang gagal, lalu jalankan. Coba juga menambahkan `uint256 x = 1.5;` di `setor` dan baca pesan compiler.
+
+<details>
+<summary>Cek hasil</summary>
+
+Hanya `testSetoranKeduaMenambah` yang gagal, karena setoran kedua menimpa yang pertama. Setoran tunggal tetap terlihat benar.
+
+Untuk `1.5`, compiler menyebutnya `rational_const`, yaitu angka pecahan yang ditulis langsung di kode, dan menolak mengubahnya menjadi `uint256`. Abaikan sarannya untuk memakai `ufixed8x1`. Tipe itu belum bisa dipakai.
+
+</details>
 
 ## 3. Gagal berarti batal semua
 
@@ -457,6 +468,17 @@ Array melengkapi mapping: mapping untuk mencari cepat, array untuk mengingat sia
 
 Saldo 0 tidak bisa dipakai sebagai tanda. Orang yang menarik semua uangnya juga bersaldo 0. Simpan penanda `bool` tersendiri.
 
+Memeriksa penanda dan mengubahnya butuh lebih dari satu baris di dalam `if`:
+
+```solidity
+if (!trader[msg.sender].aktif) {
+    trader[msg.sender].aktif = true;
+    jumlahAktif += 1;
+}
+```
+
+Tanda `!` berarti "bukan", seperti `not` di Python. Dua baris atau lebih **wajib** dibungkus `{ }`. Indentasi tidak berarti apa-apa di Solidity: tanpa kurung kurawal, hanya baris pertama yang masuk `if`, dan baris kedua selalu berjalan.
+
 Hindari `for` atas seluruh array yang terus tumbuh. Setiap putaran memakan gas, dan suatu saat fungsinya terlalu mahal untuk dijalankan.
 
 ### Pecahan tanpa float
@@ -500,6 +522,13 @@ Setiap penabung sekarang punya target. Saldo sudah dipindah ke dalam struct `Cel
 <Lab client:only="react" id="04-solidity-untuk-python:3" awal={awal3} tes={tes3} petunjuk={petunjuk3} />
 
 **Rusak.** Tulis ulang `aturTarget` memakai `Celengan memory c`. Jalankan tes, lalu buka peringatan compiler di bawah hasilnya.
+
+<details>
+<summary>Cek hasil</summary>
+
+`testTargetTersimpanPerPenabung` dan `testProgresDalamBps` gagal, karena target hanya tersimpan di salinan. Compiler memberi peringatan `can be restricted to view` untuk `aturTarget`: fungsi yang seharusnya menyimpan ternyata tidak mengubah apa pun.
+
+</details>
 
 ## 5. Serang celenganmu
 

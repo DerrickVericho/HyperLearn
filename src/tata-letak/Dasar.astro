@@ -21,6 +21,12 @@ const { judul } = Astro.props as { judul: string };
   main { max-width: 76rem; margin: 0 auto; padding: var(--j3) var(--j3) var(--j4); }
   /* Teks dibatasi supaya nyaman dibaca; lab dan visual boleh selebar halaman. */
   main :global(:is(p, ul, ol, h1, h2, h3)) { max-width: 68ch; }
+  /* Tabel dan blok kode dari Markdown. */
+  main :global(> table) { margin: var(--j2) 0; max-width: 56rem; border-collapse: collapse; font-size: 1rem; }
+  main :global(> table :is(th, td)) { padding: 0.5rem var(--j2) 0.5rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--garis); }
+  main :global(.astro-code) { padding: var(--j2); background: var(--permukaan) !important; border: 1px solid var(--garis); font: 0.9375rem/1.6 var(--huruf-kode); }
+  main :global(> .astro-code) { max-width: 56rem; }
+  main :global(.astro-code code) { font: inherit; }
   /* Dua blok kode bersebelahan, misalnya Python dan Solidity. */
   main :global(.berdampingan) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: var(--j2); margin: var(--j2) 0; }
   main :global(.berdampingan > *) { min-width: 0; margin: 0; }

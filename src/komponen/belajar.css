@@ -22,10 +22,11 @@
 .penjelajah :is(input:not([type='radio']), select) { width: 9rem; padding: 0.45rem; font: 1rem var(--huruf-kode); color: inherit; background: #fff; border: 1px solid var(--tinta-pudar); }
 .penjelajah table { width: 100%; border-collapse: collapse; }
 .penjelajah :is(th, td) { padding: 0.35rem 0.5rem 0.35rem 0; text-align: left; border-bottom: 1px solid var(--garis); overflow-wrap: anywhere; }
+.penjelajah :is(th, td):not(:last-child) { padding-right: var(--j2); white-space: nowrap; }
 .penjelajah tr.berubah td { background: color-mix(in srgb, var(--sorot) 35%, transparent); }
 .penjelajah .tanda { font: 600 0.8125rem var(--huruf-judul); }
 .penjelajah .riwayat li { padding: 0.35rem 0; }
 
 :is(.kuis, .wawancara, .penjelajah) button { padding: 0.5rem 0.9rem; font-size: 1rem; color: var(--tinta); background: transparent; border: 1px solid var(--tinta); cursor: pointer; }
 :is(.kuis, .wawancara, .penjelajah) button.utama { background: var(--tinta); color: var(--permukaan); }
-:is(.kuis, .wawancara, .penjelajah) button:disabled { opacity: 0.6; cursor: not-allowed; }
+:is(.kuis, .wawancara, .penjelajah) button:is(:disabled, [aria-disabled='true']) { opacity: 0.6; cursor: not-allowed; }

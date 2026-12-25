@@ -21,7 +21,7 @@
   cursor: pointer;
 }
 .lab button.utama { background: var(--tinta); color: var(--permukaan); }
-.lab button:disabled { opacity: 0.6; cursor: progress; }
+.lab button[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
 .lab-hasil ul { list-style: none; padding: 0; }
 .lab-hasil .lab-petunjuk { padding-left: 1.5rem; }
 .lab-hasil ul li { padding: var(--j1) 0; border-top: 1px solid var(--garis); overflow-wrap: anywhere; }

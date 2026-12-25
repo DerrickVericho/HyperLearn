@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { formatEther, parseEther, type Abi, type AbiFunction, type AbiParameter, type Address } from 'viem';
 import { compile, type Kontrak } from '../mesin/compiler';
 import { AKUN_CONTOH, Simulator, type HasilPanggilan } from '../mesin/evm';
@@ -31,6 +31,9 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
   const [dari, setDari] = useState('Ani');
   const [galat, setGalat] = useState('');
   const [sibuk, setSibuk] = useState(false);
+  const isi = useRef<HTMLElement>(null);
+  const sudahDeploy = rantai !== undefined;
+  useEffect(() => { if (sudahDeploy) isi.current?.focus({ preventScroll: true }); }, [sudahDeploy]); // tombol Deploy hilang
 
   async function baca({ sim, k, alamat }: Rantai): Promise<Keadaan> {
     const akun = { ...AKUN_CONTOH, [kontrak]: alamat };
@@ -41,6 +44,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
   }
 
   async function mulai() {
+    if (sibuk) return;
     setSibuk(true);
     setGalat('');
     try {
@@ -61,7 +65,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
   }
 
   async function panggil(f: AbiFunction, isian: string[], hype: string) {
-    if (!rantai || !keadaan) return;
+    if (!rantai || !keadaan || sibuk) return;
     setSibuk(true);
     setGalat('');
     try {
@@ -91,7 +95,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
       <section className="penjelajah" aria-label={`Penjelajah ${kontrak}`}>
         <pre className="kode">{kode.trim()}</pre>
         <div className="aksi">
-          <button className="utama" onClick={mulai} disabled={sibuk}>
+          <button className="utama" onClick={mulai} aria-disabled={sibuk}>
             {sibuk ? 'Menyiapkan...' : `Deploy ${kontrak}`}
           </button>
           {galat && <p role="alert" className="salah">{galat}</p>}
@@ -102,7 +106,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
 
   const fungsi = (rantai.k.abi as Abi).filter((i): i is AbiFunction => i.type === 'function');
   return (
-    <section className="penjelajah" aria-label={`Penjelajah ${kontrak}`}>
+    <section className="penjelajah" aria-label={`Penjelajah ${kontrak}`} ref={isi} tabIndex={-1}>
       <details>
         <summary>Lihat kode {kontrak}</summary>
         <pre className="kode">{kode.trim()}</pre>
@@ -121,7 +125,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
             <FormFungsi key={f.name + f.inputs.length} f={f} sibuk={sibuk} panggil={panggil} />
           ))}
           {galat && <p role="alert" className="salah">{galat}</p>}
-          <button onClick={mulai} disabled={sibuk}>Deploy ulang dari nol</button>
+          <button onClick={mulai} aria-disabled={sibuk}>Deploy ulang dari nol</button>
         </div>
         <div>
           <h3>Storage kontrak</h3>
@@ -198,7 +202,7 @@ function FormFungsi({ f, sibuk, panggil }: { f: AbiFunction; sibuk: boolean; pan
       {f.stateMutability === 'payable' && (
         <label>kirim <small>HYPE</small><input value={hype} onChange={(e) => setHype(e.target.value)} inputMode="decimal" /></label>
       )}
-      <button disabled={sibuk}>{f.name}{hanyaBaca && <small> baca</small>}</button>
+      <button aria-disabled={sibuk}>{f.name}{hanyaBaca && <small> baca</small>}</button>
     </form>
   );
 }
@@ -208,7 +212,8 @@ function ubahIsian(p: AbiParameter, teks: string): unknown {
   if (p.type === 'address') return AKUN_CONTOH[teks];
   if (p.type === 'bool') return teks === 'true';
   if (/^u?int\d*$/.test(p.type)) {
-    if (!/^-?\d+$/.test(teks.trim())) throw new Error(`Isi ${nama} dengan bilangan bulat. Solidity tidak punya pecahan.`);
+    if (!teks.trim()) throw new Error(`Isi ${nama} dulu.`);
+    if (!/^-?\d+$/.test(teks.trim())) throw new Error(`Isi ${nama} dengan bilangan bulat yang sudah jadi, misalnya 5. Pecahan dan rumus tidak diterima.`);
     return BigInt(teks.trim());
   }
   if (/\[|tuple/.test(p.type)) {

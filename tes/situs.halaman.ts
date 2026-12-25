@@ -37,8 +37,9 @@ test('lab: kode awal gagal, solusi lulus, kode tersimpan', async ({ page }) => {
   await page.goto('/modul/00-uji-mesin/');
   const status = page.getByRole('region', { name: 'Lab kode' }).getByRole('status');
   const tombol = page.getByRole('button', { name: 'Jalankan tes' });
-  await tombol.click();
+  await tombol.press('Enter');
   await expect(status).toContainText('0 dari 3 tes lulus');
+  await expect(tombol).toBeFocused();
 
   await page.getByRole('button', { name: 'Buka petunjuk 1 dari 3' }).click();
   await expect(page.getByText('staticcall mengembalikan dua nilai')).toBeVisible();
@@ -60,7 +61,8 @@ test('lab: kode awal gagal, solusi lulus, kode tersimpan', async ({ page }) => {
 test('penjelajah: state, saldo, event, dan revert terlihat', async ({ page }) => {
   await page.goto('/modul/00-uji-mesin/');
   const p = page.getByRole('region', { name: 'Penjelajah Papan' });
-  await p.getByRole('button', { name: 'Deploy Papan' }).click();
+  await p.getByRole('button', { name: 'Deploy Papan' }).press('Enter');
+  await expect(p).toBeFocused(); // fokus keyboard tidak hilang bersama tombolnya
   await p.getByRole('radio', { name: 'Budi' }).check();
   await p.getByLabel('jumlah').fill('5');
   await p.getByLabel('kirim').fill('1.5');
@@ -76,6 +78,9 @@ test('penjelajah: state, saldo, event, dan revert terlihat', async ({ page }) =>
   await p.getByLabel('jumlah').fill('1.5');
   await p.getByRole('button', { name: 'tambah' }).click();
   await expect(p.getByRole('alert')).toContainText('bilangan bulat');
+  await p.getByLabel('jumlah').fill('');
+  await p.getByRole('button', { name: 'tambah' }).click();
+  await expect(p.getByRole('alert')).toContainText('Isi jumlah dulu');
 });
 
 test('kuis, wawancara, dan tanda selesai', async ({ page }) => {

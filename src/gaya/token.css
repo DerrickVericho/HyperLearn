@@ -34,7 +34,7 @@ h1 { font-size: 3rem; margin: 0 0 var(--j2); }
 h2 { font-size: 1.75rem; margin: var(--j3) 0 var(--j1); }
 a { color: var(--beli); text-underline-offset: 0.15em; }
 code { font: 0.875em var(--huruf-kode); }
-code, pre, .cm-scroller { font-variant-ligatures: none; } /* tampilkan karakter kode apa adanya */
+code, pre, .cm-scroller { font-variant-ligatures: none !important; } /* karakter kode apa adanya, juga saat komponen memakai singkatan font: */
 :focus-visible { outline: 3px solid var(--sorot); outline-offset: 2px; box-shadow: 0 0 0 2px var(--tinta); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
