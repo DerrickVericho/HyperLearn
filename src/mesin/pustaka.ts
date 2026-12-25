@@ -10,7 +10,7 @@ export async function lengkapi(sumber: Record<string, string>): Promise<Record<s
   const semua = { ...sumber };
   const antre = Object.keys(sumber);
   for (let nama = antre.pop(); nama !== undefined; nama = antre.pop()) {
-    const jalur = [...semua[nama].matchAll(/^\s*import\s[^"';]*["']([^"']+)["']/gm)].map(([, j]) =>
+    const jalur = [...semua[nama].matchAll(/\bimport\s[^"';]*["']([^"']+)["']/g)].map(([, j]) =>
       j.startsWith('.') ? new URL(j, `file:///${nama}`).pathname.slice(1) : j,
     );
     const baru = jalur.filter((j) => j.startsWith(AWALAN) && !(j in semua) && file[`/node_modules/${j}`]); // yang tidak ada dilaporkan solc

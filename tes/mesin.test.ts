@@ -168,8 +168,7 @@ test('kontrak tes boleh melewati 24 KB, sama seperti di forge test', async () =>
 });
 
 test('kontrak bisa memakai OpenZeppelin, dan pustakanya tidak ikut menjadi hasil', async () => {
-  const kode = `pragma solidity ^0.8.28;
-import {ERC4626, ERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/extensions/ERC4626.sol";
+  const kode = `pragma solidity ^0.8.28; import {ERC4626, ERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/extensions/ERC4626.sol";
 contract Lab is ERC4626 { constructor(IERC20 a) ERC20("Share", "S") ERC4626(a) {} }`;
   const tes = `pragma solidity ^0.8.28;
 import "./Lab.sol";
