@@ -23,6 +23,7 @@ Impor dari `../../komponen/`. Selalu pakai `client:only="react"`, karena klik se
 - `<Penjelajah kode kontrak args? tampilkanSlot? />`: deploy kontrak contoh, panggil fungsinya sebagai Ani, Budi, atau Citra, lihat storage, saldo, dan event.
 - `<Kuis soal={[{ tanya, pilihan: [{ teks, benar?, alasan }] }]} />`: pilihan ganda. Juga dipakai untuk "tebak dulu".
 - `<Wawancara id tanya poin />`: pertanyaan terbuka. Poin jawaban terbuka setelah pelajar menulis.
+- Dua blok kode bersebelahan: bungkus dengan `<div class="berdampingan">`, dengan baris kosong sebelum dan sesudah tiap blok kode.
 - Kotak "sudah paham" dan tautan modul berikutnya ditambahkan otomatis.
 
 Lab bisa satu (`lab/tes.sol`) atau bertahap (`lab/1-nama/tes.sol`). Setiap folder lab berisi `awal.sol`, `solusi.sol`, `tes.sol`, `petunjuk.md`, dan minimal satu `salah-*.sol`.

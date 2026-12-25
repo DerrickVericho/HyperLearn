@@ -13,7 +13,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 1 | Peta Hyperliquid | 2 | antre |
 | 2 | Order book dan perps | 1 | dibuat |
 | 3 | Staking dan HIP | 2 | antre |
-| 4 | Solidity untuk orang Python | 1 | brief |
+| 4 | Solidity untuk orang Python | 1 | dibuat |
 | 5 | HYPE masuk dan keluar | 2 | antre |
 | 6 | Token dan komposisi | 2 | antre |
 | 7 | Isi perut EVM | 3 | antre |

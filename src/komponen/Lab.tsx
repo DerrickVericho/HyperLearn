@@ -90,8 +90,9 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
 
 function Hasil({ terkompilasi, galat, tes, lulus }: HasilLab) {
   const lulusan = tes.filter((t) => t.lulus).length;
-  // Peringatan baru ditampilkan setelah lulus; sebelum itu hanya mengalihkan perhatian.
-  const catatan = galat.filter((g) => g.tingkat === (terkompilasi ? 'warning' : 'error') && (lulus || !terkompilasi));
+  const catatan = galat
+    .filter((g) => g.tingkat === (terkompilasi ? 'warning' : 'error'))
+    .map((g, i) => <pre key={i}>{g.pesan}</pre>);
   return (
     <>
       <p className={lulus ? 'benar' : 'salah'}>
@@ -105,9 +106,13 @@ function Hasil({ terkompilasi, galat, tes, lulus }: HasilLab) {
           </li>
         ))}
       </ul>
-      {catatan.map((g, i) => (
-        <pre key={i}>{g.pesan}</pre>
-      ))}
+      {/* Selama tes belum lulus, peringatan dilipat: berguna sebagai petunjuk, tetapi bukan hal pertama yang dibaca. */}
+      {terkompilasi && !lulus && catatan.length > 0 ? (
+        <details>
+          <summary>Peringatan compiler ({catatan.length})</summary>
+          {catatan}
+        </details>
+      ) : catatan}
     </>
   );
 }
