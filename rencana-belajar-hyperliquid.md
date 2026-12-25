@@ -1,6 +1,6 @@
 # Rencana: web belajar Hyperliquid sampai siap kerja di web3
 
-Status: menunggu persetujuan, 25 Desember 2026. Belum ada kode yang dibuat.
+Status: dipakai sejak 25 Desember 2026. Progres pembangunan ada di [STATUS.md](STATUS.md).
 
 ## 1. Tujuan
 
@@ -103,6 +103,8 @@ Dicek langsung ke jaringan pada 25 Desember 2026:
 - CoreWriter punya bytecode di mainnet dan testnet, walau sebagian sumber masih menulis "testnet only".
 - Precompile oracle (`0x807`) dan nomor blok L1 (`0x809`) menjawab di kedua jaringan.
 - RPC resmi dan info API bisa dipanggil dari browser.
+- Biaya read precompile terukur 1000 + 33 × (input + output) byte lewat `eth_call`, sama di kedua jaringan. Docs menulis 2000 + 65 × (input + output). Bahan bagus untuk modul 12.
+- solc 0.8.39 dan `@ethereumjs/evm` berjalan bersama di browser: compile pertama 0,65 detik, berikutnya 0,06 detik.
 
 Dari dokumentasi dan sumber paket:
 
@@ -113,7 +115,6 @@ Dari dokumentasi dan sumber paket:
 
 Belum dicek:
 
-- solc dan EVM belum dicoba jalan bersama di browser.
 - Panduan merek dagang Hyperliquid belum dibaca. Web memakai identitas visual sendiri.
 
 ## 7. Batasan

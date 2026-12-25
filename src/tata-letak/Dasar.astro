@@ -1,0 +1,24 @@
+---
+import '../gaya/token.css';
+const { judul } = Astro.props as { judul: string };
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="icon" href="data:," />
+    <title>{judul} | HyperLearn</title>
+  </head>
+  <body>
+    <nav><a href="/">HyperLearn</a></nav>
+    <main><slot /></main>
+  </body>
+</html>
+<style>
+  nav { max-width: 76rem; margin: 0 auto; padding: var(--j2) var(--j3); }
+  nav a { color: inherit; text-decoration: none; font-weight: 600; font-size: 1.125rem; }
+  main { max-width: 76rem; margin: 0 auto; padding: var(--j3) var(--j3) var(--j4); }
+  /* Teks dibatasi supaya nyaman dibaca; lab dan visual boleh selebar halaman. */
+  main :global(:is(p, ul, ol, h1, h2, h3)) { max-width: 68ch; }
+</style>

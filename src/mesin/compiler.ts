@@ -1,0 +1,46 @@
+// Bagian compiler yang sama untuk browser dan Node: menyusun masukan dan membaca keluaran solc.
+import type { Abi, Hex } from 'viem';
+
+export interface Galat {
+  tingkat: 'error' | 'warning' | 'info';
+  pesan: string;
+}
+
+export interface Kontrak {
+  abi: Abi;
+  bytecode: Hex;
+}
+
+export interface HasilCompile {
+  berhasil: boolean;
+  galat: Galat[];
+  /** Kunci: "File.sol:NamaKontrak" */
+  kontrak: Record<string, Kontrak>;
+}
+
+/** Mengirim standard JSON ke solc dan mengembalikan standard JSON hasilnya. */
+export type Solc = (input: string) => Promise<string>;
+
+export async function compile(solc: Solc, sumber: Record<string, string>): Promise<HasilCompile> {
+  const input = {
+    language: 'Solidity',
+    sources: Object.fromEntries(Object.entries(sumber).map(([nama, content]) => [nama, { content }])),
+    settings: {
+      evmVersion: 'cancun', // HyperEVM memakai Cancun
+      outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } },
+    },
+  };
+  const output = JSON.parse(await solc(JSON.stringify(input)));
+
+  const galat: Galat[] = (output.errors ?? []).map((e: any) => ({
+    tingkat: e.severity,
+    pesan: e.formattedMessage ?? e.message,
+  }));
+  const kontrak: Record<string, Kontrak> = {};
+  for (const [file, isi] of Object.entries<any>(output.contracts ?? {})) {
+    for (const [nama, k] of Object.entries<any>(isi)) {
+      kontrak[`${file}:${nama}`] = { abi: k.abi, bytecode: `0x${k.evm.bytecode.object}` };
+    }
+  }
+  return { berhasil: !galat.some((g) => g.tingkat === 'error'), galat, kontrak };
+}

@@ -1,6 +1,6 @@
 # Blueprint proyek HyperLearn
 
-Status: menunggu persetujuan, 25 Desember 2026. Belum ada kode, instalasi, atau subagent yang dibuat.
+Status: Fase 0 disetujui dan dikerjakan 25 Desember 2026. Status terbaru ada di [STATUS.md](STATUS.md).
 
 Dokumen ini mengatur **cara membangun**. Isi pelajarannya ada di [rencana-belajar-hyperliquid.md](rencana-belajar-hyperliquid.md).
 
@@ -209,6 +209,4 @@ Selesai kalau kontrak kecil bisa di-compile, dijalankan, dan membaca harga dari 
 
 ## 8. Belum diuji
 
-- solc dan EVM belum dicoba bersama di browser.
-- Kecocokan semua paket baru terbukti saat dipasang.
 - Penguji perlu alat browser. Kalau tidak bisa memakai panel browser, gantinya Playwright.

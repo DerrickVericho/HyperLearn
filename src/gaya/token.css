@@ -1,0 +1,41 @@
+/* Satu-satunya sumber warna, huruf, dan jarak. Komponen modul wajib memakai variabel ini.
+   Huruf memakai bawaan Windows 11, jadi tidak ada font yang diunduh. */
+:root {
+  --latar: #e6eeec;
+  --permukaan: #f8fbfa;
+  --tinta: #12333a;
+  --tinta-pudar: #48646a;
+  --garis: #b4c7c4;
+  --beli: #0a6b5e;
+  --jual: #b03a2e;
+  --sorot: #f2c230;
+
+  --huruf-judul: Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif;
+  --huruf-isi: 'Sitka Text', Cambria, Georgia, serif;
+  --huruf-kode: 'Cascadia Code', Consolas, monospace;
+
+  --j1: 0.5rem;
+  --j2: 1rem;
+  --j3: 2rem;
+  --j4: 4rem;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--latar);
+  color: var(--tinta);
+  font: 1.125rem/1.65 var(--huruf-isi);
+  font-variant-numeric: lining-nums; /* angka 0 tidak terlihat seperti huruf o */
+}
+h1, h2, h3, button, nav { font-family: var(--huruf-judul); }
+h1, h2, h3 { line-height: 1.15; font-weight: 600; text-wrap: balance; }
+h1 { font-size: 3rem; margin: 0 0 var(--j2); }
+h2 { font-size: 1.75rem; margin: var(--j3) 0 var(--j1); }
+a { color: var(--beli); text-underline-offset: 0.15em; }
+code { font: 0.875em var(--huruf-kode); }
+code, pre, .cm-scroller { font-variant-ligatures: none; } /* tampilkan karakter kode apa adanya */
+:focus-visible { outline: 3px solid var(--sorot); outline-offset: 2px; box-shadow: 0 0 0 2px var(--tinta); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

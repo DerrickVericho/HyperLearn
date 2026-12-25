@@ -1,0 +1,14 @@
+---
+import { getCollection, render } from 'astro:content';
+import Dasar from '../../tata-letak/Dasar.astro';
+
+export async function getStaticPaths() {
+  return (await getCollection('modul')).map((m) => ({ params: { id: m.id }, props: { m } }));
+}
+const { m } = Astro.props;
+const { Content } = await render(m);
+---
+<Dasar judul={m.data.judul}>
+  <h1>{m.data.judul}</h1>
+  <Content />
+</Dasar>

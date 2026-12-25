@@ -1,0 +1,15 @@
+---
+judul: Uji mesin lab
+ringkasan: Membaca harga dari oracle tiruan untuk memastikan compiler dan EVM bekerja.
+tahap: 0
+---
+import Lab from '../../komponen/Lab.tsx';
+import awal from './lab/awal.sol?raw';
+import tes from './lab/tes.sol?raw';
+import petunjuk from './lab/petunjuk.md?raw';
+
+Halaman ini memeriksa mesin yang dipakai semua lab. Kode di bawah di-compile dan dijalankan di browser, tanpa mengirim transaksi ke jaringan mana pun.
+
+Kontrak perlu membaca harga dari alamat `0x807`. Di HyperEVM asli, alamat itu menjawab dengan harga oracle dari HyperCore. Di sini jawabannya berupa harga contoh.
+
+<Lab client:only="react" id="00-uji-mesin" awal={awal} tes={tes} petunjuk={petunjuk} />
