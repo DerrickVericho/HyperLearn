@@ -40,7 +40,7 @@ function beriTip() external payable {
 - **`msg.value`** adalah jumlah yang dikirim panggilan ini, dalam wei. EVM yang mengisinya, jadi tidak bisa dipalsukan.
 - **`address(this).balance`** adalah seluruh HYPE yang dipegang kontrak. `this` adalah kontrak ini sendiri, dan `address(...)` mengambil alamatnya.
 
-Compiler dan docs Solidity menyebut token native sebagai "ether". Di HyperEVM, artinya HYPE.
+Compiler dan docs Solidity menyebut token bawaan jaringan, yang dipakai membayar gas, sebagai "ether". Di HyperEVM, artinya HYPE.
 
 Jadi ada tiga angka yang mudah tertukar: kiriman saat ini, isi kontrak, dan catatanmu di storage.
 
@@ -82,7 +82,18 @@ Perhatikan juga bahwa `KotakTip` tidak punya fungsi untuk mengeluarkan HYPE. Yan
 
 ### receive
 
-Orang bisa menekan Send di wallet dan mengirim HYPE ke alamat kontrakmu tanpa memanggil fungsi apa pun. Yang berjalan adalah `receive`:
+Orang bisa menekan Send di wallet dan mengirim HYPE ke alamat kontrakmu tanpa memanggil fungsi apa pun.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: sebuah kontrak hanya punya satu fungsi, setor() external payable. Seseorang mengirim 1 HYPE ke alamatnya lewat tombol Send di wallet. Apa yang terjadi?', pilihan: [
+    { teks: 'Pengirimannya gagal, dan HYPE tetap di wallet', benar: true, alasan: 'Tidak ada fungsi yang dipanggil, dan kontraknya belum punya penampung khusus untuk kiriman seperti ini. Yang terpakai hanya gas.' },
+    { teks: 'setor() dijalankan otomatis', alasan: 'Solidity tidak menebak. Fungsi hanya berjalan kalau dipanggil dengan namanya.' },
+    { teks: 'HYPE masuk tetapi tidak tercatat', alasan: 'Itu baru terjadi kalau kontraknya punya penampung kiriman yang isinya kosong. Bentuknya ada tepat di bawah ini.' },
+    { teks: 'HYPE hangus', alasan: 'Revert mengembalikan HYPE yang dikirim.' },
+  ] },
+]} />
+
+Untuk menerima kiriman seperti itu, kontrak butuh `receive`:
 
 ```solidity
 receive() external payable {
@@ -91,15 +102,6 @@ receive() external payable {
 ```
 
 Bentuknya tetap: tanpa kata `function`, tanpa parameter, tanpa nilai kembali, dan selalu `external payable`. Kalau kamu menulis `function receive()`, compiler hanya memberi peringatan, dan HYPE yang dikirim langsung tetap ditolak.
-
-<Kuis client:only="react" soal={[
-  { tanya: 'Sebuah kontrak hanya punya setor() external payable, tanpa receive(). Seseorang mengirim 1 HYPE ke alamatnya lewat tombol Send di wallet. Apa yang terjadi?', pilihan: [
-    { teks: 'Pengirimannya gagal, dan HYPE tetap di wallet', benar: true, alasan: 'Tidak ada fungsi yang dipanggil, dan tidak ada receive() yang menampungnya. Yang terpakai hanya gas.' },
-    { teks: 'setor() dijalankan otomatis', alasan: 'Solidity tidak menebak. Fungsi hanya berjalan kalau dipanggil dengan namanya.' },
-    { teks: 'HYPE masuk tetapi tidak tercatat', alasan: 'Itu yang terjadi kalau ada receive() dengan isi kosong.' },
-    { teks: 'HYPE hangus', alasan: 'Revert mengembalikan HYPE yang dikirim.' },
-  ] },
-]} />
 
 ### Event
 
@@ -148,6 +150,8 @@ Aturan lama tetap berlaku: `JumlahNol()` untuk 0 dan `SedangDijeda()` saat dijed
 
 `tarik` di lab ini baru mencatat. HYPE-nya belum keluar.
 
+Di ketiga lab, kerjakan TODO menurut nomornya, bukan menurut letaknya di file.
+
 Tes bisa membaca event dan memajukan waktu lewat alat khusus bernama `Vm`. Kontrakmu tidak bisa, dan kamu tidak perlu memahami alat itu sekarang.
 
 <Lab client:only="react" id="05-hype-masuk-keluar:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
@@ -180,7 +184,9 @@ Kalau penerima menolak, `call` **tidak** ikut revert. Ia hanya mengembalikan `fa
 
 ### Coba: rumah tanpa pintu
 
-`Pengantar` mengirim HYPE dari isinya sendiri. `rumah` adalah kontrak lain yang tidak punya `receive()`. Isian jumlah menerima penulisan seperti di Solidity, misalnya `2 ether`.
+`Pengantar` mengirim HYPE dari isinya sendiri. `rumah` adalah kontrak lain yang tidak punya `receive()`. Kata `new` di kodenya membuat dan men-deploy kontrak itu.
+
+Isian jumlah memakai aturan Solidity: `2 ether` berarti 2 HYPE, sedangkan `2` saja berarti 2 wei.
 
 1. Sebagai Ani, `isi` dengan 10 HYPE.
 2. `antar` ke Budi, `2 ether`.
@@ -200,7 +206,7 @@ Kalau penerima menolak, `call` **tidak** ikut revert. Ia hanya mengembalikan `fa
 
 </details>
 
-Untuk versi A, compiler memberi peringatan `Return value of low-level calls not used.` Jangan pernah mengabaikan yang satu ini.
+Untuk `antarKeRumahA`, compiler memberi peringatan `Return value of low-level calls not used.` Penjelajah tidak menampilkannya, tetapi editor lab menampilkannya. Jangan pernah mengabaikan yang satu ini.
 
 Satu batas lagi: `call` ke alamat yang tidak punya kode selalu berhasil, selama HYPE-nya cukup. Begitulah wallet biasa menerima HYPE. Alamat yang salah ketik juga akan "berhasil".
 
@@ -257,13 +263,13 @@ Budi menabung lewat kontrak buatannya. Setiap kali menerima HYPE, kontrak itu la
 
 ```solidity
 receive() external payable {
-    if (address(_celengan).balance >= msg.value) {
-        try _celengan.tarikSemua() {} catch {}
+    if (address(kontrakCelengan).balance >= msg.value) {
+        try kontrakCelengan.tarikSemua() {} catch {}
     }
 }
 ```
 
-`try ... catch` membuat kontrak Budi tetap jalan walau penarikan berikutnya ditolak.
+`kontrakCelengan` adalah celengan tempat Budi menabung. Cara memanggil kontrak lain dibahas di bagian 4. `try ... catch` membuat kontrak Budi tetap jalan walau penarikan berikutnya ditolak.
 
 <Kuis client:only="react" soal={[
   { tanya: 'Tebak dulu: Ani punya 2 HYPE di celengan, kontrak Budi 1 HYPE. Berapa HYPE yang dibawa kontrak Budi dari versi A?', pilihan: [
@@ -307,8 +313,8 @@ Di tes, Citra adalah kontrak tanpa `receive()`, dan Dodi adalah penarik berulang
 <details>
 <summary>Cek hasil</summary>
 
-1. Dodi tidak mencuri, karena `_catatPenarikan` masih memeriksa saldo sesudah pengiriman. Tetapi `testCatatanSudahBenarSaatHypeTiba` gagal: saat HYPE tiba, `saldoDari` masih menunjukkan 5, bukan 3. Kontrak lain yang membacanya saat itu mendapat angka salah.
-2. Dodi menyetor 1 dan membawa 13 HYPE. Pengiriman sekarang terjadi sesudah pemeriksaan, tetapi sebelum pengurangan. Setiap panggilan ulang lolos dengan saldo lama.
+1. Dodi tidak mencuri. Setiap penarikan tetap diperiksa `_catatPenarikan`, hanya saja belakangan. Yang melebihi saldo dibatalkan beserta HYPE-nya. Tetapi `testCatatanSudahBenarSaatHypeTiba` gagal: saat HYPE tiba, `saldoDari` masih menunjukkan 5, bukan 3. Kontrak lain yang membacanya saat itu mendapat angka salah.
+2. Dodi menyetor 1 dan membawa 13 HYPE. Pengiriman sekarang terjadi sesudah pemeriksaan, tetapi sebelum pengurangan. Setiap panggilan ulang lolos dengan saldo lama. `testCatatanSudahBenarSaatHypeTiba` juga gagal, dengan sebab yang sama seperti percobaan pertama.
 
 </details>
 
@@ -329,7 +335,7 @@ HYPE yang dikirim dari HyperEVM ke `0x2222222222222222222222222222222222222222` 
 
 ### block.timestamp
 
-`block.timestamp` adalah waktu blok dalam detik sejak 1 Januari 1970, seperti `int(time.time())`. Contoh pendaftaran yang ditutup setelah tiga hari:
+`block.timestamp` adalah waktu blok dalam detik sejak 1 Januari 1970, seperti `int(time.time())`. Contoh pendaftaran yang ditutup tiga hari setelah deploy. Nilai awal `tutupPada` dihitung sekali saja, saat deploy:
 
 ```solidity
 uint256 public tutupPada = block.timestamp + 3 days;
@@ -345,7 +351,7 @@ function ikut() external {
 Dua hal yang berbeda dari `time.time()`:
 
 - Nilainya tidak bergerak selama satu transaksi.
-- Di HyperEVM, dua blok berurutan bisa punya waktu yang sama. Docs Solidity menulis bahwa waktu selalu bertambah, tetapi blok kecil (tiap 1 detik) dan blok besar (tiap 1 menit) bisa jatuh di detik yang sama. Jangan memakai waktu sebagai nomor urut.
+- Di HyperEVM, dua blok berurutan bisa punya waktu yang sama. Blok besar, yang terbit tiap 1 menit, bisa jatuh di detik yang sama dengan blok kecil. Docs Solidity menulis bahwa waktu selalu bertambah, tetapi di sini tidak selalu begitu. Jangan memakai waktu sebagai nomor urut.
 
 ### Memanggil kontrak lain
 
@@ -411,7 +417,7 @@ ERC-20 `transfer` mengembalikan `bool`, dan pemanggil wajib menangani `false`:
 if (!TOKEN.transfer(penerima, jumlah)) revert KirimGagal(penerima, jumlah);
 ```
 
-WHYPE asli tidak pernah mengembalikan `false`: ia berhasil atau revert. Jadi tes tidak bisa menangkap pemeriksaan yang lupa kamu tulis. Tulis tetap, karena token lain bisa gagal dengan `false` tanpa revert, dan catatanmu akan bohong seperti di `antarKeRumahA`.
+WHYPE asli tidak pernah mengembalikan `false`: ia berhasil atau revert. Jadi tes di lab ini tidak bisa menangkap pemeriksaan yang lupa kamu tulis. Di Foundry nanti, kamu bisa mengujinya dengan token palsu yang mengembalikan `false`. Tulis tetap, karena token lain bisa gagal dengan `false` tanpa revert, dan catatanmu akan bohong seperti di `antarKeRumahA`.
 
 Dua perbedaan `WhypeMini` dari aslinya:
 
@@ -433,7 +439,7 @@ Selesaikan lab 2 dulu. Dua fitur baru:
 
 **Kunci waktu.** Penabung mengunci celengannya sendiri lewat `kunci(lama)`, dengan `lama` dalam detik.
 
-- `lama` di atas `KUNCI_MAKS` (365 hari) ditolak dengan `KunciTerlaluLama(KUNCI_MAKS, lama)`. Tanpa batas, orang yang terbiasa dengan milidetik bisa mengunci uangnya belasan tahun.
+- `lama` di atas `KUNCI_MAKS` (365 hari) ditolak dengan `KunciTerlaluLama(KUNCI_MAKS, lama)`. Tanpa batas, 7 hari yang tidak sengaja ditulis dalam milidetik mengunci uang selama 19 tahun.
 - Kunci bisa diperpanjang, tidak bisa dipersingkat. Kalau waktu buka barunya lebih cepat dari yang tersimpan, tolak dengan `MasihTerkunci` berisi waktu buka yang tersimpan.
 - Kalau diterima, simpan waktu bukanya dan terbitkan `Dikunci`.
 - Sebelum waktunya, **semua** penarikan ditolak dengan `MasihTerkunci(bukaPada)`. Tepat pada detik `bukaPada`, penarikan sudah boleh. Setoran tidak terpengaruh.

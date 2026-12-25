@@ -48,8 +48,8 @@ export const KODE: Record<Versi | 'budi', string[]> = {
   ],
   budi: [
     'receive() external payable {',
-    '    if (address(_celengan).balance >= msg.value) {',
-    '        try _celengan.tarikSemua() {} catch {}',
+    '    if (address(kontrakCelengan).balance >= msg.value) {',
+    '        try kontrakCelengan.tarikSemua() {} catch {}',
     '    }',
     '}',
   ],

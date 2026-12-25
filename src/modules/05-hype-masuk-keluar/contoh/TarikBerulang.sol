@@ -40,20 +40,20 @@ contract CelenganB is ICelengan {
 }
 
 contract Penarik {
-    ICelengan private _celengan;
+    ICelengan private kontrakCelengan;
 
     constructor(ICelengan celengan) {
-        _celengan = celengan;
+        kontrakCelengan = celengan;
     }
 
     function mulai() external payable {
-        _celengan.setor{value: msg.value}();
-        _celengan.tarikSemua();
+        kontrakCelengan.setor{value: msg.value}();
+        kontrakCelengan.tarikSemua();
     }
 
     receive() external payable {
-        if (address(_celengan).balance >= msg.value) {
-            try _celengan.tarikSemua() {} catch {}
+        if (address(kontrakCelengan).balance >= msg.value) {
+            try kontrakCelengan.tarikSemua() {} catch {}
         }
     }
 }

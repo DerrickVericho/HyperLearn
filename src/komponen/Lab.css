@@ -5,12 +5,17 @@
   background: var(--permukaan);
   border: 1px solid var(--garis);
 }
-@media (max-width: 60rem) { .lab { grid-template-columns: minmax(0, 1fr); } }
 .lab-editor { border-right: 1px solid var(--garis); min-width: 0; }
 .lab-editor .cm-editor { height: 100%; min-height: 24rem; font-size: 0.9375rem; }
 .lab-editor .cm-scroller { font-family: var(--huruf-kode); line-height: 1.6; }
 .lab-editor .cm-gutters { background: var(--latar); color: var(--tinta-pudar); border: 0; }
 .lab-hasil { padding: var(--j2); min-width: 0; font-size: 1rem; }
+/* Kontraknya panjang. Tombol dan hasil tes ikut bergulir supaya selalu terlihat bersama baris yang diedit. */
+@media (min-width: 60.01rem) { .lab-hasil { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; } }
+@media (max-width: 60rem) {
+  .lab { grid-template-columns: minmax(0, 1fr); }
+  .lab-editor .cm-editor { max-height: 70vh; }
+}
 .lab-tombol { display: flex; flex-wrap: wrap; gap: var(--j1); }
 .lab button {
   padding: 0.6rem 1rem;

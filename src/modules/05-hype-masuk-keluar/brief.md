@@ -398,6 +398,8 @@ Kode awal gagal di keenam tes. Selama `setor()` belum `payable`, pesannya hanya 
 | `salah-lupa-emit` | Event dideklarasikan, tidak diterbitkan | `testEvent...` |
 | `salah-event-tanpa-indexed` | `penabung` tidak `indexed` | `testEvent...` |
 | `salah-event-berisi-saldo` | Event berisi saldo baru, bukan jumlah setoran | `testEvent...` |
+| `salah-selisih-saldo` | Mencatat `address(this).balance - totalSimpanan`. Salah kalau ada HYPE yang masuk paksa | `testSetorMencatat...` |
+| `salah-receive-menyalin-aturan` | Aturan disalin ke `receive()`, `JumlahNol` lupa | `testKirimLangsung...` |
 | `salah-event-hanya-di-setor` | `emit` ditaruh di `setor()`, sehingga `receive()` tidak menerbitkan apa pun | `testEvent...` |
 
 `msg.value` di fungsi tanpa `payable` tidak bisa menjadi file `salah-`, karena compiler menolaknya.
@@ -530,6 +532,9 @@ Kode awal gagal di ketujuh tes.
 | `salah-bisa-dipersingkat` | Kunci baru selalu menimpa | `testKunciHanya...` |
 | `salah-simpan-lamanya` | Menyimpan `lama`, bukan `block.timestamp + lama` | Lima tes |
 | `salah-kunci-memory` | Struct `memory`, kuncinya tidak tersimpan (mengulang modul 4) | Empat tes |
+| `salah-batas-kunci-sama` | `<=` saat membandingkan dengan kunci lama, sehingga waktu buka yang sama ditolak | `testKunciHanya...` |
+| `salah-event-berisi-lama` | `Dikunci` berisi `lama`, bukan `bukaPada` | `testEventDikunci` |
+| `salah-whype-sebelum-catat` | WHYPE dikirim dulu, baru dicatat | `testTarikSebagai...` |
 | `salah-tanpa-batas` | `KUNCI_MAKS` tidak dipakai | `testLamaKunci...` |
 | `salah-whype-tanpa-value` | `WHYPE.deposit()` tanpa `{value: jumlah}`. `transfer` sesudahnya gagal | `testTarikSebagai...` |
 | `salah-whype-tidak-diteruskan` | WHYPE tertinggal di `HypeJar` | `testTarikSebagai...` |

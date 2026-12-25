@@ -60,7 +60,7 @@ contract PenarikBerulang is PenabungTanpaReceive {
     }
 }
 
-/// Persiapan dan pembantu bersama. Tesnya dibagi dua kontrak, karena satu kontrak tidak boleh lebih dari 24.576 byte.
+/// Persiapan dan pembantu bersama.
 abstract contract Dasar {
     HypeJar jar;
     Penabung ani;

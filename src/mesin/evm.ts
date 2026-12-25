@@ -248,9 +248,11 @@ const PANIC: Record<string, string> = {
   '50': 'indeks array di luar batas',
 };
 
+const SEBAB_EVM: Record<string, string> = { 'out of gas': 'gas habis', 'insufficient balance': 'saldo HYPE pengirim tidak cukup' };
+
 function bacaSebab(x: ExecResult, abi: Abi): string {
   const galat = x.exceptionError?.error;
-  if (galat !== 'revert') return galat === 'out of gas' ? 'gas habis' : (galat ?? 'gagal');
+  if (galat !== 'revert') return SEBAB_EVM[galat ?? ''] ?? galat ?? 'gagal';
   if (x.returnValue.length === 0) return 'revert tanpa pesan';
   try {
     const e = decodeErrorResult({ abi, data: bytesToHex(x.returnValue) });

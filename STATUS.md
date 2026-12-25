@@ -1,8 +1,8 @@
 # Status
 
-**Fase sekarang:** Fase 1.
+**Fase sekarang:** Fase 2.
 
-**Berikutnya:** Fase 2 sampai 5 berurutan. Pengguna meminta semuanya dieksekusi, jadi `siap-dicoba` tidak menahan fase berikutnya.
+**Berikutnya:** Fase 3 sampai 5 berurutan. Pengguna meminta semuanya dieksekusi, jadi `siap-dicoba` tidak menahan fase berikutnya.
 
 ## Modul
 
@@ -14,7 +14,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 2 | Order book dan perps | 1 | siap-dicoba |
 | 3 | Staking dan HIP | 2 | antre |
 | 4 | Solidity untuk orang Python | 1 | siap-dicoba |
-| 5 | HYPE masuk dan keluar | 2 | diuji |
+| 5 | HYPE masuk dan keluar | 2 | siap-dicoba |
 | 6 | Token dan komposisi | 2 | brief |
 | 7 | Isi perut EVM | 3 | antre |
 | 8 | Pindah ke Foundry | 3 | antre |
@@ -45,7 +45,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 
 ## Titik lanjut (2026-12-26)
 
-- **Modul 5:** pelajaran, tiga lab, dan visual selesai. Sedang diuji sebagai pemula.
+- **Modul 5:** siap dicoba. Temuan penguji sudah diperbaiki, kecuali satu: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
 - **Modul 6:** brief sedang ditulis. Mesin sudah bisa mengimpor OpenZeppelin.
 - **Modul 1:** pelajaran dan dua visual selesai. Sedang diuji sebagai pemula. Modul 13 nanti memuat bagian singkat CCTP.
 - **Sesudahnya:** modul 3, lalu Fase 3.

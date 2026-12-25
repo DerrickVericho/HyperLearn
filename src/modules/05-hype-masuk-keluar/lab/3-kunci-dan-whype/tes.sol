@@ -45,7 +45,7 @@ contract PenabungBiasa is Penabung {
     receive() external payable {}
 }
 
-/// Persiapan dan pembantu bersama. Tesnya dibagi dua kontrak, karena satu kontrak tidak boleh lebih dari 24.576 byte.
+/// Persiapan dan pembantu bersama.
 abstract contract Dasar {
     IWhypeTes constant WHYPE = IWhypeTes(0x5555555555555555555555555555555555555555);
     HypeJar jar;
@@ -162,6 +162,7 @@ contract KunciTest is Dasar {
         boleh(ani, "kunci(uint256)", 7 days, "Ani mengunci 7 hari");
         ditolak(ani, "kunci(uint256)", 1 days, "Ani mempersingkat menjadi 1 hari", abi.encodeWithSignature("MasihTerkunci(uint256)", mulai + 7 days));
         cekAngka("setelah gagal mempersingkat, bukaPadaDari(Ani) dalam detik", jar.bukaPadaDari(address(ani)), mulai + 7 days);
+        boleh(ani, "kunci(uint256)", 7 days, "Ani mengunci lagi dengan waktu buka yang sama");
         boleh(ani, "kunci(uint256)", 30 days, "Ani memperpanjang menjadi 30 hari");
         cekAngka("setelah memperpanjang, bukaPadaDari(Ani) dalam detik", jar.bukaPadaDari(address(ani)), mulai + 30 days);
     }

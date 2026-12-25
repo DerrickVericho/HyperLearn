@@ -144,3 +144,35 @@ test('order book: pesan gagal hilang, formulir kembali, dan daftar order menungg
   await blok.getByRole('button', { name: 'Tambah ke blok' }).click();
   await expect(blok.getByRole('alert')).toContainText('angka positif');
 });
+
+test('kontrak penerima HYPE: satuan, waktu, dan tombol tes tetap terlihat', async ({ page }) => {
+  await page.goto('/modul/05-hype-masuk-keluar/');
+  const p = page.getByRole('region', { name: 'Penjelajah HypeJar' });
+  await p.getByRole('button', { name: 'Deploy HypeJar' }).click();
+  const isi = (tombol: string) => p.locator('form').filter({ has: page.getByRole('button', { name: tombol, exact: true }) });
+  const jalankan = async (tombol: string, nilai: string) => {
+    await isi(tombol).getByRole('textbox').fill(nilai);
+    await isi(tombol).getByRole('button').click();
+  };
+  const riwayat = p.getByRole('log');
+  await jalankan('Kirim HYPE langsung', '3 ether');
+  await expect(riwayat).toContainText('Ani mengirim 3 HYPE langsung berhasil');
+  await jalankan('kunci', '7 days');
+  await expect(riwayat).toContainText('bukaPada = 1798761600');
+  await jalankan('tarik', '-2');
+  await expect(p.getByRole('alert')).toContainText('tidak boleh negatif');
+  await jalankan('Majukan waktu', '-5');
+  await expect(p.getByRole('alert')).toContainText('hanya bisa maju');
+  await jalankan('Majukan waktu', '7 days');
+  await expect(p.getByText('Waktu blok: 1798761600')).toBeVisible();
+  await jalankan('tarikSebagaiWhype', '1 ether');
+  await expect(p.getByRole('row', { name: 'Ani 9997 1 berubah' })).toBeVisible();
+  await jalankan('setor', '20000');
+  await expect(riwayat).toContainText('saldo HYPE pengirim tidak cukup');
+
+  const semuaLab = page.getByRole('region', { name: 'Lab kode' });
+  await expect(semuaLab).toHaveCount(3);
+  const lab = semuaLab.last();
+  await lab.locator('.lab-editor').evaluate((e) => e.scrollIntoView({ block: 'end' })); // sampai akhir file
+  await expect(lab.getByRole('button', { name: 'Jalankan tes' })).toBeInViewport();
+});

@@ -25,7 +25,7 @@
 .penjelajah :is(th, td):not(:last-child) { padding-right: var(--j2); white-space: nowrap; }
 .penjelajah tr.berubah td { background: color-mix(in srgb, var(--sorot) 35%, transparent); }
 .penjelajah .tanda { font: 600 0.8125rem var(--huruf-judul); }
-.penjelajah .riwayat li { padding: 0.35rem 0; }
+.penjelajah .riwayat li { padding: 0.35rem 0; overflow-wrap: anywhere; }
 
 :is(.kuis, .wawancara, .penjelajah) button { padding: 0.5rem 0.9rem; font-size: 1rem; color: var(--tinta); background: transparent; border: 1px solid var(--tinta); cursor: pointer; }
 :is(.kuis, .wawancara, .penjelajah) button.utama { background: var(--tinta); color: var(--permukaan); }

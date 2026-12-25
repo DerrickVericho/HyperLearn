@@ -71,7 +71,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
 
   function panggil(f: AbiFunction, isian: string[], hype: string) {
     const bayar = f.stateMutability === 'payable';
-    return jalankan('memanggil', `${f.name}(${isian.join(', ')})${bayar ? ` + ${hype || 0} HYPE` : ''}`, ({ sim, k, alamat }) =>
+    return jalankan('memanggil', `${f.name}(${isian.join(', ')})${bayar ? ` + ${tanpaSatuan(hype) || 0} HYPE` : ''}`, ({ sim, k, alamat }) =>
       sim.panggil(alamat, k.abi, f.name, f.inputs.map((p, i) => ubahIsian(p, isian[i] ?? '')), {
         dari: AKUN_CONTOH[dari],
         nilai: bayar ? bacaHype(hype) : 0n,
@@ -81,7 +81,9 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
   async function majukan(teks: string) {
     if (!rantai || sibuk) return;
     try {
-      rantai.sim.majukanWaktu(bacaAngka('detik', teks));
+      const detik = bacaAngka('detik', teks, '7 days');
+      if (detik < 0n) throw new Error('Waktu hanya bisa maju. Isi angka positif.');
+      rantai.sim.majukanWaktu(detik);
       setGalat('');
       setBerubah(new Set());
       setKeadaan(await baca(rantai));
@@ -147,7 +149,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
           ))}
           {terimaLangsung && (
             <FormSatu label="kirim" satuan="HYPE" tombol="Kirim HYPE langsung" sibuk={sibuk}
-              kirim={(v) => jalankan('mengirim', `${v || 0} HYPE langsung`, ({ sim, k, alamat }) => sim.kirim(alamat, k.abi, bacaHype(v), AKUN_CONTOH[dari]))} />
+              kirim={(v) => jalankan('mengirim', `${tanpaSatuan(v) || 0} HYPE langsung`, ({ sim, k, alamat }) => sim.kirim(alamat, k.abi, bacaHype(v), AKUN_CONTOH[dari]))} />
           )}
           {/block\.timestamp/.test(kode) && (
             <>
@@ -195,7 +197,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
             {c.hasil.berhasil ? (
               <span className="benar">berhasil{c.hasil.nilai !== undefined && `, hasilnya ${tulis(c.hasil.nilai)}`}</span>
             ) : (
-              <span className="salah">dibatalkan: {c.hasil.sebab?.replace(/0x[0-9a-f]{40}\b/gi, (a) => namaAkun(a, AKUN_CONTOH))}</span>
+              <span className="salah">dibatalkan: {c.hasil.sebab?.replace(/0x[0-9a-f]{40}\b/gi, (a) => pendek(namaAkun(a, AKUN_CONTOH))).replace(/\b\d{16,27}\b/g, (n) => n + dalamEther(n))}</span>
             )}{' '}
             <small>({c.hasil.gas.toLocaleString('id-ID')} gas eksekusi)</small>
             {c.hasil.event.map((e, i) => (
@@ -257,14 +259,17 @@ const nilaiBernama = (k: Keadaan) => new Map([
   ...k.saldo.flatMap((s) => [[`saldo:${s.nama}`, String(s.hype)], [`whype:${s.nama}`, String(s.whype)]] as const),
 ]);
 
+const tanpaSatuan = (teks: string) => teks.trim().replace(/\s*(ether|hype)$/i, '');
+
 function bacaHype(teks: string): bigint {
-  if (!/^(\d+(\.\d{1,18})?)?$/.test(teks.trim())) throw new Error('Isi jumlah HYPE dengan angka, misalnya 2 atau 0.5. Pakai titik untuk desimal.');
-  return parseEther(teks.trim() || '0');
+  const angka = tanpaSatuan(teks);
+  if (!/^(\d+(\.\d{1,18})?)?$/.test(angka)) throw new Error('Isi jumlah HYPE dengan angka, misalnya 2 atau 0.5. Pakai titik untuk desimal.');
+  return parseEther(angka || '0');
 }
 
 const SATUAN: Record<string, bigint> = { ether: 10n ** 18n, days: 86_400n, hours: 3_600n, minutes: 60n, seconds: 1n };
 /** Bilangan bulat, atau penulisan dengan satuan seperti di Solidity: 2 ether, 0.5 ether, 7 days. */
-function bacaAngka(nama: string, teks: string): bigint {
+function bacaAngka(nama: string, teks: string, contoh = '2 ether atau 7 days'): bigint {
   const t = teks.trim();
   if (!t) throw new Error(`Isi ${nama} dulu.`);
   const m = /^(\d+)(?:\.(\d{1,18}))?\s*(ether|days|hours|minutes|seconds)$/.exec(t);
@@ -274,14 +279,20 @@ function bacaAngka(nama: string, teks: string): bigint {
     const nilai = BigInt(bulat + pecahan) * SATUAN[satuan];
     if (nilai % pembagi === 0n) return nilai / pembagi;
   } else if (/^-?\d+$/.test(t)) return BigInt(t);
-  throw new Error(`Isi ${nama} dengan bilangan bulat, misalnya 5, atau dengan satuan, misalnya 2 ether atau 7 days.`);
+  throw new Error(`Isi ${nama} dengan bilangan bulat, misalnya 5, atau dengan satuan, misalnya ${contoh}.`);
 }
 
 function ubahIsian(p: AbiParameter, teks: string): unknown {
   const nama = p.name || p.type;
   if (p.type === 'address') return AKUN_CONTOH[teks];
   if (p.type === 'bool') return teks === 'true';
-  if (/^u?int\d*$/.test(p.type)) return bacaAngka(nama, teks);
+  if (/^u?int\d*$/.test(p.type)) {
+    const angka = bacaAngka(nama, teks);
+    const bit = Number(p.type.match(/\d+/)?.[0] ?? 256);
+    const muat = p.type.startsWith('u') ? BigInt.asUintN(bit, angka) : BigInt.asIntN(bit, angka);
+    if (muat !== angka) throw new Error(`${nama} bertipe ${p.type}, jadi ${angka < 0n && p.type.startsWith('u') ? 'tidak boleh negatif' : 'angkanya terlalu besar atau terlalu kecil'}.`);
+    return angka;
+  }
   if (/\[|tuple/.test(p.type)) {
     try { return JSON.parse(teks); } catch { throw new Error(`Isi ${nama} dalam format JSON, misalnya [1, 2]`); }
   }
