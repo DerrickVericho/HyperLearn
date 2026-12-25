@@ -44,7 +44,11 @@ export async function jalankanLab(
     const fungsi = kontrak.abi.flatMap((i) => (i.type === 'function' ? [i.name] : []));
     const abi = [...kontrak.abi.filter((i) => i.type !== 'error'), ...semuaError] as Abi;
 
-    for (const nama of fungsi.filter((n) => n.startsWith('test'))) {
+    // ABI diurutkan menurut abjad. Urutan di tes.sol lebih berguna karena mengikuti alur tugas.
+    const urutan = (n: string) => tes.search(new RegExp(`function\\s+${n}\\b`));
+    const namaTes = fungsi.filter((n) => n.startsWith('test')).sort((a, b) => urutan(a) - urutan(b));
+
+    for (const nama of namaTes) {
       // Chain baru untuk setiap tes, sehingga tes tidak saling memengaruhi.
       const sim = await Simulator.buat(core);
       try {

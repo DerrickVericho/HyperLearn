@@ -82,3 +82,9 @@ test('kode yang tidak bisa di-compile dilaporkan, bukan melempar error', async (
   expect(h.terkompilasi).toBe(false);
   expect(h.galat.some((g) => g.tingkat === 'error')).toBe(true);
 });
+
+test('hasil tes mengikuti urutan di file, bukan abjad', async () => {
+  const tes = 'pragma solidity ^0.8.28; contract T { function testZ() public {} function testA() public {} function testM() public {} }';
+  const h = await jalankanLab(solcNode, 'pragma solidity ^0.8.28; contract L {}', tes);
+  expect(h.tes.map((t) => t.nama)).toEqual(['testZ', 'testA', 'testM']);
+});
