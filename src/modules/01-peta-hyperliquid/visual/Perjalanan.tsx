@@ -7,12 +7,13 @@ import './visual.css';
 
 const IDS = Object.keys(AKSI) as IdAksi[];
 const LAMA_GERAK = 650; // sedikit lebih lama dari transisi 0.6s di visual.css
+const SETELAN_AWAL: Setelan = { hidup: VALIDATOR, akun: true };
 const kurangiGerak = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function Perjalanan() {
   const uid = useId();
   const [id, setId] = useState<IdAksi>('beli');
-  const [setelan, setSetelan] = useState<Setelan>({ hidup: VALIDATOR, akun: true });
+  const [setelan, setSetelan] = useState<Setelan>(SETELAN_AWAL);
   /** Tujuan penanda. `tampil` menyusul setelah penanda tiba, supaya hasil tidak mendahului gerakannya. */
   const [i, setI] = useState(0);
   const [tampil, setTampil] = useState(0);
@@ -42,7 +43,9 @@ export default function Perjalanan() {
   const committed = i >= langkah.indexOf('blok-l1');
   const akunTerkunci = i >= langkah.indexOf('blok-evm');
   const terakhir = i === langkah.length - 1;
-  const bolehMaju = i < langkahTerjauh(id, setelan.hidup);
+  const terjauh = langkahTerjauh(id, setelan.hidup);
+  const bolehMaju = i < terjauh;
+  const lompatKe = Math.min(langkah.indexOf('blok-l1'), terjauh);
   const alasan = terakhir ? 'Perjalanan selesai. Tekan "Ulangi" atau pilih aksi lain.'
     : !bolehMaju ? '"Langkah berikutnya" nonaktif. Nyalakan validator lagi.'
     : i === 0 ? '"Kembali" nonaktif, karena ini langkah pertama.' : '';
@@ -62,6 +65,7 @@ export default function Perjalanan() {
           </label>
         ))}
       </fieldset>
+      <p className="pj-tebak"><b>Tebak dulu.</b> {AKSI[id].tanya}</p>
       {id === 'kontrak' && (
         <p className="pj-akun">
           <label>
@@ -97,7 +101,9 @@ export default function Perjalanan() {
           {/* aria-disabled supaya fokus tidak hilang saat tombolnya nonaktif */}
           <button className="pj-utama" aria-disabled={!bolehMaju} aria-describedby={`${uid}alasan`} onClick={() => { if (bolehMaju) setI(i + 1); }}>Langkah berikutnya</button>
           <button aria-disabled={i === 0} aria-describedby={`${uid}alasan`} onClick={() => { if (i > 0) kembali(); }}>Kembali</button>
-          <button onClick={() => mulaiLagi()}>Ulangi</button>
+          <button aria-disabled={i >= lompatKe} onClick={() => { if (i < lompatKe) setI(lompatKe); }}>Lompat ke L1</button>
+          <button onClick={() => { setSetelan(SETELAN_AWAL); mulaiLagi(); }}>Ulangi</button>
+          <p className="pj-ringkas" aria-hidden="true"><b>{i + 1}/{langkah.length} {NAMA_LANGKAH[langkah[i]]}.</b> {i === tampil && h?.judul}</p>
           <p id={`${uid}alasan`}>{alasan}</p>
         </div>
         <div className="pj-jelas">

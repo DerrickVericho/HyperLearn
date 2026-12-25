@@ -156,7 +156,7 @@ Tes bisa membaca event dan memajukan waktu lewat alat khusus bernama `Vm`. Kontr
 
 <Lab client:only="react" id="05-hype-masuk-keluar:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
 
-**Rusak.** Ganti `msg.value` di `setor()` menjadi `address(this).balance`. Tebak tes mana yang gagal, lalu jalankan.
+**Coba rusakkan.** Ganti `msg.value` di `setor()` menjadi `address(this).balance`. Tebak tes mana yang gagal, lalu jalankan.
 
 <details>
 <summary>Cek hasil</summary>
@@ -305,7 +305,7 @@ Di tes, Citra adalah kontrak tanpa `receive()`, dan Dodi adalah penarik berulang
 
 <Lab client:only="react" id="05-hype-masuk-keluar:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
 
-**Rusak.** Lakukan dua percobaan terpisah. Untuk masing-masing, tebak apakah Dodi berhasil mencuri.
+**Coba rusakkan.** Lakukan dua percobaan terpisah. Untuk masing-masing, tebak apakah Dodi berhasil mencuri.
 
 1. Tukar dua baris di `tarik`, sehingga `_kirim` dipanggil lebih dulu.
 2. Kembalikan urutannya, lalu hapus `_kirim` dari `tarik`. Sebagai gantinya, tulis `_kirim(penabung, jumlah);` di `_catatPenarikan`, tepat di atas `c.saldo = tersedia - jumlah;`.
@@ -450,7 +450,7 @@ Event, error, dan konstantanya sudah dideklarasikan. Kamu melengkapi interface `
 
 <Lab client:only="react" id="05-hype-masuk-keluar:3" awal={awal3} tes={tes3} petunjuk={petunjuk3} />
 
-**Rusak.** Hapus pemeriksaan kunci dari `_catatPenarikan`, lalu taruh di awal `tarik`:
+**Coba rusakkan.** Hapus pemeriksaan kunci dari `_catatPenarikan`, lalu taruh di awal `tarik`:
 
 ```solidity
 uint256 buka = _celengan[msg.sender].bukaPada;

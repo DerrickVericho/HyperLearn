@@ -176,3 +176,29 @@ test('kontrak penerima HYPE: satuan, waktu, dan tombol tes tetap terlihat', asyn
   await lab.locator('.lab-editor').evaluate((e) => e.scrollIntoView({ block: 'end' })); // sampai akhir file
   await expect(lab.getByRole('button', { name: 'Jalankan tes' })).toBeInViewport();
 });
+
+test('kuis: tombol panah berpindah tanpa menjawab', async ({ page }) => {
+  await page.goto('/modul/01-peta-hyperliquid/');
+  const soal = page.getByRole('group', { name: /Saldo Ani 100/ });
+  await soal.getByRole('radio').first().focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(soal.getByRole('radio').nth(2)).toBeChecked();
+  await expect(soal.getByRole('status')).toHaveText('Tekan Enter untuk memeriksa pilihan ini.');
+  await page.keyboard.press('Enter');
+  await expect(soal.getByRole('status')).toContainText('Benar.');
+  await soal.getByText('Jam di laptop Ani').click();
+  await expect(soal.getByRole('status')).toContainText('Belum tepat.');
+});
+
+test('perjalanan aksi: lompat, tertahan, lalu Ulangi menyalakan validator', async ({ page }) => {
+  await page.goto('/modul/01-peta-hyperliquid/');
+  const s = page.getByRole('region', { name: 'Simulasi perjalanan satu aksi' });
+  await s.getByRole('checkbox', { name: /Validator A/ }).uncheck();
+  await s.getByRole('button', { name: 'Lompat ke L1' }).click();
+  await expect(s.getByText('Tertahan', { exact: true })).toBeVisible();
+  await s.getByRole('button', { name: 'Ulangi' }).click();
+  await expect(s.getByRole('checkbox', { name: /Validator A/ })).toBeChecked();
+  await s.getByRole('button', { name: 'Lompat ke L1' }).click();
+  await expect(s.getByRole('heading', { name: /Langkah 5 dari 7/ })).toBeVisible();
+});

@@ -5,6 +5,7 @@
 .kuis p { margin: var(--j1) 0 0; min-height: 1.65em; }
 .benar { color: var(--beli); }
 .salah { color: var(--jual); }
+.netral { color: var(--tinta-pudar); }
 
 .wawancara { max-width: 68ch; margin: var(--j3) 0; }
 .wawancara textarea { display: block; width: 100%; margin: var(--j1) 0; padding: 0.75rem; font: inherit; color: inherit; background: var(--permukaan); border: 1px solid var(--tinta-pudar); }

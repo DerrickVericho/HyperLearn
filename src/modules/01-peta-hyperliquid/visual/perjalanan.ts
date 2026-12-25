@@ -13,30 +13,30 @@ export const cukup = (hidup: readonly Validator[]) => 3 * hitungSuara(hidup) > 2
 
 export type Langkah = 'tanda-tangan' | 'server' | 'mempool' | 'suara' | 'blok-l1' | 'antre-evm' | 'blok-evm' | 'antre-core' | 'core' | 'jawaban';
 export type IdAksi = 'beli' | 'ioc' | 'setor' | 'tarik' | 'kontrak';
-export interface Aksi { nama: string; rincian: string; lewat: 'api' | 'rpc'; langkah: Langkah[] }
+export interface Aksi { nama: string; rincian: string; /** Tebakan yang tampil sebelum langkah pertama. */ tanya: string; lewat: 'api' | 'rpc'; langkah: Langkah[] }
 
 const AWAL_JALUR: Langkah[] = ['tanda-tangan', 'server', 'mempool', 'suara', 'blok-l1'];
 const ORDER: Langkah[] = [...AWAL_JALUR, 'core', 'jawaban'];
 const EVM: Langkah[] = [...AWAL_JALUR, 'antre-evm', 'blok-evm', 'jawaban'];
 export const AKSI: Record<IdAksi, Aksi> = {
-  beli: { nama: 'Order beli', rincian: '2 HYPE, harga maksimal 68.82', lewat: 'api', langkah: ORDER },
-  ioc: { nama: 'Order IOC', rincian: 'beli 2 HYPE, harga maksimal 68.81', lewat: 'api', langkah: ORDER },
-  setor: { nama: 'Setor', rincian: '1 HYPE ke kontrak', lewat: 'rpc', langkah: EVM },
-  tarik: { nama: 'Tarik', rincian: '5 HYPE dari kontrak', lewat: 'rpc', langkah: EVM },
-  kontrak: { nama: 'Kontrak mengirim order', rincian: 'beli 2 HYPE di 68.82', lewat: 'rpc', langkah: [...EVM, 'antre-core', 'core'] },
+  beli: { nama: 'Order beli', rincian: '2 HYPE, harga maksimal 68.82', tanya: 'Order ini berjenis GTC: bagian yang belum terisi menunggu di book. Bagian state mana yang akan berubah?', lewat: 'api', langkah: ORDER },
+  ioc: { nama: 'Order IOC', rincian: 'beli 2 HYPE, harga maksimal 68.81', tanya: 'IOC berarti isi sekarang atau batal. Penjual termurah ada di 68.82. Apakah order ini tetap tercatat di blok?', lewat: 'api', langkah: ORDER },
+  setor: { nama: 'Setor', rincian: '1 HYPE ke kontrak', tanya: 'Di blok mana transaksi ini pertama kali muncul?', lewat: 'rpc', langkah: EVM },
+  tarik: { nama: 'Tarik', rincian: '5 HYPE dari kontrak', tanya: 'Lihat dulu HYPE di kontrak pada tabel state. Berapa HYPE di wallet-mu sesudahnya?', lewat: 'rpc', langkah: EVM },
+  kontrak: { nama: 'Kontrak mengirim order', rincian: 'beli 2 HYPE di 68.82', tanya: 'Saat receipt keluar, apakah ordernya sudah terisi?', lewat: 'rpc', langkah: [...EVM, 'antre-core', 'core'] },
 };
 
 export interface State {
-  usdc: number; posisiKamu: number; posisiKontrak: number; orderAna: number;
+  usdc: number; posisiKamu: number; posisiKontrak: number; orderTara: number;
   hypeWallet: bigint; hypeKontrak: bigint;
   /** Total gas yang sudah dibayar, dalam wei. */
   gas: bigint;
 }
 const HYPE = 10n ** 18n;
-export const HARGA_ANA = 6882;
+export const HARGA_TARA = 6882;
 export const HARGA_GAS = 100_000_000n; // 0.1 gwei
 export const STATE_AWAL: Readonly<State> = {
-  usdc: 100_000, posisiKamu: 0, posisiKontrak: 0, orderAna: 500, hypeWallet: 3n * HYPE, hypeKontrak: 2n * HYPE, gas: 0n,
+  usdc: 100_000, posisiKamu: 0, posisiKontrak: 0, orderTara: 500, hypeWallet: 3n * HYPE, hypeKontrak: 2n * HYPE, gas: 0n,
 };
 
 export interface Setelan { hidup: readonly Validator[]; akun: boolean }
@@ -71,10 +71,10 @@ function jalankanEvm(id: 'setor' | 'tarik' | 'kontrak', s: State): Pick<Keadaan,
 
 function jalankanCore(id: 'beli' | 'ioc' | 'kontrak', s: State, akun: boolean): Pick<Keadaan, 'state' | 'order'> {
   if (id === 'kontrak' && !akun) return { state: s, order: { terisi: 0, tolak: 'Kontrak belum punya akun di HyperCore.' } };
-  const terisi = (id === 'ioc' ? 6881 : 6882) >= HARGA_ANA ? Math.min(200, s.orderAna) : 0;
+  const terisi = (id === 'ioc' ? 6881 : 6882) >= HARGA_TARA ? Math.min(200, s.orderTara) : 0;
   if (!terisi) return { state: s, order: { terisi, tolak: 'Order could not immediately match against any resting orders.' } };
   const pemilik = id === 'kontrak' ? 'posisiKontrak' : 'posisiKamu';
-  return { state: { ...s, orderAna: s.orderAna - terisi, [pemilik]: s[pemilik] + terisi }, order: { terisi } };
+  return { state: { ...s, orderTara: s.orderTara - terisi, [pemilik]: s[pemilik] + terisi }, order: { terisi } };
 }
 
 /** Keadaan setelah langkah ke-i. Selalu dihitung dari awal, jadi "Kembali" cukup meminta i - 1. */
@@ -127,8 +127,8 @@ export function hasil(id: IdAksi, k: Keadaan): { judul: string; isi: string; kod
         ? { judul: 'Order ditolak HyperCore', isi: `${order.tolak} Receipt tadi tetap sukses, dan gas tetap terpakai.` }
         : { judul: 'Order ditolak HyperCore', isi: 'Tidak ada penjual di harga itu. Ordernya tetap tercatat di blok L1. Gas 0.' };
     }
-    const nilai = desimal(order.terisi * HARGA_ANA, 4);
-    return { judul: `Terisi ${tulisDua(order.terisi)} HYPE di ${tulisDua(HARGA_ANA)}`, isi: `Nilainya ${nilai} USDC. ${id === 'kontrak' ? 'Posisinya milik kontrak, bukan milikmu.' : 'Gas 0.'}` };
+    const nilai = desimal(order.terisi * HARGA_TARA, 4);
+    return { judul: `Terisi ${tulisDua(order.terisi)} HYPE di ${tulisDua(HARGA_TARA)}`, isi: `Nilainya ${nilai} USDC. ${id === 'kontrak' ? 'Posisinya milik kontrak, bukan milikmu.' : 'Gas 0.'}` };
   }
   if (langkah === 'blok-evm' && id in GAS) {
     const gas = `Gas ${desimal(GAS[id as 'setor'])} × 0.1 gwei = ${tulisGwei(state.gas)} gwei`;
@@ -139,7 +139,7 @@ export function hasil(id: IdAksi, k: Keadaan): { judul: string; isi: string; kod
   }
   if (langkah === 'jawaban') {
     if (receipt) return { judul: `Receipt berstatus ${receipt === '0x1' ? 'sukses' : 'revert'}`, isi: id === 'kontrak' ? 'Receipt hanya mencatat transaksinya. Order dari kontrak belum dijalankan.' : 'Gas yang terpakai juga tertulis di sini.', kode: `status: "${receipt}"` };
-    const isi = order?.tolak ? `{ error: "${order.tolak}" }` : `{ filled: { totalSz: "${tulisDua(order!.terisi)}", avgPx: "${tulisDua(HARGA_ANA)}" } }`;
+    const isi = order?.tolak ? `{ error: "${order.tolak}" }` : `{ filled: { totalSz: "${tulisDua(order!.terisi)}", avgPx: "${tulisDua(HARGA_TARA)}" } }`;
     return { judul: 'Lapisan luarnya "ok"', isi: 'Hasil ordernya ada di dalam statuses.', kode: `status: "ok"\nstatuses: [${isi}]` };
   }
 }
@@ -149,7 +149,7 @@ export const BARIS: Baris[] = [
   { bagian: 'HyperCore', nama: 'USDC kamu', satuan: 'USDC', nilai: (s) => tulisDua(s.usdc) },
   { bagian: 'HyperCore', nama: 'Posisi kamu', satuan: 'HYPE', nilai: (s) => tulisDua(s.posisiKamu) },
   { bagian: 'HyperCore', nama: 'Posisi kontrak', satuan: 'HYPE', nilai: (s) => tulisDua(s.posisiKontrak) },
-  { bagian: 'HyperCore', nama: 'Order jual Ana di 68.82', satuan: 'HYPE', nilai: (s) => tulisDua(s.orderAna) },
+  { bagian: 'HyperCore', nama: 'Order jual Tara di 68.82', satuan: 'HYPE', nilai: (s) => tulisDua(s.orderTara) },
   { bagian: 'HyperEVM', nama: 'HYPE di wallet kamu', satuan: 'HYPE', nilai: (s) => tulisHype(s.hypeWallet) },
   { bagian: 'HyperEVM', nama: 'HYPE di kontrak', satuan: 'HYPE', nilai: (s) => tulisHype(s.hypeKontrak) },
   { bagian: 'HyperEVM', nama: 'Gas yang dibayar', satuan: 'gwei', nilai: (s) => tulisGwei(s.gas) },

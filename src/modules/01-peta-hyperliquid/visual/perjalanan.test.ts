@@ -26,7 +26,7 @@ describe('hasil pasti', () => {
     expect(BARIS.map((b) => b.nilai(STATE_AWAL))).toEqual(['1\u202f000', '0', '0', '5', '3', '2', '0']);
   });
   it('P1 order beli terisi di HyperCore tanpa gas', () => {
-    expect(berubah(akhir('beli').state)).toEqual({ 'Posisi kamu': '2', 'Order jual Ana di 68.82': '3' });
+    expect(berubah(akhir('beli').state)).toEqual({ 'Posisi kamu': '2', 'Order jual Tara di 68.82': '3' });
     expect(akhir('beli').order).toEqual({ terisi: 200 });
     expect(hasil('beli', di('beli', 'core'))).toMatchObject({ judul: 'Terisi 2 HYPE di 68.82', isi: expect.stringContaining('137.64 USDC') });
   });
@@ -52,7 +52,7 @@ describe('hasil pasti', () => {
     expect(receipt.order).toBeUndefined();
     expect(berubah(receipt.state)).toEqual(gas);
     expect(berubah(di('kontrak', 'antre-core').state)).toEqual(gas);
-    expect(berubah(akhir('kontrak').state)).toEqual({ ...gas, 'Posisi kontrak': '2', 'Order jual Ana di 68.82': '3' });
+    expect(berubah(akhir('kontrak').state)).toEqual({ ...gas, 'Posisi kontrak': '2', 'Order jual Tara di 68.82': '3' });
   });
   it('P5b tanpa akun: receipt tetap sukses, order ditolak', () => {
     const k = akhir('kontrak', { ...semua, akun: false });

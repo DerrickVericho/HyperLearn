@@ -69,6 +69,8 @@ export default function BlokAsli() {
   const [l1, setL1] = useState<Kartu<BlokL1>>({});
   const [evm, setEvm] = useState<Kartu<BlokEvm>>({});
   const [sibuk, setSibuk] = useState<'muat' | 'jeda'>();
+  /** Kedua kartu dimuat oleh satu tindakan yang sama. */
+  const [serentak, setSerentak] = useState(false);
   const [cariBesar, setCariBesar] = useState(false);
   const [isian, setIsian] = useState('');
   const [sisi, setSisi] = useState<'l1' | 'evm'>('l1');
@@ -94,6 +96,7 @@ export default function BlokAsli() {
   async function muat({ l1: ambilL1, evm: ambilEvm }: Tugas) {
     const sinyal = bersihkan();
     setSibuk('muat');
+    setSerentak(!!ambilL1 && !!ambilEvm);
     async function isiKartu<T>(tugas: ((h: AbortSignal) => Promise<T>) | undefined, ganti: (f: (k: Kartu<T>) => Kartu<T>) => void) {
       if (!tugas) return;
       ganti((k) => ({ ...k, muat: true }));
@@ -111,6 +114,7 @@ export default function BlokAsli() {
   function rekaman(isi: { l1?: BlokL1; evm?: BlokEvm }) {
     bersihkan();
     if (sibuk === 'muat') setSibuk('jeda');
+    setSerentak(!!isi.l1 && !!isi.evm);
     if (isi.l1) setL1({ isi: isi.l1, asal: LABEL_REKAMAN });
     if (isi.evm) setEvm({ isi: isi.evm, asal: LABEL_REKAMAN });
   }
@@ -121,7 +125,7 @@ export default function BlokAsli() {
     const n = bacaNomor(isian);
     if (n === undefined) {
       bersihkan();
-      setGalatIsian('Isi bilangan bulat positif tanpa titik, koma, atau spasi. Contohnya 1270862433.');
+      setGalatIsian(/^\d{16,}$/.test(isian.trim()) ? 'Nomornya terlalu besar. Nomor blok L1 sekarang sepuluh angka, misalnya 1270862433.' : 'Isi bilangan bulat positif tanpa titik, koma, atau spasi. Contohnya 1270862433.');
       return;
     }
     setCariBesar(false);
@@ -164,6 +168,7 @@ export default function BlokAsli() {
           : 'Hanya membaca data publik. Tidak ada wallet, dan tidak ada yang dimuat sebelum kamu menekan tombol.'}
       </p>
 
+      {l1.isi && evm.isi && !serentak && <p className="ba-lepas"><b>Kedua blok ini dibuka terpisah</b>, jadi waktunya tidak berpasangan.</p>}
       <div className="ba-dua">
         <Bingkai judul="Blok L1" kartu={l1} sebut={l1.isi && `${desimal(l1.isi.jumlah)} transaksi`} bukaRekaman={() => rekaman({ l1: REKAMAN_L1 })}>
           {l1.isi && <IsiL1 b={l1.isi} tandai={pasangan} />}
@@ -189,7 +194,7 @@ export default function BlokAsli() {
         <h3>Yang disederhanakan</h3>
         <ul>
           <li>Kedua kartu diambil hampir bersamaan, tetapi tidak berasal dari momen yang persis sama.</li>
-          <li>Yang dihitung di kartu L1 adalah aksi. Satu aksi bisa memuat beberapa order.</li>
+          <li>Satu transaksi L1 membawa satu aksi, dan satu aksi bisa memuat beberapa order.</li>
           <li>Hasil per order tidak terlihat dari blok. Butuh query status order, yang dibahas di modul 14.</li>
           <li>Pada baris <code>evmRawTx</code>, alamat dari Explorer bukan alamat pengirim transaksi EVM-nya.</li>
           <li>Biaya dihitung dari gas terpakai dikali harga gas, yaitu <code>gasUsed × effectiveGasPrice</code> pada receipt.</li>

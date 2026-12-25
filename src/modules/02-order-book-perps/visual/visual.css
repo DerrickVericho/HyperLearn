@@ -128,4 +128,11 @@
 .lq-equity { top: 0; }
 .lq-equity i { top: 1.75rem; left: -2px; width: 5px; height: 4rem; outline: 2px solid var(--permukaan); }
 .lq-equity span { top: 0; transform: translateX(calc(var(--x) * -100%)); font: 600 1.125rem/1.5rem var(--huruf-judul); }
+/* Di ponsel, kedua label batas bertumpuk supaya tidak keluar dari panel. */
+@media (max-width: 40rem) {
+  .lq-skala { height: 11.5rem; }
+  .lq-batas span { width: 6.25rem; font-size: 0.875rem; line-height: 1.3; text-align: right; white-space: normal; }
+  .lq-maintenance { --t: 7.4rem; }
+  .lq-maintenance span { transform: translateX(calc(var(--x) * -100%)); }
+}
 .lq-kirim { display: grid; grid-template-columns: 1fr 1fr; gap: var(--j2); margin: var(--j2) 0 var(--j1); }

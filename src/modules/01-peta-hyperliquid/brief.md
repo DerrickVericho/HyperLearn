@@ -290,7 +290,7 @@ Dua komponen di `visual/`: `Perjalanan.tsx` dan `BlokAsli.tsx`. Logikanya di `pe
 
 | Bagian | Isi |
 |---|---|
-| HyperCore | USDC kamu 1.000, posisi HYPE kamu 0, posisi kontrak 0. Order jual milik Ana: 5 HYPE di 68.82 |
+| HyperCore | USDC kamu 1.000, posisi HYPE kamu 0, posisi kontrak 0. Order jual milik Tara: 5 HYPE di 68.82 |
 | HyperEVM | HYPE di wallet kamu 3, HYPE di kontrak 2 |
 | Harga gas | 0,1 gwei, tetap |
 
@@ -335,16 +335,16 @@ Kontrak  tanda-tangan > server > mempool > suara > blok-l1 > antre-evm > blok-ev
 
 | # | Nama di layar | Hasil | Gas | State akhir yang berubah |
 |---|---|---|---|---|
-| P1 | Order beli 2 HYPE, harga maksimal 68.82 | Terisi 2 di 68.82, nilai 137,64 USDC | 0 | Posisi kamu 2. Order Ana tersisa 3 |
+| P1 | Order beli 2 HYPE, harga maksimal 68.82 | Terisi 2 di 68.82, nilai 137,64 USDC | 0 | Posisi kamu 2. Order Tara tersisa 3 |
 | P2 | Order IOC beli 2 HYPE, harga maksimal 68.81 | Ditolak: `Order could not immediately match against any resting orders.` Tetap tercatat di blok L1 | 0 | Tidak ada |
 | P3 | Setor 1 HYPE ke kontrak | Sukses, status `0x1` | 50.000 × 0,1 = 5.000 gwei | Wallet 1.999995, kontrak 3 |
 | P4 | Tarik 5 HYPE dari kontrak | Revert, status `0x0` | 30.000 × 0,1 = 3.000 gwei | Wallet 2.999997, kontrak tetap 2 |
-| P5a | Kontrak mengirim order beli 2 HYPE di 68.82 | Receipt `0x1`, lalu order terisi 2 | 60.000 × 0,1 = 6.000 gwei | Wallet 2.999994, posisi kontrak 2, order Ana tersisa 3 |
-| P5b | Sama, tanpa akun kontrak di HyperCore | Receipt tetap `0x1`, lalu aksi ditolak HyperCore | 6.000 gwei | Wallet 2.999994. Posisi kontrak 0, order Ana tetap 5 |
+| P5a | Kontrak mengirim order beli 2 HYPE di 68.82 | Receipt `0x1`, lalu order terisi 2 | 60.000 × 0,1 = 6.000 gwei | Wallet 2.999994, posisi kontrak 2, order Tara tersisa 3 |
+| P5b | Sama, tanpa akun kontrak di HyperCore | Receipt tetap `0x1`, lalu aksi ditolak HyperCore | 6.000 gwei | Wallet 2.999994. Posisi kontrak 0, order Tara tetap 5 |
 
 Tes juga memeriksa:
 
-- P5a: pada langkah `jawaban`, order Ana masih 5. Berubah menjadi 3 baru di langkah `core`.
+- P5a: pada langkah `jawaban`, order Tara masih 5. Berubah menjadi 3 baru di langkah `core`.
 - P1-P5 dengan validator hidup K3: berhenti di `suara`, state sama dengan awal, gas 0.
 - "Kembali" dari langkah mana pun mengembalikan state langkah sebelumnya.
 

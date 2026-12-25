@@ -24,7 +24,17 @@ const { judul } = Astro.props as { judul: string };
   /* Tabel dan blok kode dari Markdown. */
   main :global(> table) { margin: var(--j2) 0; max-width: 56rem; border-collapse: collapse; font-size: 1rem; }
   main :global(> table :is(th, td)) { padding: 0.5rem var(--j2) 0.5rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--garis); }
-  @media (max-width: 48rem) { main :global(> table) { display: block; overflow-x: auto; } }
+  /* Di layar sempit tabel bisa digeser. Bayangan di tepi menandakan masih ada isi di sisi itu. */
+  @media (max-width: 48rem) {
+    main :global(> table) {
+      display: block; overflow-x: auto;
+      background:
+        linear-gradient(to right, var(--latar) 40%, transparent) left / 3rem 100% no-repeat local,
+        linear-gradient(to left, var(--latar) 40%, transparent) right / 3rem 100% no-repeat local,
+        linear-gradient(to right, var(--tinta-pudar), transparent) left / 0.8rem 100% no-repeat scroll,
+        linear-gradient(to left, var(--tinta-pudar), transparent) right / 0.8rem 100% no-repeat scroll;
+    }
+  }
   main :global(:not(pre) > code) { overflow-wrap: anywhere; }
   main :global(.astro-code) { padding: var(--j2); background: var(--permukaan) !important; border: 1px solid var(--garis); font: 0.9375rem/1.6 var(--huruf-kode); }
   main :global(> .astro-code) { max-width: 56rem; }
