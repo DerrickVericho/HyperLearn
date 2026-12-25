@@ -1,5 +1,5 @@
 import { expect, test as dasar } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 // Setiap tes gagal kalau halaman menulis error ke console.
 const test = dasar.extend<{ tanpaError: void }>({
@@ -15,7 +15,8 @@ const test = dasar.extend<{ tanpaError: void }>({
   ],
 });
 
-const modul = readdirSync('src/modules');
+// Folder yang baru berisi brief belum punya halaman.
+const modul = readdirSync('src/modules').filter((m) => existsSync(`src/modules/${m}/pelajaran.mdx`));
 
 test('halaman depan menautkan semua modul', async ({ page }) => {
   await page.goto('/');

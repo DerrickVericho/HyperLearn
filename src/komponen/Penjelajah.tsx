@@ -38,9 +38,12 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
 
   async function baca({ sim, k, alamat }: Rantai): Promise<Keadaan> {
     const akun = { ...AKUN_CONTOH, [kontrak]: alamat };
+    // Satu per satu: EVM tidak bisa menjalankan dua panggilan sekaligus.
+    const saldo: Keadaan['saldo'] = [];
+    for (const [nama, a] of Object.entries(akun)) saldo.push({ nama, hype: await sim.saldo(a), whype: await saldoWhype(sim, a) });
     return {
       storage: await bacaStorage(k.tataLetak, (s) => sim.slot(alamat, s), AKUN_CONTOH),
-      saldo: await Promise.all(Object.entries(akun).map(async ([nama, a]) => ({ nama, hype: await sim.saldo(a), whype: await saldoWhype(sim, a) }))),
+      saldo,
       waktu: sim.waktu,
     };
   }
