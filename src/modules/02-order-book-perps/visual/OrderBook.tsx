@@ -15,11 +15,13 @@ const waktuUtc = (ms: number) =>
 
 type Mode = 'biasa' | 'blok';
 
+const ISIAN_AWAL: IsianOrder = { pemilik: 'Kamu', sisi: 'beli', tipe: 'GTC', harga: '68.82', ukuran: '6' };
+
 export default function OrderBook({ mulai = 'biasa' }: { mulai?: Mode }) {
   const [mode, setMode] = useState<Mode>(mulai);
   const [sumber, setSumber] = useState(() => latihan());
   const [book, setBook] = useState(sumber.awal);
-  const [isian, setIsian] = useState<IsianOrder>({ pemilik: 'Kamu', sisi: 'beli', tipe: 'GTC', harga: '68.82', ukuran: '6' });
+  const [isian, setIsian] = useState(ISIAN_AWAL);
   const [riwayat, setRiwayat] = useState<Hasil[]>([]);
   const [tadi, setTadi] = useState<Order[]>();
   const [putar, setPutar] = useState<{ awal: Order[]; hasil: Hasil; k: number }>();
@@ -40,7 +42,7 @@ export default function OrderBook({ mulai = 'biasa' }: { mulai?: Mode }) {
   function pakai(s: Sumber, harga: string, kartuBaru: Kartu[] = []) {
     setSumber(s);
     setBook(s.awal);
-    setIsian((i) => ({ ...i, harga }));
+    setIsian({ ...ISIAN_AWAL, harga });
     setRiwayat([]);
     setTadi(undefined);
     setPutar(undefined);
@@ -74,6 +76,7 @@ export default function OrderBook({ mulai = 'biasa' }: { mulai?: Mode }) {
 
   function kirim(aksi: Aksi) {
     const r = jalankan(book, aksi);
+    setGalat('');
     setTadi(book.order);
     setBook(r.book);
     setRiwayat([r.hasil, ...riwayat]);
@@ -87,7 +90,9 @@ export default function OrderBook({ mulai = 'biasa' }: { mulai?: Mode }) {
 
   const [terakhir, ...lama] = riwayat;
   const selesai = putar?.hasil.langkah.slice(0, putar.k) ?? [];
-  const milikku = book.order.filter((o) => o.pemilik === 'Kamu');
+  // Selama animasi, daftar ini menampilkan keadaan sebelum match, sama seperti book di sebelahnya.
+  const bookTampil = putar ? { ...book, order: putar.awal } : book;
+  const milikku = bookTampil.order.filter((o) => o.pemilik === 'Kamu');
   const skala = Math.max(skalaBook(sumber.awal.order), skalaBook(book.order));
   const habis = sumber.snapshot && terakhir?.aksi.jenis === 'order' && terakhir.langkah.length > 0
     && terbaik(book, terakhir.aksi.sisi === 'beli' ? 'jual' : 'beli') === undefined;
@@ -146,14 +151,14 @@ export default function OrderBook({ mulai = 'biasa' }: { mulai?: Mode }) {
             {milikku.length === 0 && <p>Belum ada.</p>}
             <ul className="ob-milikku">
               {milikku.map((o) => {
-                const depan = diDepan(book, o);
+                const depan = diDepan(bookTampil, o);
                 return (
                   <li key={o.id}>
                     <span>
                       #{o.id} {o.sisi} {tulisUkuran(o.sisa)} di {tulisHarga(o.harga)}
                       <small>{depan ? `Di depanmu: ${tulisUkuran(depan)} HYPE` : 'Paling depan di harga ini'}</small>
                     </span>
-                    <button onClick={() => kirim({ jenis: 'cancel', pemilik: 'Kamu', id: o.id })}>Cancel #{o.id}</button>
+                    <button aria-disabled={!!putar} onClick={() => { if (!putar) kirim({ jenis: 'cancel', pemilik: 'Kamu', id: o.id }); }}>Cancel #{o.id}</button>
                   </li>
                 );
               })}
@@ -175,7 +180,7 @@ export default function OrderBook({ mulai = 'biasa' }: { mulai?: Mode }) {
       <Penyederhanaan>
         <li>Satu blok berisi satu bundle. Blok asli bisa berisi beberapa.</li>
         <li>Satu aksi berisi satu order. Di Hyperliquid, satu aksi bisa membawa banyak order, dan satu GTC atau IOC saja membuat seluruh aksi masuk kategori 3.</li>
-        <li>Tanpa margin, fee, priority fee, modify, reduce-only, trigger order, dan batas harga terhadap oracle.</li>
+        <li>Tanpa margin, fee, priority fee, modify, order yang menunggu harga tertentu (trigger), order yang hanya boleh mengecilkan posisi (reduce-only), dan batas harga terhadap oracle.</li>
         <li>Urutan datang di layar dianggap sama dengan urutan usulan proposer.</li>
         <li>Nilai minimum $10 dihitung dari harga limit, dan sisa GTC di bawah $10 tetap antre. Docs tidak merinci keduanya.</li>
         <li>Pada snapshot, satu level dianggap satu order, karena API tidak memberi ukuran setiap order.</li>
@@ -188,6 +193,7 @@ function HasilLengkap({ h }: { h: Hasil }) {
   const judul = <p className="ob-aksi">{sebutAksi(h.aksi)}</p>;
   if (h.aksi.jenis !== 'order') return <>{judul}<p>{sebutHasil(h).join(' ')}</p></>;
   const fill = h.langkah.filter((l) => l.jenis === 'fill');
+  const desimal = Math.max(2, ...fill.map((l) => tulisHarga(l.harga).split('.')[1].length)); // harga satu tabel sama panjang
   const sendiri = h.langkah.filter((l) => l.jenis === 'batal-sendiri');
   return (
     <>
@@ -198,12 +204,12 @@ function HasilLengkap({ h }: { h: Hasil }) {
         <>
           <table>
             <thead><tr><th>Lawan</th><th>Ukuran</th><th>Harga</th></tr></thead>
-            <tbody>{fill.map((l) => <tr key={l.id}><td>#{l.id} {l.pemilik}</td><td>{tulisUkuran(l.ukuran)}</td><td>{tulisHarga(l.harga)}</td></tr>)}</tbody>
+            <tbody>{fill.map((l) => <tr key={l.id}><td>#{l.id} {l.pemilik}</td><td>{tulisUkuran(l.ukuran)}</td><td>{tulisHarga(l.harga, desimal)}</td></tr>)}</tbody>
           </table>
           <dl>
             <div><dt>Terisi</dt><dd>{tulisUkuran(h.terisi)} dari {tulisUkuran(h.diminta)}</dd></div>
             <div><dt>Harga rata-rata</dt><dd>{tulisRata(h)}</dd></div>
-            <div><dt>Nilai</dt><dd>{tulisNilai(h.nilai)} USDC</dd></div>
+            <div><dt>Nilai</dt><dd>{tulisNilai(((h.nilai + 5_000n) / 10_000n) * 10_000n)} USDC</dd></div>
           </dl>
         </>
       )}

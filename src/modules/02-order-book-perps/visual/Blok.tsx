@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type SubmitEvent } from 'react';
-import { jalankanBlok, kategori, sebutAksi, sebutHasil, terbaik, tulisHarga, urutKategori, type Aksi, type Book, type Hasil, type Sisi } from './book';
+import { cekHarga, cekUkuran, jalankanBlok, kategori, sebutAksi, sebutHasil, terbaik, tulisHarga, urutKategori, type Aksi, type Book, type Hasil, type Sisi } from './book';
 import { FormOrder, kurangiGerak, Pilihan, type IsianOrder } from './kontrol';
 import Tangga from './Tangga';
 
@@ -13,12 +13,17 @@ export function Susun({ book, kartu, ganti, isian, gantiIsian }: {
 }) {
   const [jenis, setJenis] = useState<Aksi['jenis']>('order');
   const [idPilihan, setId] = useState(0);
+  const [galat, setGalat] = useState('');
   const daftar = useRef<HTMLOListElement>(null);
   const bisaCancel = book.order.filter((o) => o.pemilik !== 'Pasar');
   const target = bisaCancel.find((o) => o.id === idPilihan) ?? bisaCancel[0];
 
   function tambah(e: SubmitEvent) {
     e.preventDefault();
+    // Isian yang bukan angka ditolak di sini. Tick, lot, dan minimum tetap diperiksa saat aksi mendapat giliran.
+    const salah = jenis === 'order' ? [cekUkuran(isian.ukuran), cekHarga(isian.harga)].find((c) => c.tolak?.kode === 'Format') : undefined;
+    setGalat(salah?.tolak?.pesan ?? '');
+    if (salah) return;
     const aksi: Aksi = jenis === 'order' ? { jenis, ...isian } : jenis === 'cancel' ? { jenis, pemilik: target.pemilik, id: target.id } : { jenis, pemilik: 'Kamu' };
     ganti([...kartu, { kunci: Math.max(-1, ...kartu.map((k) => k.kunci)) + 1, aksi }]);
   }
@@ -59,6 +64,7 @@ export function Susun({ book, kartu, ganti, isian, gantiIsian }: {
           </label>
         ) : <p>Book ini hanya berisi level gabungan dari pasar, jadi belum ada order yang bisa dibatalkan.</p>)}
         {jenis === 'leverage' && <p>Aksi non-order. Book tidak berubah, tetapi aksinya tetap mendapat giliran.</p>}
+        {galat && <p role="alert" className="ob-galat">{galat}</p>}
         <button disabled={kartu.length >= MAKS || (jenis === 'cancel' && !target)}>Tambah ke blok</button>
         {kartu.length >= MAKS && <p>Maksimal {MAKS} aksi.</p>}
       </form>

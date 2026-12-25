@@ -233,6 +233,7 @@ function tulisInteger(x: bigint, desimal: number, minimal: number): string {
 }
 export const tulisHarga = (h: number, minimal = 2) => tulisInteger(BigInt(h), 4, minimal);
 export const tulisUkuran = (u: number) => tulisInteger(BigInt(u), 2, 0);
+/** Nilai persis. Jangan dibulatkan di sini: $9.996 akan terbaca memenuhi minimum $10. */
 export const tulisNilai = (n: bigint) => tulisInteger(n, 6, 2);
 export const rataRata = (h: Hasil) => Number(h.nilai) / h.terisi / 1e4;
 export const tulisRata = (h: Hasil) => tulisInteger(BigInt(Math.round(rataRata(h) * 1e6)), 6, 2);

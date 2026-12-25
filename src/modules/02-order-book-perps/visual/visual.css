@@ -109,6 +109,8 @@
 .lq-zona span { display: block; padding: 0 0.5rem; font: 600 0.875rem/1.5rem var(--huruf-judul); white-space: nowrap; }
 @container (max-width: 5rem) { .lq-zona span { visibility: hidden; } }
 @container (max-width: 10rem) { .lq-book span { visibility: hidden; } }
+.lq-legenda { display: flex; flex-wrap: wrap; gap: 0.25rem var(--j2); margin-top: var(--j1) !important; font-size: 0.9375rem; }
+.lq-legenda i { display: inline-block; width: 1.25rem; height: 0.875rem; margin-right: 0.4rem; vertical-align: -0.1rem; }
 .lq-aman { background: color-mix(in srgb, var(--beli) 22%, var(--permukaan)); }
 .lq-book { background: repeating-linear-gradient(135deg, var(--sorot) 0 6px, color-mix(in srgb, var(--sorot) 55%, var(--permukaan)) 6px 12px); }
 .lq-backstop { background: color-mix(in srgb, var(--jual) 35%, var(--permukaan)); }

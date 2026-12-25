@@ -10,8 +10,8 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 
 | # | Modul | Fase | Status |
 |---|---|---|---|
-| 1 | Peta Hyperliquid | 2 | antre |
-| 2 | Order book dan perps | 1 | dibuat |
+| 1 | Peta Hyperliquid | 2 | brief |
+| 2 | Order book dan perps | 1 | siap-dicoba |
 | 3 | Staking dan HIP | 2 | antre |
 | 4 | Solidity untuk orang Python | 1 | siap-dicoba |
 | 5 | HYPE masuk dan keluar | 2 | brief |

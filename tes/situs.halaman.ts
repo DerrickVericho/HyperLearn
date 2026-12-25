@@ -110,3 +110,35 @@ test('dua penjelajah untuk kontrak yang sama tidak saling mengganggu', async ({ 
   await semua.nth(0).getByRole('button', { name: 'musimBerikutnya' }).click();
   await expect(semua.nth(0).getByRole('log')).toContainText('dibatalkan: BukanPemilik(Budi)');
 });
+
+test('order book: pesan gagal hilang, formulir kembali, dan daftar order menunggu animasi', async ({ page }) => {
+  await page.route('https://api.hyperliquid.xyz/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  await page.goto('/modul/02-order-book-perps/');
+  const s = page.getByRole('region', { name: 'Simulasi order book' });
+  await s.getByRole('button', { name: 'Muat book HYPE asli' }).click();
+  await expect(s.getByRole('alert')).toContainText('gagal dimuat');
+
+  await s.getByRole('radio', { name: 'ALO' }).check();
+  await s.getByRole('textbox', { name: 'Ukuran' }).fill('2');
+  await s.getByRole('textbox', { name: 'Harga' }).fill('68.80');
+  await s.getByRole('button', { name: 'Kirim order' }).click();
+  await expect(s.getByRole('alert')).toHaveCount(0);
+  await expect(s.getByText('Di depanmu: 10 HYPE')).toBeVisible();
+
+  await s.getByRole('radio', { name: 'Tara' }).check();
+  await s.getByRole('radio', { name: 'Jual' }).check();
+  await s.getByRole('radio', { name: 'GTC' }).check();
+  await s.getByRole('textbox', { name: 'Ukuran' }).fill('11');
+  await s.getByRole('button', { name: 'Kirim order' }).click();
+  await expect(s.getByText('Mencocokkan order')).toBeVisible();
+  await expect(s.getByText('Di depanmu: 10 HYPE')).toBeVisible();
+  await expect(s.getByText('Paling depan di harga ini')).toBeVisible();
+
+  await s.getByRole('button', { name: 'Reset book latihan' }).click();
+  await expect(s.getByRole('radio', { name: 'Kamu' })).toBeChecked();
+
+  const blok = page.getByRole('region', { name: 'Simulasi satu blok' });
+  await blok.getByRole('textbox', { name: 'Ukuran' }).fill('1,5');
+  await blok.getByRole('button', { name: 'Tambah ke blok' }).click();
+  await expect(blok.getByRole('alert')).toContainText('angka positif');
+});

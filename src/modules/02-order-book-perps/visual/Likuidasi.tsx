@@ -16,7 +16,7 @@ const STATUS: Record<Status, { nama: string; isi: string }> = {
   aman: { nama: 'Aman', isi: 'Equity masih di atas maintenance margin. Posisi tetap terbuka.' },
   book: { nama: 'Likuidasi lewat book', isi: 'Equity di bawah maintenance margin. Market order dikirim ke book, dan sisa margin tetap milik trader.' },
   backstop: { nama: 'Backstop', isi: 'Equity di bawah 2/3 maintenance margin. Posisi dan margin isolated pindah ke liquidator vault. Trader menerima 0 dari posisi ini.' },
-  adl: { nama: 'ADL', isi: 'Equity negatif, jadi margin tidak cukup menutup rugi. Posisi lawan yang untung ditutup paksa pada mark sebelumnya.' },
+  adl: { nama: 'ADL', isi: 'Equity negatif, jadi margin tidak cukup menutup rugi. Posisi lawan yang untung ditutup paksa, pada mark price terakhir sebelum equity menjadi negatif.' },
 };
 
 interface Input { arah: Arah; leverage: number; entry: string; ukuran: string }
@@ -28,11 +28,11 @@ function baca(i: Input): Posisi | string {
   if (!(entry > 0)) return 'Entry harus angka positif. Pakai titik untuk desimal.';
   const u = cekUkuran(i.ukuran);
   if (u.tolak) return u.tolak.pesan;
-  if ((entry * u.nilai) / 100 > NILAI_MAKS) return 'Nilai posisi maksimal 5 juta USDC, supaya tetap di margin tier pertama.';
+  if ((entry * u.nilai) / 100 > NILAI_MAKS) return 'Nilai posisi di simulasi ini maksimal 5 juta USDC, supaya tidak melewati batas margin tier 20 juta saat mark naik.';
   return buka(i.arah, entry, u.nilai / 100, i.leverage);
 }
-/** Entry 100 memakai langkah 0.1, entry 10 memakai 0.01. */
-const langkahMark = (entry: number) => 10 ** Math.floor(Math.log10(entry / 5)) / 100;
+/** Entry 100 memakai langkah 0.5, entry 10 memakai 0.05. Langkah lebih kecil membuat sebagian harga terlewat saat digeser dengan mouse. */
+const langkahMark = (entry: number) => (5 * 10 ** Math.floor(Math.log10(entry / 5))) / 100;
 const rapikan = (x: number) => Number(x.toPrecision(12));
 
 export default function Likuidasi() {
@@ -91,6 +91,9 @@ export default function Likuidasi() {
         <Geser label="Mark price" nilai={mark} teks={`${tulis(mark, 6, 2)} (${mark > entry ? '+' : ''}${tulis((mark / entry - 1) * 100, 1)}% dari entry)`}
           min={min} max={2 * entry} step={step} mati={tutup} ganti={(m) => setMark(rapikan(m))} />
         <JalurHarga posisi={posisi} min={min} maks={2 * entry} />
+        <ul className="lq-legenda" aria-label="Arti warna">
+          {(['aman', 'book', 'backstop', 'adl'] as const).map((s) => <li key={s}><i className={`lq-${s}`} />{STATUS[s].nama}</li>)}
+        </ul>
       </div>
 
       <h3>Equity terhadap batasnya, dalam USDC</h3>
@@ -143,7 +146,7 @@ export default function Likuidasi() {
       </div>
 
       <Penyederhanaan>
-        <li>Hanya isolated, satu posisi, dan tier pertama. Tanpa fee dan funding.</li>
+        <li>Hanya isolated, satu posisi, dan margin tier pertama, yaitu di bawah 20 juta USDC. Tanpa fee dan funding.</li>
         <li>Mark digeser langsung. Status dihitung dari mark saat itu, bukan dari jalur harganya.</li>
         <li>Setelah likuidasi sebagian, semua margin tersisa dianggap tetap di posisi. Docs hanya menulis sisa collateral tetap milik trader.</li>
         <li>Slippage dan porsi terisi dipilih manual, tidak dihitung dari simulasi order book.</li>

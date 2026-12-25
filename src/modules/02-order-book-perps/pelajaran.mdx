@@ -52,7 +52,7 @@ Bedanya terletak pada apa yang terjadi saat order pertama kali menyentuh book.
 |---|---|---|
 | **GTC** (good til canceled) | Match | Antre |
 | **IOC** (immediate or cancel) | Match | Dibatalkan |
-| **ALO** (add liquidity only, atau post only) | Ditolak seluruhnya | Tidak pernah match saat masuk, jadi seluruhnya antre |
+| **ALO** (add liquidity only, atau post only) | Ditolak seluruhnya dengan pesan `BadAloPx` | Tidak pernah match saat masuk, jadi seluruhnya antre |
 
 ## Percobaan 1: pasang order
 
@@ -71,7 +71,14 @@ Terisi 18: 8 di harga 68.82 dan 10 di 68.83. Harga rata-ratanya 68.825556. Sisa 
 
 </details>
 
-**Sisa yang hilang.** Reset, lalu kirim IOC jual 30 di 68.79. Terisi 18 juga, tetapi sisa 12 dibatalkan dan tidak pernah masuk book.
+**Sisa yang hilang.** Reset, lalu kirim IOC jual 30 di 68.79. Ke mana sisanya kali ini?
+
+<details>
+<summary>Cek hasil</summary>
+
+Terisi 18 juga, tetapi sisa 12 dibatalkan dan tidak pernah masuk book.
+
+</details>
 
 <Kuis client:only="react" soal={[
   { tanya: 'Best bid 68.80, best ask 68.82. Kamu mengirim ALO beli di 68.82. Apa yang terjadi?', pilihan: [
@@ -84,15 +91,29 @@ Terisi 18: 8 di harga 68.82 dan 10 di 68.83. Harga rata-ratanya 68.825556. Sisa 
 
 **Buktikan.** Reset, kirim ALO beli 2 di 68.82, lalu ulangi di 68.81.
 
-**Antrean itu nyata.** Reset, lalu kirim ALO beli 2 di 68.80. Ada 10 HYPE di depanmu. Ganti pengirim menjadi Tara dan kirim GTC jual 11 di 68.80. Kamu hanya kebagian 1, karena dua order lain datang lebih dulu.
+**Antrean itu nyata.** Reset, lalu kirim ALO beli 2 di 68.80. Ada 10 HYPE di depanmu. Ganti pengirim menjadi Tara dan kirim GTC jual 11 di 68.80. Berapa yang terisi dari ordermu?
 
-**Rusak.** Reset, lalu cari penyebab setiap penolakan ini:
+<details>
+<summary>Cek hasil</summary>
+
+Hanya 1, karena dua order lain di harga itu datang lebih dulu dan menghabiskan 10 HYPE pertama.
+
+</details>
+
+**Rusak.** Reset supaya pengirimnya kembali menjadi kamu, lalu cari penyebab setiap penolakan ini:
 
 - beli 1 di 68.8225
 - beli 0.14 di 68.82, yang nilainya di bawah minimum $10
 - IOC beli 1 di 68.81, saat tidak ada penjual di harga itu
 
-Lalu coba menabrak order sendiri: ALO jual 5 di 68.81, disusul GTC beli 6 di 68.82. Order jualmu dibatalkan tanpa transaksi, dan order belimu lanjut ke penjual berikutnya. Aturan ini disebut **self-trade prevention**.
+Lalu coba menabrak order sendiri: ALO jual 5 di 68.81, disusul GTC beli 6 di 68.82. Apa yang terjadi pada order jualmu?
+
+<details>
+<summary>Cek hasil</summary>
+
+Order jualmu dibatalkan tanpa transaksi, dan order belimu lanjut ke penjual berikutnya. Aturan ini disebut **self-trade prevention**.
+
+</details>
 
 ### Bandingkan dengan book asli
 
@@ -129,7 +150,14 @@ Pilih skenario, lalu tekan "Jalankan blok". Setiap skenario dijalankan dua kali,
 
 **Skenario "Quote basi".** Quote adalah harga yang dipasang market maker, pihak yang terus menawarkan harga beli dan jual. Quote menjadi basi saat harga wajar sudah bergerak, tetapi ordernya belum ditarik.
 
+Di skenario ini, kamu mau menarik order jual lama di 68.81, tetapi order Tara datang lebih dulu. Tebak hasil cancel-mu di kedua urutan.
+
+<details>
+<summary>Cek hasil</summary>
+
 Menurut urutan datang, Tara mengambil 5 HYPE milikmu di 68.81 dan cancel-mu gagal. Menurut urutan Hyperliquid, cancel-mu jalan dulu. Tara hanya mendapat 8 dari penjual lain di 68.82.
+
+</details>
 
 Inilah alasan desainnya. Kalau quote basi lebih jarang diambil taker cepat, market maker bisa memasang spread yang lebih rapat. Biayanya ditanggung taker yang strateginya mengandalkan kecepatan.
 
@@ -159,6 +187,8 @@ Ada juga aksi **modify**, yang mengganti order lama dengan yang baru. Kategoriny
 | Transaksi terakhir | Match terakhir di book | Salah satu bahan mark |
 | **Oracle price** | Harga spot dari beberapa bursa, digabung para validator | Funding |
 | **Mark price** | Median tiga perkiraan harga | Margin, likuidasi, TP/SL, unrealized PnL |
+
+HYPE adalah pengecualian penting. Untuk aset yang pasar spot utamanya ada di Hyperliquid, oracle tidak memakai harga bursa lain sampai likuiditasnya cukup.
 
 Oracle dan mark diperbarui sekitar setiap 3 detik. Tiga bahan mark adalah:
 
@@ -209,7 +239,7 @@ Contoh asli: ETH pada 25 Desember 2026 pukul 13:00 UTC punya premium -0.0470%, t
 
 **Equity** posisi adalah margin ditambah untung atau dikurangi rugi yang belum direalisasi. **Maintenance margin** adalah batas bawahnya, yaitu setengah dari initial margin pada leverage maksimum aset. HYPE maksimal 10x, jadi batasnya 5% dari nilai posisi saat ini.
 
-Untuk posisi HYPE di atas 20 juta USDC, bagian yang lewat batas itu memakai 10%.
+Untuk posisi HYPE di atas 20 juta USDC, bagian yang lewat batas itu memakai 10%. Tingkatan menurut ukuran posisi ini disebut **margin tier**.
 
 Saat mark memburuk, posisi melewati tahap ini:
 
@@ -247,12 +277,14 @@ Pasang long, entry 100, ukuran 10, leverage 10x. Geser mark ke 95: masih aman. G
 
 **Bandingkan dua skenario.** Jalankan skenario "Posisi kecil, mark 94" dengan slippage 0.5% dan terisi penuh. Trader menerima 35.30. Lalu buka "Backstop, mark 93": trader menerima 0.
 
-**Posisi besar.** Di atas 100 ribu USDC, order likuidasi pertama hanya 20% dari posisi. Buka skenario "Posisi besar, mark 94", lalu jalankan dengan slippage 0%, 1%, dan 2%. Buka ulang skenarionya setiap kali. Pada slippage berapa posisi belum selamat?
+**Posisi besar.** Di atas 100 ribu USDC, order likuidasi pertama hanya 20% dari posisi. Sesudahnya ada **cooldown** 30 detik, dan selama itu order berikutnya untuk seluruh posisi. Tombol "Lewati 30 detik" mengakhirinya.
+
+Buka skenario "Posisi besar, mark 94", lalu jalankan dengan slippage 0%, 1%, dan 2%. Buka ulang skenarionya setiap kali. Pada slippage berapa posisi belum selamat?
 
 <details>
 <summary>Cek hasil</summary>
 
-Pada 2%. Equity menjadi 7248, sedangkan maintenance margin 7520. Sesudah likuidasi sebagian ada cooldown 30 detik, dan selama itu order berikutnya untuk seluruh posisi. Kirim sekali lagi untuk melihatnya: trader menerima 4240.
+Pada 2%. Equity menjadi 7248, sedangkan maintenance margin 7520. Kirim sekali lagi selama cooldown masih aktif: seluruh sisa posisi ditutup, dan trader menerima 4240.
 
 </details>
 
