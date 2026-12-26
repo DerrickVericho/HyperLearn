@@ -91,6 +91,7 @@
 .ks-skala span { position: absolute; white-space: nowrap; }
 .ks-skala span + span { translate: -50% 0; }
 .ks-rentang { position: absolute; top: 1px; bottom: 1px; border: 1px solid var(--tinta); transition: width 0.6s ease-in-out; }
+.st-utuh { white-space: nowrap; }
 /* Bagian yang sudah lewat berwarna penuh, sisanya muda */
 .ks-r-kunci { background: linear-gradient(90deg, var(--tinta) calc(var(--lewat) * 100%), color-mix(in srgb, var(--tinta) 30%, var(--permukaan)) 0); }
 .ks-r-tarik { background: linear-gradient(90deg, color-mix(in srgb, var(--beli) 45%, var(--permukaan)) calc(var(--lewat) * 100%), color-mix(in srgb, var(--beli) 12%, var(--permukaan)) 0); }

@@ -116,6 +116,8 @@ Semua baris dari HL/hyperliquid-improvement-proposals-hips/hip-3-builder-deploye
 | Stake yang dipotong dibakar, tidak dibagikan ke user yang dirugikan | HL/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals | 2026-12-26 |
 | Pedoman: sampai 100% untuk state tidak valid atau jaringan mati lama, sampai 50% untuk mati sebentar, sampai 20% untuk gangguan performa | HL/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals | 2026-12-26 |
 | Tidak dibedakan antara jahat, ceroboh, dan private key yang dicuri. Yang dilihat dampaknya ke protokol | HL/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals | 2026-12-26 |
+| Yang dinilai adalah input "irregular". Percobaan jahat yang gagal merusak tetap bisa dipotong. Input wajar yang memicu bug tidak dipotong | HL/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals | 2026-12-26 |
+| Cross margin: setiap kali `externalPerpPx` sebuah aset bergerak lebih dari 50% dari harga awal hari, validator meninjau apakah operator perlu dipotong karena manipulasi | HL/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals | 2026-12-26 |
 | Perilaku yang sah menurut protokol tetapi dianggap merugikan secara subjektif bukan urusan slashing | HL/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals | 2026-12-26 |
 | Docs memperkirakan slashing kemungkinan besar tidak pernah terjadi di mainnet. Kami tidak memeriksa apakah sudah pernah terjadi | HL/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals | 2026-12-26 |
 

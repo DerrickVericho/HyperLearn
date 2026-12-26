@@ -120,19 +120,19 @@ const LAMA = { jumlah: 100, terkunciSampai: 0 };
 export const MISI: Record<IdMisi, Misi> = {
   1: {
     nama: 'Butuh HYPE untuk dijual', target: '100 HYPE di spot', isian: 100,
-    cerita: 'Ani punya 100 HYPE di validator A. Kuncinya sudah lewat.',
+    cerita: 'Ani punya 100 HYPE di validator A. Kuncinya sudah berakhir.',
     tanya: 'Berapa hari paling cepat sampai 100 HYPE itu bisa dijual?', pilihan: ['1 hari', '7 hari', '8 hari'],
     awal: awal({ delegasi: { A: LAMA, B: null } }), tercapai: (s) => s.spot >= 100,
   },
   2: {
     nama: 'Baru menambah', target: 'minimal 100 HYPE di spot', isian: 10,
-    cerita: 'Ani punya 100 HYPE di validator A, dan kuncinya sudah lewat. Ada 10 HYPE lagi di akun staking.',
+    cerita: 'Ani punya 100 HYPE di validator A, dan kuncinya sudah berakhir. Ada 10 HYPE lagi di akun staking.',
     tanya: 'Setelah itu, kapan paling cepat 100 HYPE yang lama sampai di spot?', pilihan: ['7 hari', '8 hari', '14 hari'],
     awal: awal({ staking: 10, delegasi: { A: LAMA, B: null } }), tercapai: (s) => s.spot >= 100,
   },
   3: {
     nama: 'Ganti validator', target: '100 HYPE di validator B', isian: 100,
-    cerita: 'Ani punya 100 HYPE di validator A. Kuncinya sudah lewat. Ia ingin pindah ke validator B.',
+    cerita: 'Ani punya 100 HYPE di validator A. Kuncinya sudah berakhir. Ia ingin pindah ke validator B.',
     tanya: 'Berapa lama pindahnya?', pilihan: ['langsung', '1 hari', '7 hari'],
     awal: awal({ delegasi: { A: LAMA, B: null } }), tercapai: (s) => (s.delegasi.B?.jumlah ?? 0) >= 100,
   },

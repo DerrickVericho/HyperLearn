@@ -65,7 +65,7 @@ export default function PotongStake() {
             <legend>Kasus</legend>
             {IDS.map((x) => <label key={x}><input type="radio" name={`${uid}k`} checked={x === id} onChange={() => { setId(x); ganti(KASUS[x].setelan); }} /> {x}. {KASUS[x].nama}</label>)}
           </fieldset>
-          <p className="ps-cerita">{KASUS[id].cerita}</p>
+          <p className="ps-cerita">{asli ? KASUS[id].cerita : 'Setelannya sudah kamu ubah. "Ulangi" mengembalikan kasus ini.'}</p>
           <div className="ps-suara" role="group" aria-labelledby={`${uid}s`}>
             <b id={`${uid}s`}>Potongan yang dipilih tiap validator</b>
             {VALIDATOR.map((v) => (

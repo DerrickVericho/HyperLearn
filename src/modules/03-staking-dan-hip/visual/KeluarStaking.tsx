@@ -32,7 +32,8 @@ export default function KeluarStaking() {
 
   function ulangi(baru = id) {
     setId(baru);
-    setTebakan('');
+    // Misi yang sudah selesai boleh diulang dengan tebakan lama. Pertanyaan misi 2 berubah, jadi harus ditebak lagi.
+    if (baru !== id || baru === 2 || !sampai) setTebakan('');
     setIsian(String(MISI[baru].isian));
     setV('A');
     setRiwayat([MISI[baru].awal]);
@@ -65,7 +66,7 @@ export default function KeluarStaking() {
   const tepat = id === 4 ? tebakan === 'ditolak' : tebakan === tulisLama(cepat);
   const putusan = !sampai ? '' : [
     id === 4 && !pernahPenuh ? 'Tebakanmu belum diperiksa. Tekan "Ulangi", lalu tarik 10 dan 50.' : `Tebakanmu ${tepat ? 'tepat' : 'belum tepat'}${id === 4 ? ': penarikan kedua ditolak' : ''}.`,
-    sampai.jam > cepat ? 'Jalurmu belum yang tercepat. Cari di garis waktu kapan HYPE hanya diam, lalu tekan "Ulangi".' : 'Jalurmu sudah yang tercepat.',
+    sampai.jam > cepat ? `Jalurmu belum yang tercepat. ${id === 3 ? 'Pindah validator tidak perlu ke spot, dan tidak perlu menunggu. Tekan "Ulangi".' : 'Cari di garis waktu kapan HYPE hanya diam, lalu tekan "Ulangi".'}` : 'Jalurmu sudah yang tercepat.',
     id === 2 && riwayat[1].delegasi.B === null && 'Berikutnya, ulangi dengan mendelegasikan 10 itu ke B. Apa yang berubah?',
   ].filter(Boolean).join(' ');
 
@@ -90,12 +91,12 @@ export default function KeluarStaking() {
           </fieldset>
           <p className="ks-cerita">
             {m.cerita}
-            {id === 2 && <b> Mulai dengan mendelegasikan 10 itu ke {lanjutan ? 'A atau B' : 'A'}.</b>}
+            {id === 2 && <b> Mulai dengan mendelegasikan 10 itu ke {lanjutan ? 'B' : 'A'}.</b>}
           </p>
           <fieldset className="st-tebak" disabled={mulai} aria-describedby={`${uid}t`}>
             <legend>Tebak dulu. {m.tanya}</legend>
             {m.pilihan.map((p) => <label key={p}><input type="radio" name={`${uid}t`} checked={p === tebakan} onChange={() => { setTebakan(p); setKabar(undefined); }} /> {p}</label>)}
-            <small id={`${uid}t`}>{mulai ? 'Tebakan disimpan sampai kamu menekan "Ulangi".' : tebakan ? 'Sekarang semua tombol aktif.' : 'Tombol di bawah aktif setelah kamu memilih.'}</small>
+            <small id={`${uid}t`}>{mulai ? 'Tebakan tidak bisa diganti selama misi berjalan.' : tebakan ? 'Sekarang semua tombol aktif.' : 'Tombol di bawah aktif setelah kamu memilih.'}</small>
           </fieldset>
         </div>
 
@@ -150,7 +151,7 @@ export default function KeluarStaking() {
                   <div key={x} className="ks-jumlah">
                     <span>{x}</span><b>{d?.jumlah ?? 0}</b>
                     {batang(d?.jumlah ?? 0, terkunci ? 'ks-terkunci' : '')}
-                    <small>{terkunci ? <><Gembok /> Terkunci sampai {tulisJam(d.terkunciSampai)}</> : d ? 'Kunci sudah lewat' : 'Kosong'}</small>
+                    <small>{terkunci ? <><Gembok /> Terkunci sampai {tulisJam(d.terkunciSampai)}</> : d ? 'Kunci sudah berakhir' : 'Kosong'}</small>
                   </div>
                 );
               })}

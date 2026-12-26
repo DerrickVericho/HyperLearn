@@ -29,14 +29,14 @@ Di modul 1, stake adalah HYPE yang dipakai pemiliknya untuk mendukung sebuah val
 
 Ada empat aksi untuk berpindah:
 
-| Aksi | Dari | Ke | Lama |
+| Aksi | Lama | Dari | Ke |
 |---|---|---|---|
-| **Setor** | Spot | Akun staking | Langsung |
-| **Delegasikan** | Akun staking | Delegasi | Langsung, lalu terkunci 1 hari |
-| **Cabut** | Delegasi | Akun staking | Langsung, setelah kuncinya lewat |
-| **Tarik** | Akun staking | Spot, lewat antrean tarik | 7 hari |
+| **Setor** | Langsung | Spot | Akun staking |
+| **Delegasikan** | Langsung, lalu terkunci 1 hari | Akun staking | Delegasi |
+| **Cabut** | Langsung, setelah kuncinya berakhir | Delegasi | Akun staking |
+| **Tarik** | 7 hari di antrean tarik | Akun staking | Spot |
 
-Di halaman ini, **kunci** selalu berarti masa 1 hari pada delegasi. **Antrean tarik** selalu berarti masa 7 hari menuju spot. Satu alamat boleh punya paling banyak lima penarikan di antrean itu.
+Modul 1 menyebut stake sebagai HYPE yang dikunci. Di halaman ini artinya lebih sempit: **kunci** selalu berarti masa 1 hari pada delegasi. **Antrean tarik** selalu berarti masa 7 hari menuju spot. Satu alamat boleh punya paling banyak lima penarikan di antrean itu.
 
 Setelah didelegasikan, HYPE itu tetap tercatat atas alamatmu. Yang bertambah di sisi validator adalah bobot suaranya, mulai **epoch** berikutnya. Satu epoch adalah periode sekitar 90 menit.
 
@@ -59,7 +59,7 @@ Buka hasilnya setelah setiap misi:
 <details>
 <summary>Cek hasil: misi 1, butuh HYPE untuk dijual</summary>
 
-7 hari: cabut 100, lalu langsung tarik 100. Kuncinya sudah lewat, jadi tidak ada hari tambahan.
+7 hari: cabut 100, lalu langsung tarik 100. Kuncinya sudah berakhir, jadi tidak ada hari tambahan.
 
 Kalau kamu hanya mencabut lalu menunggu 7 hari, HYPE-nya masih di akun staking. Antreannya belum pernah dimulai. Itulah yang terjadi pada Ani di awal halaman.
 
@@ -251,7 +251,7 @@ HYPE yang didelegasikan tidak bisa dijual. **Token liquid staking** mengakalinya
 
 Nilainya memakai **rasio tukar**. Misalnya 100 HYPE disetor dan 100 token dibuat. Setelah reward 2 HYPE masuk, 1 token bernilai 1,02 HYPE. Contoh yang ada di HyperEVM adalah kHYPE.
 
-Ada dua cara keluar. Menukar lewat penerbitnya tetap menunggu kunci dan antrean tarik. Menjual tokennya di pasar bisa langsung, tetapi harganya mengikuti pembeli. Orang yang ingin cepat menjual gilirannya kepada orang lain.
+Ada dua cara keluar. Menukar lewat penerbitnya tetap menunggu kunci dan antrean tarik. Menjual tokennya di pasar bisa langsung, tetapi harganya mengikuti pembeli. Penjual keluar cepat karena ada orang lain yang mau memegang tokennya.
 
 HLP di modul 2 juga punya masa tunggu, yaitu 4 hari setelah setoran terakhir. Namun itu bukan staking. Hasil HLP berasal dari trading dan likuidasi, jadi bisa rugi.
 
@@ -270,20 +270,25 @@ HLP di modul 2 juga punya masa tunggu, yaitu 4 hari setelah setoran terakhir. Na
 
 | | Yang bisa ditambahkan | Penyaringnya |
 |---|---|---|
-| **HIP-1** | Token, lengkap dengan order book spot | Biaya lelang, paling murah 500 HYPE |
-| **HIP-2** | Order jual dan beli otomatis untuk token HIP-1 | Rumus tetap yang dijalankan protokol |
-| **HIP-3** | Pasar perp | Stake 500.000 HYPE yang bisa dipotong |
-| **HIP-4** | **Kontrak hasil**: token yang akhirnya bernilai antara 0 dan 1, misalnya Ya atau Tidak | Stake, dan templat yang disetujui suara validator |
+| <b class="st-utuh">HIP-1</b> | Token, lengkap dengan order book spot | Biaya lelang, paling murah 500 HYPE |
+| <b class="st-utuh">HIP-2</b> | Order jual dan beli otomatis untuk token HIP-1 | Rumus tetap yang dijalankan protokol |
+| <b class="st-utuh">HIP-3</b> | Pasar perp | Stake 500.000 HYPE yang bisa dipotong |
+| <b class="st-utuh">HIP-4</b> | **Kontrak hasil**: token yang akhirnya bernilai antara 0 dan 1, misalnya Ya atau Tidak | Stake, dan templat yang disetujui suara validator |
 
 Keempatnya aktif di mainnet saat dicek pada 26 Desember 2026. Docs untuk HIP-4 masih menulis pembuatan pasarnya "testnet-only", tetapi API menunjukkan lima pembuka pasar di mainnet.
 
+<details>
+<summary>Lebih rinci: lelang HIP-1 dan order otomatis HIP-2</summary>
+
 **Lelang HIP-1** adalah lelang turun. Harga mulai dari dua kali harga lelang sebelumnya, lalu turun lurus ke 500 HYPE selama 31 jam. Kalau lelang sebelumnya tidak laku, harganya tetap 500. Kamu membeli saat harganya cocok, atau keduluan orang lain.
 
-**HIP-2** mengisi book yang masih sepi. Misalnya protokol memegang 250 token, dengan ukuran order 100 dan harga awal 1. Ia memasang tiga order jual: 100 token di harga 1, lalu 100 di harga 1,003, dan sisanya 50 di harga 1,00601. Setelah satu order habis dibeli, uangnya dipakai memasang order beli di harga itu. Tidak ada bot yang harus hidup, tetapi rumus ini juga tidak tahu harga wajar.
+**HIP-2** mengisi book yang masih sepi. Misalnya protokol memegang 250 token, dengan ukuran order 100 token dan harga awal 1 USDC. Setiap harga berikutnya 0,3% lebih tinggi. Ia memasang tiga order jual: 100 token di 1 USDC, 100 di 1,003 USDC, dan sisanya 50 di 1,00601 USDC. Setelah satu order habis dibeli, uangnya dipakai memasang order beli di harga itu. Tidak ada bot yang harus hidup, tetapi rumus ini juga tidak tahu harga wajar.
+
+</details>
 
 ### HIP-3 dari sisi backend
 
-Pembuka pasar HIP-3 kita sebut **operator**. Docs menyebutnya deployer. Ia mendapat kelompok pasar sendiri, disebut **dex**, dengan order book dan margin yang terpisah. Pada 26 Desember 2026 ada 211 pasar yang berjalan di empat dex.
+Pembuka pasar HIP-3 kita sebut **operator**. Docs menyebutnya deployer. Ia mendapat kelompok pasar sendiri, disebut **dex**, dengan order book dan margin yang terpisah. Stake 500.000 HYPE-nya harus dijaga minimal 183 hari sejak dex dibuka. Pada 26 Desember 2026 ada 211 pasar yang berjalan di empat dex.
 
 Matching, margin, dan likuidasi sudah dikerjakan HyperCore. Tugas utama operator adalah **harga oracle**:
 
@@ -293,19 +298,25 @@ Matching, margin, dan likuidasi sudah dikerjakan HyperCore. Tugas utama operator
 
 Jadi operator menjalankan layanan harga yang tidak boleh mati. Batas 1% menahan lonjakan, tetapi tidak menjamin sumber harganya benar.
 
-Imbalannya bagian dari fee. Contoh: fee dasar 0,045% dan bagian operator 100%. User membayar 0,09%, dan setengahnya untuk operator.
+Imbalannya fee tambahan yang ia tentukan sendiri, di atas fee dasar. Tambahan 100% berarti sebesar fee dasarnya: user membayar 0,045% + 0,045% = 0,09%, dan yang kedua untuk operator.
 
 ## Percobaan 2: stake operator dipotong
 
-Operator punya kuasa atas harga, jadi stake-nya menjadi pegangan. Kalau inputnya mengganggu jaringan, validator bisa memotong stake itu lewat pemungutan suara. Pedoman di docs mengikuti dampaknya:
+Aksi operator langsung masuk ke HyperCore, jadi operator yang ceroboh bisa mengganggu seluruh jaringan. Stake-nya menjadi pegangan: validator bisa memotongnya dengan pemungutan suara.
+
+Yang dihukum adalah **input tidak wajar** yang membahayakan protokol, misalnya kiriman yang mencari celah di batas sistem. Percobaan yang gagal merusak pun bisa dipotong. Input wajar yang kebetulan memicu bug tidak dipotong.
+
+Bagaimana dengan harga yang buruk, sementara jaringannya baik-baik saja? Kalau sah menurut protokol, docs menyebutnya urusan reputasi, bukan slashing. Ada satu pengecualian, yaitu aset yang boleh memakai cross margin. Kalau harga acuannya bergerak lebih dari 50% dari awal hari, validator memeriksa apakah ada manipulasi, dan stake-nya bisa dipotong.
+
+Besarnya potongan mengikuti dampaknya. Ini pedoman di docs:
 
 | Dampak ke jaringan | Potongan, paling banyak |
 |---|---|
-| State tidak valid, atau jaringan berhenti lama | 100% |
+| Catatan protokol menjadi tidak sah, atau jaringan berhenti lama | 100% |
 | Jaringan berhenti sebentar | 50% |
 | Jaringan melambat | 20% |
 
-Hasil akhirnya **median berbobot stake**. Urutkan suara dari potongan terkecil, lalu jumlahkan stake pemilihnya. Berhenti begitu jumlahnya lewat setengah dari total. Suara di titik itulah hasilnya. Yang dipotong lalu **dibakar**, artinya dihapus selamanya.
+Hasil akhirnya **median berbobot stake**. Urutkan suara dari potongan terkecil, lalu jumlahkan stake pemilihnya. Berhenti begitu jumlahnya melebihi setengah dari total. Suara di titik itulah hasilnya. Yang dipotong lalu **dibakar**, artinya dihapus selamanya.
 
 Contoh dengan tiga validator: stake 10 memilih 0%, stake 50 memilih 20%, stake 30 memilih 100%. Totalnya 90, setengahnya 45. Setelah suara pertama jumlahnya 10, setelah suara kedua 60. Hasilnya 20%.
 
@@ -316,7 +327,7 @@ Sekarang Citra yang menjadi operator. Pilih kasus, jawab tebakannya, lalu tekan 
 <details>
 <summary>Cek hasil: kasus 1, satu validator besar</summary>
 
-Tidak ada yang dibakar. A meminta 100%, tetapi stake-nya hanya 30 dari 90. Saat jumlahnya lewat 45, suaranya masih 0%.
+Tidak ada yang dibakar. A meminta 100%, tetapi stake-nya hanya 30 dari 90. Saat jumlahnya melebihi 45, suaranya masih 0%.
 
 </details>
 
