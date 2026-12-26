@@ -79,9 +79,12 @@ contract StakeDeskTest {
         _waktu(3600);
         _belum("bridge belum tiba sesudah 1 jam: jangan ditandai gagal, uangnya masih di jalan");
         _total(100 ether, "bridge belum tiba sesudah 1 jam");
+        spot += 1e8;
+        _tulis();
+        _belum("orang lain mengirim 1 HYPE ke spot kontrak, padahal yang ditunggu 10. Bandingkan kenaikannya dengan jumlah kirimanmu");
         _majukan(1);
         _hasil(true, "bridge yang terlambat");
-        _total(100 ether, "bridge terlambat yang sudah tiba");
+        _total(101 ether, "bridge terlambat yang sudah tiba, ditambah 1 HYPE dari orang lain");
     }
 
     function test_antrean_staking_cair_saat_bridge() external {
@@ -120,7 +123,7 @@ contract StakeDeskTest {
         _waktu(58);
         _belum("59 detik sesudah dikirim, MAX_WAIT 60");
         _waktu(1);
-        _hasil(false, "stake yang dibuang HyperCore");
+        _hasil(false, "stake yang dibuang HyperCore, tepat 60 detik sesudah dikirim (MAX_WAIT)");
         _total(150 ether, "sesudah stake gagal");
         tolak = false;
         desk.stake(30e8);
@@ -137,6 +140,7 @@ contract StakeDeskTest {
         _total(145 ether, "15 HYPE pindah ke antrean 7 hari, tetap milik kontrak");
         _hasil(true, "unstake yang berhasil");
         _sama(withdrawing, 15e8, "antrean penarikan");
+        _boleh(abi.encodeCall(desk.unstake, (25e8)), "unstake seluruh sisa 25 HYPE");
     }
 
     function test_unstake_gagal() external {
@@ -186,7 +190,10 @@ contract StakeDeskTest {
         _tolakPanggil(abi.encodeCall(desk.stake, (30e8 + 1)), StakeDesk.NotEnough.selector, "20 dari 50 HYPE tertahan order, stake 30,00000001 harus NotEnough");
         _tolakPanggil(abi.encodeCall(desk.unstake, (7e8 + 1)), StakeDesk.NotEnough.selector, "unstake melebihi saldo staking harus NotEnough");
         _tolakPanggil(abi.encodeCall(desk.stake, (0)), StakeDesk.BadAmount.selector, "stake 0 harus BadAmount");
-        desk.stake(30e8);
+        _tolakPanggil(abi.encodeCall(desk.unstake, (0)), StakeDesk.BadAmount.selector, "unstake 0 harus BadAmount");
+        (bool ok,) = address(desk).call(abi.encodeCall(desk.bridge, (101 ether)));
+        require(!ok, "bridge 101 HYPE padahal kontrak hanya punya 100: harus revert, supaya tidak meninggalkan catatan untuk uang yang tidak pernah dikirim");
+        _boleh(abi.encodeCall(desk.stake, (30e8)), "stake seluruh 30 HYPE yang tidak tertahan");
     }
 
     function test_akun_core_belum_ada() external {
@@ -222,6 +229,11 @@ contract StakeDeskTest {
         (bool ok, bytes memory r) = address(desk).call(abi.encodeCall(desk.settle, ()));
         require(ok, string.concat("settle tidak boleh revert: ", apa));
         require(abi.decode(r, (bool)) == mau, string.concat(mau ? "settle harus true: " : "settle harus false: ", apa));
+    }
+
+    function _boleh(bytes memory data, string memory apa) private {
+        (bool ok,) = address(desk).call(data);
+        require(ok, string.concat("tidak boleh revert: ", apa));
     }
 
     function _belum(string memory apa) private {

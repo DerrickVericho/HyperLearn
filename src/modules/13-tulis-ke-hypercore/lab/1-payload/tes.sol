@@ -26,13 +26,15 @@ contract ActionEncoderTest {
             "30 USDC ke perp"
         );
         _sama(enc.usdClassTransfer(12_34567800, false), _p(7, abi.encode(uint64(12_345678), false)), "ntl,toPerp", "12,345678 USDC ke spot");
+        _sama(enc.usdClassTransfer(5_000_00000000, true), _p(7, abi.encode(uint64(5_000_000000), true)), "ntl,toPerp", "5.000 USDC ke perp");
+        _sama(enc.usdClassTransfer(1_00000099, true), _p(7, abi.encode(uint64(1_000000), true)), "ntl,toPerp", "1,00000099 USDC ke perp, dibulatkan ke bawah");
     }
 
     // Aturan 3
 
     function test_spot_send() external view {
         _sama(enc.spotSend(address(0xB0B), 150, 2_50000000), _p(6, abi.encode(address(0xB0B), 150, 2_50000000)), "destination,token,wei", "kirim 2,5 HYPE");
-        _sama(enc.spotSend(address(0xCA7), 0, 7), _p(6, abi.encode(address(0xCA7), 0, 7)), "destination,token,wei", "kirim 7 wei USDC");
+        _sama(enc.spotSend(address(0xCA7), 0, 50_000e8), _p(6, abi.encode(address(0xCA7), 0, 50_000e8)), "destination,token,wei", "kirim 50.000 USDC");
     }
 
     // Aturan 4 dan 5
@@ -40,6 +42,7 @@ contract ActionEncoderTest {
     function test_batal_dengan_cloid() external view {
         _sama(enc.cancelByCloid(false, 159, 77), _p(11, abi.encode(159, 77)), "asset,cloid", "batalkan order perp HYPE");
         _sama(enc.cancelByCloid(true, 107, 78), _p(11, abi.encode(10107, 78)), "asset,cloid", "batalkan order spot HYPE");
+        _sama(enc.cancelByCloid(false, 110_003, type(uint128).max), _p(11, abi.encode(110_003, type(uint128).max)), "asset,cloid", "batalkan order perp nomor 110003 dengan cloid terbesar");
     }
 
     // Aturan 6
@@ -59,6 +62,8 @@ contract ActionEncoderTest {
         _tolak(false, 1234, 1e8, 0, true, "perp 0,00001234 punya 8 desimal, batasnya 6");
         _tolak(true, 1234500, 1e8, 4, true, "spot 0,012345 dengan szDecimals 4 punya 6 desimal, batasnya 4");
         _tolak(false, 12345_60000000, 1e8, 1, true, "perp 12345,6 punya 6 angka penting");
+        _tolak(false, 12345600, 1e8, 0, true, "perp 0,123456 punya 6 angka penting");
+        _tolak(false, 123456_50000000, 1e8, 0, true, "perp 123456,5 punya 7 angka penting, dan yang bebas hanya harga bulat");
         _tolak(false, 0, 1e8, 1, true, "harga nol");
         _tolak(false, 100e8, 1_00010000, 3, false, "ukuran 1,0001 dengan szDecimals 3");
         _tolak(false, 100e8, 0, 3, false, "ukuran nol");
@@ -83,6 +88,8 @@ contract ActionEncoderTest {
             "asset,isBuy,limitPx,sz,reduceOnly,encodedTif,cloid",
             "jual 0,23 HYPE di spot"
         );
+        (bool ok,) = address(enc).staticcall(abi.encodeCall(enc.limitOrder, (Order(true, 5, false, 1234, 1_000_000e8, 0, false, Tif.Alo, 0))));
+        require(ok, "limitOrder spot di harga 0,00001234 dengan szDecimals 0 harus diterima: spot boleh sampai 8 desimal, bukan 6");
     }
 
     function test_order_tutup_posisi() external view {
@@ -99,6 +106,8 @@ contract ActionEncoderTest {
         require(!ok, "limitOrder harga 1583,12 (6 angka penting) harus revert, HyperCore pasti menolaknya");
         (ok,) = address(enc).staticcall(abi.encodeCall(enc.limitOrder, (Order(false, 1, true, 1583e8, 1435000, 3, false, Tif.Ioc, 0))));
         require(!ok, "limitOrder ukuran 0,01435 dengan szDecimals 3 harus revert, bukan dibulatkan diam-diam");
+        (ok,) = address(enc).staticcall(abi.encodeCall(enc.limitOrder, (Order(false, 1, false, 1583_12000000, 1430000, 4, true, Tif.Ioc, 0))));
+        require(!ok, "limitOrder reduce-only di harga 1583,12 juga harus revert, aturan harganya sama");
         uint256 besar = (uint256(type(uint64).max) / 1e8 + 1) * 1e8;
         (ok,) = address(enc).staticcall(abi.encodeCall(enc.limitOrder, (Order(false, 1, true, besar, 1e8, 4, false, Tif.Ioc, 0))));
         require(!ok, "limitPx tidak muat di uint64: harus revert, bukan terpotong");

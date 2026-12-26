@@ -1,0 +1,863 @@
+---
+judul: Tulis ke HyperCore
+ringkasan: Menyusun aksi untuk HyperCore byte demi byte, mengirimnya dari kontrak, lalu memeriksa hasil dan uangnya.
+tahap: 3
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Penjelajah from '../../komponen/Penjelajah.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import PenyusunPayload from './visual/PenyusunPayload';
+import PerjalananAksi from './visual/PerjalananAksi';
+import pengirim from './contoh/ActionSender.sol?raw';
+import awal1 from './lab/1-payload/awal.sol?raw';
+import tes1 from './lab/1-payload/tes.sol?raw';
+import petunjuk1 from './lab/1-payload/petunjuk.md?raw';
+import awal2 from './lab/2-kirim-periksa/awal.sol?raw';
+import tes2 from './lab/2-kirim-periksa/tes.sol?raw';
+import petunjuk2 from './lab/2-kirim-periksa/petunjuk.md?raw';
+
+Di modul 12, kontrakmu membaca HyperCore. Sekarang ia mengirim perintah: pindahkan uang, stake, pasang pesanan.
+
+Mengirimnya cukup satu baris. Yang sulit adalah menyusun isinya dengan benar, lalu tahu apa yang terjadi sesudahnya.
+
+| Bagian | Isi |
+|---|---|
+| 1 sampai 4 | Menyusun satu aksi, dari byte sampai harga yang sah. Lab 1 |
+| 5 sampai 8 | Waktu, pemeriksaan hasil, dan uang yang menyeberang. Lab 2 |
+| 9 | Keamanan, lalu proyek fork di laptopmu |
+
+Halaman ini bisa dipelajari tanpa internet. Angka dan aturan Hyperliquid di sini dicek pada 27 Desember 2026, dan aturannya bisa berubah.
+
+## 1. Satu transaksi di mainnet
+
+Pada 26 Desember 2026 pukul 18:01:58 UTC, sebuah kontrak di mainnet meminta HyperCore memindahkan 43,271995 USD dari saldo perp ke saldo spot. Saldo perp-nya ternyata kurang.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: apa status transaksi EVM-nya?', pilihan: [
+    { teks: 'Revert, karena saldonya kurang', alasan: 'Kontrak yang menerima permintaan ini tidak melihat saldo di HyperCore, jadi tidak ada yang membuatnya revert.' },
+    { teks: 'Tertunda, sampai HyperCore selesai menjawab', alasan: 'Transaksi EVM selesai di bloknya sendiri. Ia tidak menunggu HyperCore.' },
+    { teks: 'Berhasil, dengan satu event', benar: true, alasan: 'Statusnya 1, gas 50.999, dan ada satu event. Penolakannya baru terjadi sesudah itu, di HyperCore.' },
+  ] },
+]} />
+
+<details>
+<summary>Cek hasil di HyperCore</summary>
+
+483 milidetik sesudah timestamp blok EVM-nya, explorer HyperCore mencatat:
+
+```text
+Insufficient balance for withdrawal.
+```
+
+Uangnya tidak pindah. Receipt transaksinya tidak pernah menyebut hal ini.
+
+</details>
+
+Permintaan itu dikirim ke **CoreWriter**, kontrak sistem di `0x3333333333333333333333333333333333333333`. Fungsinya satu:
+
+```solidity
+interface ICoreWriter {
+    function sendRawAction(bytes calldata data) external;
+}
+```
+
+`data` adalah **payload**: deretan byte yang memuat satu perintah lengkap, yang disebut **aksi**. CoreWriter membakar sejumlah gas, lalu menerbitkan event `RawAction(address indexed user, bytes data)`. Hanya itu. HyperCore membaca event tersebut dan menjalankan aksinya kemudian.
+
+Kalau kamu pernah memakai Celery, ini mirip `task.delay()`: pesannya masuk antrean, dan pemanggil lanjut tanpa hasil. Perbandingannya berhenti di sana. Di sini tidak ada ID tugas, dan tidak ada tempat mengambil hasil.
+
+### Coba kirim sendiri
+
+Kontrak di bawah tidak punya uang dan tidak punya akun di HyperCore. Panggil `sendUsdClassTransfer` dengan `ntl` = `30000000` dan `toPerp` = `true`. Artinya: pindahkan 30 USD dari spot ke perp.
+
+**Tebak dulu** dua panggilan berikutnya, lalu jalankan: `sendUnknownAction()` mengirim aksi nomor 999, yang tidak ada di HyperCore. `sendNothing()` mengirim payload kosong. Mana yang revert?
+
+<Penjelajah client:only="react" kode={pengirim} kontrak="ActionSender" berisiJawaban />
+
+<details>
+<summary>Cek hasil</summary>
+
+| Panggilan | `data` di event | Gas eksekusi |
+|---|---|---|
+| `sendUsdClassTransfer` | `0x01000007…01c9c380…01` | 30.579 |
+| `sendUnknownAction` | mulai dengan `0x010003e7` | 29.779 |
+| `sendNothing` | `0x` | 28.145 |
+
+Tidak ada yang revert. CoreWriter tidak memeriksa isi payload sama sekali.
+
+Lihat juga kolom `user`. Isinya alamat kontrak, bukan Ani. Bagi HyperCore, yang meminta adalah kontraknya, jadi akun Core yang dipakai juga milik kontraknya.
+
+</details>
+
+Akibatnya, semua pemeriksaan harus kamu tulis sendiri: isinya sebelum dikirim (bagian 2 sampai 4), dan hasilnya sesudah itu (bagian 5 sampai 8).
+
+## 2. Bongkar satu payload
+
+Payload tadi terlihat seperti ini, dengan nol yang disingkat:
+
+```text
+0x 01 000007 …01c9c380 …01
+```
+
+Kalau satu byte saja bergeser, HyperCore membaca aksi lain atau membuang semuanya. Jadi letak setiap byte perlu kamu tahu pasti.
+
+| Potongan | Lebar | Isi |
+|---|---|---|
+| `01` | 1 byte | versi, selalu 1 |
+| `000007` | 3 byte | nomor aksi, di sini 7 |
+| sisanya | 32 byte per field | field aksi itu, berurutan |
+
+Nomor aksi ditulis **big-endian**: byte terbesar di depan. Di Python, payload yang sama bisa kamu susun begini. **Tebak dulu** panjangnya, lalu jalankan:
+
+```python
+fields = [30_000_000, 1]
+payload = bytes([1]) + (7).to_bytes(3, "big") + b"".join(v.to_bytes(32, "big") for v in fields)
+print(payload.hex())
+print(len(payload))
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+010000070000000000000000000000000000000000000000000000000000000001c9c3800000000000000000000000000000000000000000000000000000000000000001
+68
+```
+
+Kepala 4 byte, lalu dua field yang masing-masing 32 byte.
+
+</details>
+
+### Dua cara menyambung di Solidity
+
+Solidity punya dua fungsi untuk mengubah nilai menjadi byte. Keduanya sudah muncul di modul 11 dan 12:
+
+```solidity
+abi.encodePacked(uint8(5), uint16(7)) // 0x050007, 3 byte
+abi.encode(uint8(5), uint16(7))       // 64 byte, setiap nilai mengisi 32 byte
+```
+
+`encodePacked` memakai lebar tipenya, tanpa pengisi. Payload CoreWriter memakai keduanya: kepalanya padat, field-nya selebar 32 byte. Untuk nomor aksi ada tipe `uint24`, bilangan 3 byte.
+
+Bedanya dengan Python: `to_bytes` melempar `OverflowError` kalau angkanya tidak muat. Konversi seperti `uint24(x)` di Solidity memotong diam-diam. Potongan Python di atas juga hanya berlaku untuk field dengan lebar tetap. Field `string` disusun dengan cara lain, seperti di modul 7.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Payload aksi 7 ditulis dengan abi.encodePacked untuk semuanya, termasuk field uint64 dan bool. Berapa panjangnya?', pilihan: [
+    { teks: '68 byte', alasan: 'Itu panjangnya kalau field memakai abi.encode, masing-masing 32 byte.' },
+    { teks: '13 byte', benar: true, alasan: 'Kepala 4, uint64 8, dan bool 1. CoreWriter tetap menerimanya, tetapi susunannya bukan yang diminta HyperCore.' },
+    { teks: '36 byte', alasan: 'Itu kepala ditambah satu kata. Aksi 7 punya dua field, dan encodePacked tidak memberi pengisi.' },
+  ] },
+]} />
+
+### Pesanan sungguhan
+
+Sekarang satu pesanan dari mainnet, blok 54958991: beli 0,0143 ETH perp di harga 1.583,1 dengan IOC. Dua field-nya baru untukmu:
+
+- **`reduceOnly`**: pesanan yang hanya boleh mengecilkan posisi, tidak pernah menambah atau membaliknya.
+- **`cloid`**: nomor pesanan buatan pengirim (*client order ID*), supaya pesanan bisa dicari dan dibatalkan. Nol berarti tanpa cloid.
+
+Setiap 32 byte disebut satu **kata**. Mulai dari aksi 7, lalu pilih aksi 1 dan tebak panjangnya. Sesudah itu, coba sakelar kesalahannya satu per satu.
+
+<PenyusunPayload client:only="react" />
+
+<details>
+<summary>Letak setiap byte pesanan itu</summary>
+
+| Byte | Hex, nol di depan disingkat | Nilai |
+|---|---|---|
+| 0 | `01` | versi |
+| 1-3 | `000001` | aksi 1 |
+| 4-35 | `…01` | aset 1, ETH perp |
+| 36-67 | `…01` | beli |
+| 68-99 | `…24dc02e580` | 158310000000 / 10^8 = 1.583,1 |
+| 100-131 | `…15d1f0` | 1430000 / 10^8 = 0,0143 |
+| 132-163 | `…00` | bukan reduce-only |
+| 164-195 | `…03` | IOC |
+| 196-227 | `…0119c7` | cloid 72135 |
+
+</details>
+
+## 3. Angka yang diminta tiap aksi
+
+Byte-nya sudah di tempat yang benar, tetapi angkanya bisa keliru seratus kali lipat.
+
+Field jumlah di aksi 7 bernama `ntl`, singkatan dari *notional*: di sini jumlah dolar dengan **6 desimal**. Saldo spot USDC dari precompile modul 12 memakai **8 desimal**. Harga dan ukuran di aksi pesanan selalu angka manusia x 10^8, untuk semua aset.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: spotBalance USDC memberi 3000000000. Berapa ntl untuk memindahkan semuanya ke perp?', pilihan: [
+    { teks: '30000000', benar: true, alasan: 'Saldonya 30 USDC. Dengan 6 desimal menjadi 30000000.' },
+    { teks: '3000000000', alasan: 'Dengan 6 desimal, itu 3.000 USD. Saldonya tidak cukup, dan aksinya gagal tanpa memberi tahu kontrak.' },
+    { teks: '30', alasan: 'ntl punya 6 desimal, jadi 30 berarti 0,00003 USD.' },
+  ] },
+  { tanya: 'Oracle ETH perp memberi 158310, yaitu 1.583,1 dolar. Berapa limitPx untuk harga itu?', pilihan: [
+    { teks: '158310', alasan: 'HyperCore membaginya dengan 10^8 dan membacanya sebagai 0,0015831 dolar.' },
+    { teks: '15831000000', alasan: 'Ini 1.583,1 x 10^7. Kurang satu nol.' },
+    { teks: '158310000000', benar: true, alasan: '1.583,1 x 10^8. Keluaran CoreReader dari modul 12 sudah memakai skala ini, jadi bisa langsung dipakai.' },
+  ] },
+]} />
+
+<details>
+<summary>Satuan setiap uang, sesudah kedua kuis dijawab</summary>
+
+| Uang | Tempat | Desimal | 30 unit ditulis |
+|---|---|---|---|
+| USDC | ERC-20 di EVM, aksi 7 | 6 | `30000000` |
+| USDC | spot Core, aksi 6 dan 13 | 8 | `3000000000` |
+| HYPE | spot dan staking Core | 8 | `3000000000` |
+| HYPE | EVM | 18 | `30000000000000000000` |
+
+</details>
+
+Untuk harga, skala mentah precompile berbeda per aset, sedangkan aksi tidak:
+
+| Harga | Mentah precompile | `CoreReader` dan `limitPx` |
+|---|---|---|
+| BTC perp 49.462 | `494620` | `4946200000000` |
+| HYPE spot 69,822 | `69822000` | `6982200000` |
+
+### Aksi yang paling sering kamu temui
+
+| No | Aksi | Field berurutan |
+|---|---|---|
+| 1 | Pesanan | `uint32 asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint8 encodedTif, uint128 cloid` |
+| 4 | Setor staking | `uint64 wei` |
+| 5 | Tarik staking | `uint64 wei` |
+| 6 | Kirim spot | `address destination, uint64 token, uint64 wei` |
+| 7 | Pindah USD spot dan perp | `uint64 ntl, bool toPerp` |
+| 11 | Batalkan dengan cloid | `uint32 asset, uint128 cloid` |
+| 13 | Kirim aset | `address destination, address subAccount, uint32 sourceDex, uint32 destinationDex, uint64 token, uint64 wei` |
+
+`wei` di tabel ini berarti satuan terkecil di Core, bukan wei EVM. `encodedTif` bernilai 1 untuk ALO, 2 untuk GTC, dan 3 untuk IOC.
+
+Perhatikan `asset` dan `token`. Aksi 1 dan 11 meminta **asset ID**: index untuk perp, dan 10000 + index untuk spot. Aksi 6 dan 13 meminta **nomor token**. Untuk HYPE, asset ID perp-nya 159, asset ID spot-nya 10107, dan nomor tokennya 150. Audit OpenZeppelin pernah menemukan kontrak yang menukar keduanya, sehingga asetnya tidak bisa diselamatkan.
+
+<details>
+<summary>Aksi lainnya</summary>
+
+| No | Aksi | Field berurutan | Catatan |
+|---|---|---|---|
+| 2 | Setor atau tarik vault | `address vault, bool isDeposit, uint64 usd` | |
+| 3 | Delegasi staking | `address validator, uint64 wei, bool isUndelegate` | HYPE, 8 desimal |
+| 8 | Tautkan token | `uint64 token, uint8 variant, uint64 createNonce` | menautkan token Core dengan kontrak EVM |
+| 9 | Daftarkan API wallet | `address wallet, string name` | dibahas di bagian 9 |
+| 10 | Batalkan dengan nomor pesanan | `uint32 asset, uint64 oid` | |
+| 12 | Setujui biaya builder | `uint64 maxFeeRate, address builder` | 10 berarti 0,01% |
+| 15 | Pinjam atau pinjamkan | `uint8 op, uint64 token, uint64 wei` | 0 setor, 1 tarik |
+| 16 | Atur mode akun | `address user, uint8 abstraction` | 1 nonaktif, 2 unified, 3 portfolio margin |
+| 17 | Operasi outcome | `uint8 op, uint32 question, uint32 outcome, uint64 wei` | field yang tidak dipakai harus 0 |
+
+Nomor 14 tidak ada di tabel docs. Pada mode unified dan portfolio margin, saldo dan hold dibaca di sisi spot. Docs tidak menulis apakah aksi 7 masih berlaku di sana.
+
+</details>
+
+## 4. Harga yang pasti ditolak
+
+Satuannya sudah benar. HyperCore tetap punya aturan harga dan ukuran, yang di modul 2 kamu kenal sebagai tick dan lot. Bot Python mendapat pesan galat saat melanggarnya. Kontrak tidak mendapat apa-apa.
+
+Jadi kontrak sebaiknya memeriksa lebih dulu dan revert sendiri. Aturannya:
+
+- Ukuran paling banyak punya `szDecimals` desimal.
+- Harga bulat selalu boleh.
+- Harga lain harus lulus **dua** aturan: paling banyak 5 angka penting, dan paling banyak `6 - szDecimals` desimal untuk perp atau `8 - szDecimals` untuk spot.
+
+**Angka penting** adalah digit yang tersisa sesudah nol di depan dan di ekor dibuang. 0,001234 punya empat.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'BTC perp punya szDecimals 5. Apakah harga 49.462,5 diterima?', pilihan: [
+    { teks: 'Tidak, angka pentingnya enam', benar: true, alasan: 'Batas desimalnya 6 - 5 = 1, jadi aturan itu lulus. Aturan angka penting tidak.' },
+    { teks: 'Ya, satu desimal masih dalam batasnya', alasan: 'Batas desimalnya memang 1, tetapi kedua aturan harus lulus.' },
+    { teks: 'Ya, harga di atas 10.000 selalu bebas', alasan: 'Yang bebas hanya harga bulat, berapa pun besarnya.' },
+  ] },
+]} />
+
+**Tebak dulu** mana yang boleh:
+
+1. Perp, `szDecimals` 1: harga 1234,5
+2. Perp, `szDecimals` 1: harga 1234,56
+3. Perp, `szDecimals` 1: harga 0,01234
+4. Perp, `szDecimals` 1: harga 0,012345
+5. Perp, `szDecimals` 5: harga 123456
+6. Perp, `szDecimals` 1: harga 12345,6
+7. `szDecimals` 3: ukuran 1,001
+8. `szDecimals` 3: ukuran 1,0001
+
+<details>
+<summary>Cek hasil</summary>
+
+| No | Hasil | Sebab |
+|---|---|---|
+| 1 | boleh | 5 angka penting |
+| 2 | ditolak | 6 angka penting |
+| 3 | boleh | 5 desimal, batasnya 5 |
+| 4 | ditolak | 6 desimal, batasnya 5 |
+| 5 | boleh | harga bulat |
+| 6 | ditolak | 6 angka penting |
+| 7 | boleh | 3 desimal |
+| 8 | ditolak | 4 desimal |
+
+</details>
+
+Tick dan lot bisa diperiksa dari angkanya saja. Docs API menyebut sebab penolakan lain: nilai pesanan di bawah 10 dolar, margin atau saldo spot kurang, reduce-only yang menambah posisi, ALO yang langsung cocok, IOC tanpa lawan, harga terlalu jauh dari oracle, serta batas posisi dan batas *open interest* (jumlah semua posisi terbuka di pasar itu). Lab ini tidak memeriksanya. Itulah sebabnya hasil tetap harus dilihat, sesudah pemeriksaan yang rapi sekalipun.
+
+### Lab 1: `ActionEncoder`
+
+Kontrak ini menyusun payload dan tidak mengirim apa pun. Sintaks yang kamu perlukan:
+
+- **`enum`** diberi nomor mulai dari 0, sesuai urutan penulisannya. `uint8(x)` mengubahnya menjadi angka. Cocokkan nomor itu dengan yang diminta HyperCore.
+- **`a > b ? a : b`** sama dengan `a if a > b else b` di Python. Syaratnya di depan.
+- **`%`** memberi sisa pembagian, dan `10 ** n` memberi pangkat.
+- **`return;`** mengakhiri fungsi yang tidak mengembalikan nilai.
+- **`SafeCast`** dari modul 12: `x.toUint64()` revert kalau angkanya tidak muat.
+
+`price8` dan `size8` adalah angka manusia x 10^8. Aturannya:
+
+1. `frame` menyambung versi, nomor aksi 3 byte, dan field.
+2. `usdClassTransfer` menyusun aksi 7. Masukannya jumlah spot dengan 8 desimal.
+3. `spotSend` menyusun aksi 6.
+4. `assetId` memberi index untuk perp, dan index ditambah 10000 untuk spot.
+5. `cancelByCloid` menyusun aksi 11.
+6. `checkTickAndLot` menolak ukuran nol atau di luar lot dengan `BadLot`, dan harga nol atau di luar tick dengan `BadTick`.
+7. `limitOrder` menyusun aksi 1 sesudah memanggil aturan 6. Angka yang tidak muat di `uint64` harus revert.
+
+| Tes | Yang diperiksa |
+|---|---|
+| `test_kerangka` | aturan 1 |
+| `test_usd_class_transfer`, `test_spot_send`, `test_batal_dengan_cloid` | aturan 2 sampai 5 |
+| `test_tick_dan_lot_sah`, `test_tick_dan_lot_ditolak` | aturan 6, dari dua arah |
+| `test_order_perp_beli` | payload pesanan ETH dari mainnet |
+| `test_order_spot_jual`, `test_order_tutup_posisi` | asset ID spot, ALO, GTC, reduce-only, cloid besar |
+| `test_order_memakai_pemeriksaan` | harga atau ukuran buruk tidak pernah menjadi payload |
+
+`test_tick_dan_lot_sah` sudah hijau sebelum kamu menulis apa pun, karena pemeriksaan yang kosong menerima semuanya. Mulai dari `frame`, karena semua aksi memakainya. Pesan gagal menyebut field dan nomor byte yang keliru.
+
+<Lab client:only="react" id="13-tulis-ke-hypercore:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Sekarang rusak.** Sesudah semuanya hijau, coba satu per satu. Tebak dulu tes mana yang merah, lalu kembalikan.
+
+1. Kirim nomor `Tif` apa adanya, mulai dari 0.
+2. Hitung angka penting tanpa membuang nol di ekor.
+3. Ubah harga di `limitOrder` dengan `uint64(o.price8)`, bukan `SafeCast`.
+4. Kirim `spotWei` sebagai `ntl` tanpa mengubah desimalnya.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Ketiga tes order. IOC menjadi GTC, jadi sisa pesanan akan menetap di order book.
+2. `test_tick_dan_lot_sah`, `test_order_perp_beli`, dan `test_order_spot_jual`. Harga yang sah ikut ditolak, karena dalam satuan 10^8 hampir semua harga berekor nol.
+3. `test_order_memakai_pemeriksaan`. Angka yang terlalu besar terpotong menjadi harga lain, tanpa galat.
+4. `test_usd_class_transfer`. 30 USDC menjadi 3.000 USD.
+
+</details>
+
+---
+
+**Tempat yang bagus untuk berhenti.** `ActionEncoder` dipakai lagi di proyek akhir modul ini, dan editor menyimpannya di browser. Di hari berikutnya, mulai dengan menjelaskan tanpa membaca: apa isi 4 byte pertama payload, dan mengapa `bool` sesudahnya mengisi 32 byte?
+
+## 5. Kapan aksi dijalankan
+
+Payload-mu sudah benar. Kontrak mengirim aksi 7, lalu di baris berikutnya membaca saldo perp-nya lewat precompile.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: apa yang terbaca di baris itu?', pilihan: [
+    { teks: 'Saldo baru', alasan: 'Aksinya baru dijalankan sesudah blok EVM ini selesai.' },
+    { teks: 'Saldo lama, karena aksinya belum dijalankan', benar: true, alasan: 'Precompile memberi keadaan saat blok EVM dibangun. Apa pun yang dikirim di blok ini belum terlihat di dalamnya.' },
+    { teks: 'Nol, karena saldonya sedang diubah', alasan: 'Precompile tetap menjawab dengan keadaan saat blok dibangun. Tidak ada keadaan setengah jadi.' },
+  ] },
+]} />
+
+Menurut docs, urutannya begini. **L1** di docs Hyperliquid berarti chain Hyperliquid sendiri, tempat HyperCore dan HyperEVM berada.
+
+1. Blok L1 dijalankan.
+2. Blok EVM dijalankan, termasuk transaksimu.
+3. Transfer dari EVM ke Core diproses.
+4. Aksi CoreWriter masuk antrean, lalu dijalankan beberapa blok L1 kemudian.
+
+Penundaan di langkah 4 disengaja. Tanpa itu, orang bisa mengirim pesanan lewat HyperEVM untuk mendahului pesanan yang menunggu di mempool L1.
+
+Docs hanya menyebut "up to a few seconds", tanpa batas pasti. Pada 27 pesanan mainnet yang diukur untuk modul ini, jaraknya 338 sampai 505 milidetik dari timestamp blok EVM. Timestamp itu sendiri hanya teliti sampai 1 detik, jadi jangan menulis kontrak yang bergantung pada angka ini.
+
+Jalankan jalur gagal lebih dulu:
+
+<PerjalananAksi client:only="react" />
+
+Setiap aksi tampil dua kali di explorer L1: saat masuk antrean dan saat dijalankan. Galatnya hanya ada di sana. Orang bisa membacanya, kontrak tidak.
+
+## 6. Kirim, tunggu, periksa
+
+Kontrakmu mengirim aksi stake 30 HYPE. Tidak ada *callback*, yaitu panggilan balik dari HyperCore yang memberi tahu hasilnya. Bagaimana kontrak tahu aksinya berhasil?
+
+Satu-satunya petunjuk adalah saldo. Catat sebelum mengirim, lalu baca lagi di transaksi lain sesudahnya. Untuk stake, salah satu saldo yang berubah adalah `undelegated`: HYPE di akun staking yang belum diserahkan ke validator. Precompile `0x805` memberikannya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sepuluh detik sesudah stake dikirim, undelegated belum naik. Apa keputusan kontrak?', pilihan: [
+    { teks: 'Kirim lagi, karena yang pertama pasti hilang', alasan: 'Yang pertama mungkin masih antre. Kalau keduanya jalan, kontrak stake dua kali.' },
+    { teks: 'Catat gagal', alasan: 'Docs hanya menyebut "a few seconds", tanpa batas pasti. Belum terlihat tidak sama dengan gagal.' },
+    { teks: 'Tetap menunggu sampai tenggat', benar: true, alasan: 'Selama tenggat belum lewat, satu-satunya jawaban yang jujur adalah belum tahu.' },
+  ] },
+]} />
+
+Jadi ada tiga keadaan, bukan dua: **menunggu**, **berhasil**, dan **gagal**. Tenggatnya harus kamu pilih sendiri. Lab 2 memakai 60 detik. Itu pilihan kontrak lab, bukan angka dari Hyperliquid.
+
+**Tebak dulu** keputusan di setiap baris. `undelegated` sebelum mengirim adalah 0:
+
+| Saat diperiksa | `undelegated` |
+|---|---|
+| A. transaksi yang sama | 0 |
+| B. 2 detik kemudian | 30 |
+| C. 2 detik kemudian | 0 |
+| D. 60 detik kemudian | 0 |
+| E. besok | 30 |
+
+<details>
+<summary>Cek hasil</summary>
+
+| Baris | Keputusan |
+|---|---|
+| A | menunggu |
+| B | berhasil |
+| C | menunggu, belum tentu gagal |
+| D | gagal, boleh kirim lagi |
+| E | berhasil, walaupun tenggatnya sudah lama lewat |
+
+Baris E sering keliru. Tenggat hanya berarti "berhenti menunggu", jadi bukti diperiksa lebih dulu, baru waktunya.
+
+</details>
+
+Baris D juga tidak sempurna. Karena docs tidak memberi batas, aksi yang sudah dicatat gagal masih mungkin berjalan sesudahnya. Tenggat yang lebih panjang memperkecil risikonya, tetapi tidak menghapusnya.
+
+### Saldo mana yang menjadi bukti
+
+Di modul ini, saldo yang dipakai untuk menilai hasil disebut **saldo bukti**. Stake mengubah dua saldo: spot turun 30, dan `undelegated` naik 30.
+
+**Tebak dulu:** kontrak memakai turunnya spot. Sesaat sesudah stake dikirim, orang lain mengirim 30 HYPE ke spot kontrak. Apa yang dilihat kontrak?
+
+<details>
+<summary>Cek hasil</summary>
+
+Spot turun 30 lalu naik 30, jadi terlihat tidak berubah. Kontrak akan mencatat stake yang berhasil sebagai gagal.
+
+Siapa pun bisa mengirim ke spot kontrakmu. `undelegated` hanya berubah oleh aksi kontrak itu sendiri, jadi itulah buktinya. Pilih saldo yang hanya berubah oleh aksimu.
+
+</details>
+
+Dua hal lagi sebelum mengirim:
+
+- **Satu kiriman pada satu waktu.** Kalau dua stake berjalan bersamaan, kenaikan 30 bisa berasal dari yang mana saja.
+- **Periksa saldo yang bebas.** Saldo spot memuat **hold**, bagian yang tertahan pesanan terbuka. Yang bisa dipakai hanya `total - hold`.
+
+Di Python kamu akan menulis `while` dengan `sleep` dan batas waktu. Kontrak tidak bisa tidur atau bangun sendiri. Pemeriksaan berikutnya harus berupa transaksi baru, biasanya dari **keeper**, yaitu program di luar chain yang memanggil kontrak secara berkala.
+
+## 7. Menyeberang ke Core dan kembali
+
+Kontrakmu mengirim 1,00000000123 HYPE dari EVM ke Core. **Tebak dulu:** berapa yang tiba, dan ke mana sisanya?
+
+<details>
+<summary>Cek hasil</summary>
+
+Di EVM jumlahnya `1000000001230000000` wei. HYPE di Core hanya punya 8 desimal, jadi satu satuan Core sama dengan 10^10 wei:
+
+```text
+1000000001230000000 // 10**10 = 100000000     tiba sebagai 1 HYPE
+1000000001230000000 %  10**10 = 1230000000    dibakar
+```
+
+Nilainya kecil, tetapi catatan kontrak menjadi tidak cocok. Tolak saja jumlah yang tidak habis dibagi.
+
+</details>
+
+Penyeberangan memakai **alamat sistem**, alamat khusus milik setiap token. Byte pertamanya `0x20`, lalu nol, dan nomor token di ujung. HYPE pengecualian, karena alamatnya `0x2222222222222222222222222222222222222222`.
+
+**Coba:** tulis alamat sistem untuk token nomor 200.
+
+<details>
+<summary>Cek hasil</summary>
+
+```python
+print(f"0x20{200:038x}")
+# 0x20000000000000000000000000000000000000c8
+```
+
+</details>
+
+| Uang | EVM ke Core | Core ke EVM |
+|---|---|---|
+| HYPE | kirim HYPE ke `0x2222…2222` | aksi 13 ke `0x2222…2222` |
+| Token tertaut, yaitu token Core yang punya kontrak ERC-20 | `transfer` ke alamat sistemnya | aksi 13 ke alamat sistem yang sama |
+| USDC | lewat kontrak khusus, dibahas di bawah | aksi 13 ke `0x2000…0000` |
+
+Yang menerima di sisi lain adalah alamat yang sama dengan pengirimnya. HyperCore tidak memeriksa apakah alamat sistem punya cukup token untuk membayar, dan kontrak ERC-20 yang tertaut boleh berisi kode apa pun. Jadi token yang tidak kamu kenal tidak otomatis aman.
+
+**Kapan tibanya?** Docs bertentangan. Satu halaman menulis bahwa transfer EVM ke Core diproses di blok L1 yang sama, langsung sesudah blok EVM. Halaman lain menulis bahwa transfer menunggu blok EVM berikutnya, minimal 400 milidetik kemudian. Kode yang memeriksa bukti benar di kedua keadaan.
+
+### Pulang ke EVM
+
+HYPE kembali lewat transaksi sistem tanpa data, jadi kontrak **wajib** punya `receive()`. Batas gasnya 30.000, terlihat di satu contoh mainnet. Sesudah biaya dasar transaksi, sisanya sekitar 9.000. `receive()` yang menulis slot storage baru gagal dengan gas sebanyak itu. Biarkan `receive()` kosong.
+
+Perjalanan pulang juga berbiaya: 200 ribu gas pada base fee blok berikutnya. Untuk token selain HYPE, kontrak perlu menyimpan sedikit HYPE di Core. Tanpa itu, transfernya gagal.
+
+### USDC punya pintu sendiri
+
+USDC masuk ke Core lewat `CoreDepositWallet` milik Circle, di `0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24`. Caranya seperti `approve` dan `transferFrom` di modul 6:
+
+```solidity
+usdc.approve(address(wallet), amount);
+wallet.deposit(amount, type(uint32).max); // max berarti spot, 0 berarti perp
+```
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrak memanggil transfer USDC langsung ke alamat CoreDepositWallet, tanpa deposit. Apa yang terjadi?', pilihan: [
+    { teks: 'Uangnya terjebak di kontrak itu', benar: true, alasan: 'Menurut docs Circle, transfer langsung tidak dihitung sebagai deposit, dan uangnya tidak bisa diambil lagi.' },
+    { teks: 'Uangnya masuk ke spot Core, seperti token lain', alasan: 'Token lain memang cukup dengan transfer ke alamat sistemnya. USDC tidak memakai cara itu.' },
+    { teks: 'Revert', alasan: 'Bagi kontrak USDC, itu transfer biasa ke sebuah alamat. Tidak ada yang menolaknya.' },
+  ] },
+]} />
+
+Akun Core yang belum ada juga membawa masalah. Kode `CoreDepositWallet` memotong 1 USDC kalau penerimanya belum punya akun Core. Menurut docs Circle, biaya itu baru dikenakan kemudian, di aksi keluar pertama. Keduanya bertentangan, jadi jangan menulis hitungan yang bergantung pada salah satunya. Aktifkan akun kontrak lebih dulu: deployer mengirim sedikit token ke alamat kontrak di Core. Transaksi pertama ke akun baru itu dikenai biaya 1 token quote, yaitu token pembayar seperti USDC.
+
+USDC dari chain lain dianjurkan masuk lewat **CCTP**, cara Circle memindahkan USDC antar chain: USDC dibakar di chain asal, lalu dicetak di chain tujuan. Menurut docs Circle, HyperEVM adalah domain 19 (nomor chain versi CCTP), dan ada layanan penerusan yang langsung mengisi akun Core dengan biaya 0,20 USDC. Bridge lama lewat Arbitrum sudah tidak dianjurkan.
+
+## 8. Uang yang sedang di jalan
+
+Kontrak punya 100 HYPE di EVM, lalu mengirim 10 ke Core. Di blok yang sama, seseorang bertanya: berapa HYPE milik kontrak ini?
+
+Di EVM ada 90. Di Core terlihat 0. Yang 10 tidak terlihat di mana pun, padahal tetap milik kontrak. Maka kontrak menyimpan catatan kiriman, dan menambahkannya ke total.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sesaat kemudian, 10 HYPE itu sudah terlihat di Core. Di EVM ada 90, dan catatan kirimannya belum dihapus. Berapa totalnya?', pilihan: [
+    { teks: '110 HYPE', alasan: 'Yang 10 dihitung dua kali: sekali dari Core, sekali dari catatan.' },
+    { teks: '100 HYPE', benar: true, alasan: '90 di EVM dan 10 di Core. Catatannya masih ada, tetapi uangnya tidak lagi di jalan.' },
+    { teks: '90 HYPE', alasan: 'Yang ada di Core juga milik kontrak.' },
+  ] },
+]} />
+
+Bandingkan dua cara menghitung yang salah dengan total yang benar:
+
+| Saat | EVM | Core | Catatan | EVM + Core | Selalu tambah catatan | Benar |
+|---|---|---|---|---|---|---|
+| sebelum | 100 | 0 | tidak ada | 100 | 100 | 100 |
+| sesudah kirim, blok sama | 90 | 0 | 10 | **90** | 100 | 100 |
+| tiba, belum diperiksa | 90 | 10 | 10 | 100 | **110** | 100 |
+| sesudah diperiksa | 90 | 10 | tidak ada | 100 | 100 | 100 |
+
+Uang di jalan ditambahkan hanya selama **belum terlihat** di Core, bukan selama catatannya masih ada.
+
+Cara ini punya batas. Kalau orang lain mengirim HYPE ke akun Core kontrak tepat saat kirimanmu berjalan, kontrak bisa mengira kirimannya sudah tiba. Totalnya kurang paling banyak sebesar kiriman orang itu, dan benar lagi begitu kirimanmu tiba.
+
+### Staking di Core
+
+Modul 3 sudah menjelaskan staking dari sisi pengguna. Dari kontrak, jalurnya begini:
+
+| Aksi | Dari | Ke | Waktu |
+|---|---|---|---|
+| 4 | spot | `undelegated` | langsung saat dijalankan |
+| 3 | `undelegated` | validator, atau kembali | delegasi terkunci 1 hari |
+| 5 | `undelegated` | antrean tarik, lalu spot | 7 hari, paling banyak 5 penarikan menunggu |
+
+Precompile `0x805` memberi jumlah di ketiga tempat staking: didelegasikan, `undelegated`, dan antrean. Uangnya tidak pernah meninggalkan Core, jadi stake dan unstake tidak menambah apa pun ke uang di jalan.
+
+### Lab 2: `StakeDesk`
+
+Kontrak milik satu orang yang memindahkan HYPE-nya sendiri: EVM ke spot, ke staking, lalu ke antrean tarik. Aksi 3 tidak dikerjakan di sini.
+
+Sintaks barunya satu: **`delete x`** mengembalikan variabel ke nilai awalnya. Untuk struct, semua field menjadi nol. Ini berbeda dari `del x` di Python, yang menghapus namanya.
+
+Aturannya, dengan nomor yang sama seperti di kode:
+
+1. **`bridge`** mengirim HYPE ke `0x2222…2222`. Nol dan jumlah yang bukan kelipatan 10^10 wei ditolak dengan `BadAmount`.
+2. **`stake`** memakai aksi 4 dan **`unstake`** aksi 5. Jumlah nol ditolak dengan `BadAmount`, dan saldo bebas yang kurang ditolak dengan `NotEnough`.
+3. **`settle`** boleh dipanggil siapa saja. Kalau buktinya ada, hasilnya `true`. Kalau belum ada, revert dengan `StillWaiting` sebelum 60 detik, dan sesudahnya hasilnya `false`. Bridge tidak pernah dianggap gagal karena waktu, sebab uangnya sudah meninggalkan EVM.
+4. **`totalHype`** menjumlahkan semuanya dengan 18 desimal: EVM, semua tempat di Core, dan bridge yang belum terlihat.
+
+Untuk `bridge`, `stake`, dan `unstake` berlaku juga: hanya pemilik, akun Core harus sudah ada (`NoCoreAccount`), dan tidak boleh ada kiriman lain yang menunggu (`Busy`).
+
+| Kelompok tes | Yang diperiksa |
+|---|---|
+| `test_menyeberang` dan tiga tes bridge lain | sisa desimal, total di setiap titik, bridge yang terlambat, antrean staking yang cair di tengah jalan |
+| `test_stake_…` dan `test_unstake_…` | payload, berhasil, dan gagal |
+| `test_berhasil_walau_diperiksa_terlambat`, `test_kiriman_orang_lain_tidak_menutupi_hasil` | urutan pemeriksaan dan pilihan saldo bukti |
+| `test_satu_kiriman_pada_satu_waktu`, `test_periksa_saldo_sebelum_mengirim`, `test_akun_core_belum_ada`, `test_akses` | penolakan sebelum mengirim |
+| `test_total_menghitung_semua_tempat` | total saat uangnya tersebar |
+
+Di web tidak ada HyperCore sungguhan. Bagian bawah file tes berisi Core tiruan yang membaca event `RawAction`, menjalankannya kemudian, dan membuang aksi yang salah tanpa galat. Bacalah kalau kamu ingin melihat perilaku Core dalam Solidity.
+
+Semua tes merah di awal. Mulai dari `_start` dan `bridge`. Sebelum menulis `_evidence`, tentukan di kertas saldo bukti untuk setiap jenis kiriman.
+
+<Lab client:only="react" id="13-tulis-ke-hypercore:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Sekarang rusak.** Sesudah semuanya hijau, coba satu per satu. Tebak dulu tes mana yang merah, lalu kembalikan.
+
+1. Di `settle`, selalu anggap kirimannya berhasil.
+2. Di `totalHype`, tambahkan bridge selama catatannya masih ada, tanpa melihat apakah sudah tiba.
+3. Untuk bridge, pakai saldo spot saja sebagai bukti.
+4. Biarkan bridge menjadi gagal sesudah 60 detik, seperti stake.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Semua tes yang memeriksa `StillWaiting`: stake, unstake, dan bridge. Hasilnya diumumkan sebelum ada yang terjadi di Core.
+2. `test_menyeberang`. Totalnya menjadi 110 saat uangnya sudah tiba.
+3. `test_antrean_staking_cair_saat_bridge`. Spot naik karena antrean staking cair, dan kontrak mengira bridge-nya tiba.
+4. `test_bridge_lama_tetap_milik_kita`. Uang yang masih di jalan hilang dari catatan.
+
+</details>
+
+---
+
+**Tempat yang bagus untuk berhenti.** Di hari berikutnya, mulai dengan menjelaskan tanpa membaca: mengapa bukti diperiksa sebelum tenggat, dan mengapa bridge tidak punya tenggat?
+
+## 9. Siapa yang memegang akun Core ini
+
+Kembali ke `ActionSender` di bagian 1. Pilih Budi, lalu panggil `sendUsdClassTransfer`. Berhasil juga, dan `user` di event tetap alamat kontrak. Siapa pun yang bisa memicu `sendRawAction` memegang akun Core kontrak itu.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Fungsi retry() mengirim ulang aksi terakhir, dan boleh dipanggil siapa saja. Apa bahayanya?', pilihan: [
+    { teks: 'Aksinya bisa berjalan dua kali, karena yang pertama mungkin hanya terlambat', benar: true, alasan: 'Dua aksi yang sama memindahkan uang dua kali. Periksa bukti dulu, dan batasi siapa yang boleh mengirim ulang.' },
+    { teks: 'Tidak ada, karena aksinya sama persis', alasan: 'Dua aksi yang sama tetap dua perintah. Keduanya bisa dijalankan.' },
+    { teks: 'Gas pemilik bisa habis', alasan: 'Gas dibayar oleh pemanggilnya, bukan oleh pemilik kontrak.' },
+  ] },
+]} />
+
+| Risiko | Yang terjadi | Yang dilakukan |
+|---|---|---|
+| Fungsi terbuka ke `sendRawAction` | Pemanggil menguasai akun Core | Beri akses, dan jangan menerima `bytes` mentah dari luar |
+| Aksi 9, mendaftarkan API wallet, yaitu kunci kedua untuk akun itu | Alamat yang didaftarkan bisa memperdagangkan akun tanpa lewat kontrak | Sediakan hanya kalau memang tujuannya, dengan akses paling ketat |
+| Pemanggil menahan gas | CoreWriter butuh sekitar 28.000 gas. Kalau `try` atau `call` menelan kegagalannya, aksi hilang dan sisa fungsi tetap jalan | Biarkan revert |
+| Aksi diulang | Yang terlambat dan yang baru sama-sama jalan | Periksa bukti dulu. Untuk pesanan, pakai `cloid` |
+| Saldo bukti diisi orang | Hasil terbaca keliru | Pilih saldo yang tidak bisa diubah orang lain |
+| Tidak ada jalan pulang | Tanpa aksi 6 atau 13, uang tertinggal di Core. Tanpa aksi 10 atau 11 (batal dengan nomor pesanan atau cloid), pesanan tidak bisa dibatalkan | Tulis jalan keluarnya sebelum jalan masuknya |
+| Akun belum aktif | Aksi pertama hilang | Periksa `0x810` sebelum mengirim |
+
+Baris terakhir punya jebakan. Menurut docs, akun harus sudah ada **sebelum** blok EVM dibangun. Transfer yang membuat akun itu di blok yang sama tidak menolong.
+
+### Proyek: uji payload-mu ke CoreWriter asli
+
+Kamu melanjutkan `C:\web3\hypejar` dari modul 8. Fork berjalan di laptopmu, jadi tidak ada wallet, private key, atau transaksi yang dikirim ke mainnet. Kalau sedang tanpa internet, baca "Cek hasil"-nya saja.
+
+Fork hanya menjalankan sisi EVM. HyperCore tidak ikut, jadi aksinya tidak pernah dijalankan dan saldo Core tidak pernah berubah. Yang diuji adalah payload, event, dan gas.
+
+#### Siapkan
+
+`ActionEncoder` memakai OpenZeppelin, dan proyekmu belum memilikinya. Salin dari HyperLearn, supaya versinya sama dengan lab dan tidak perlu mengunduh:
+
+```powershell
+Set-Location C:\web3\hypejar
+New-Item -ItemType Directory lib\openzeppelin-contracts
+Copy-Item -Recurse "C:\1. MLDL Project\HyperLearn\node_modules\@openzeppelin\contracts" lib\openzeppelin-contracts\
+New-Item src\ActionEncoder.sol
+New-Item fork\CoreWriter.fork.t.sol
+```
+
+Tempel jawaban lab 1 milikmu ke `src\ActionEncoder.sol`. Lalu buka `foundry.toml` dan tambahkan dua baris. Yang pertama di bawah `libs = ["lib"]`, di bagian `[profile.default]`:
+
+```toml
+remappings = ["@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]
+```
+
+Yang kedua di bawah `test = "fork"`, di bagian `[profile.fork]`:
+
+```toml
+isolate = false
+```
+
+`remappings` memberi tahu Foundry letak folder untuk awalan `import` itu. `isolate = false` membuat semua panggilan di satu tes dihitung sebagai satu transaksi, supaya gas yang terukur adalah biaya panggilannya saja.
+
+#### Tulis lima tes
+
+Mulai dari kerangka ini di `fork\CoreWriter.fork.t.sol`:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import {Test, Vm} from "forge-std/Test.sol";
+import {ActionEncoder, Order, Tif} from "../src/ActionEncoder.sol";
+
+interface ICoreWriter {
+    function sendRawAction(bytes calldata data) external;
+}
+
+contract CoreWriterForkTest is Test {
+    ICoreWriter constant CORE_WRITER = ICoreWriter(0x3333333333333333333333333333333333333333);
+
+    function setUp() public {
+        vm.createSelectFork("hyperevm");
+    }
+}
+```
+
+`vm.createSelectFork` membuat fork dari alamat `hyperevm` di `foundry.toml`. Untuk memeriksa event, panggil `vm.recordLogs()` sebelum aksinya, lalu `Vm.Log[] memory l = vm.getRecordedLogs()` sesudahnya. Setiap log punya `topics` dan `data`:
+
+- `topics[0]` adalah hash tanda tangan event, misalnya `keccak256("RawAction(address,bytes)")`.
+- `topics[1]` dan seterusnya berisi parameter `indexed`, masing-masing 32 byte.
+- `data` berisi sisanya, dalam bentuk `abi.encode`.
+
+Tesnya:
+
+1. CoreWriter menerbitkan payload pesanan ETH dari bagian 2 tanpa mengubahnya, dan `user` adalah kontrak tes. Catat gasnya dengan `gasleft()` sebelum dan sesudah. Cetak angkanya sesudah `getRecordedLogs()`, karena `emit` dari tesmu ikut terekam.
+2. Payload kosong diterima. Catat juga gasnya.
+3. Panggilan lewat `.call{gas: 20_000}` memberi `ok` = false, dan tesnya tetap jalan sesudah itu.
+4. `0x2222…2222` menerima 1 HYPE dan menerbitkan `Received(address,uint256)`.
+5. Dengan 9.000 gas, `receive()` yang kosong berhasil, dan `receive()` yang menulis storage gagal. Buat dua kontrak kecil untuk ini.
+
+**Tebak dulu** gas untuk tes 1 dan 2, lalu jalankan:
+
+```powershell
+$env:FOUNDRY_PROFILE = 'fork'
+forge test --match-path "fork/CoreWriter*" -vv
+Remove-Item Env:FOUNDRY_PROFILE
+```
+
+Kalau muncul "No tests found", profil `fork` belum aktif. Kalau muncul `HTTP error 429`, tunggu satu menit, karena RPC publik membatasi jumlah permintaan.
+
+<details>
+<summary>Cek hasil</summary>
+
+Lima lulus. Gasnya sekitar 30.000 untuk pesanan dan 28.000 untuk payload kosong. Jadi hampir semua biayanya berasal dari gas yang sengaja dibakar CoreWriter, bukan dari isi payload.
+
+</details>
+
+<details>
+<summary>Jawaban lengkap</summary>
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import {Test, Vm} from "forge-std/Test.sol";
+import {ActionEncoder, Order, Tif} from "../src/ActionEncoder.sol";
+
+interface ICoreWriter {
+    function sendRawAction(bytes calldata data) external;
+}
+
+contract MahalReceive {
+    uint256 public n;
+    receive() external payable { n = 1; }
+}
+
+contract MurahReceive {
+    receive() external payable {}
+}
+
+contract CoreWriterForkTest is Test {
+    ICoreWriter constant CORE_WRITER = ICoreWriter(0x3333333333333333333333333333333333333333);
+
+    function setUp() public {
+        vm.createSelectFork("hyperevm");
+    }
+
+    function test_corewriter_asli_menerbitkan_payload_kita() public {
+        bytes memory p = new ActionEncoder().limitOrder(Order(false, 1, true, 1583_10000000, 1430000, 4, false, Tif.Ioc, 72135));
+        vm.recordLogs();
+        uint256 g = gasleft();
+        CORE_WRITER.sendRawAction(p);
+        g -= gasleft();
+        Vm.Log[] memory l = vm.getRecordedLogs();
+        emit log_named_uint("gas panggilan", g);
+        assertEq(l.length, 1);
+        assertEq(l[0].topics[0], keccak256("RawAction(address,bytes)"));
+        assertEq(l[0].topics[1], bytes32(uint256(uint160(address(this)))));
+        assertEq(abi.decode(l[0].data, (bytes)), p);
+    }
+
+    function test_isi_kosong_juga_diterima() public {
+        uint256 g = gasleft();
+        CORE_WRITER.sendRawAction("");
+        emit log_named_uint("gas kosong", g - gasleft());
+    }
+
+    function test_gas_kurang_dan_success_diabaikan() public {
+        (bool ok,) = address(CORE_WRITER).call{gas: 20_000}(abi.encodeCall(ICoreWriter.sendRawAction, ("")));
+        assertFalse(ok);
+    }
+
+    function test_hype_ke_sistem() public {
+        vm.recordLogs();
+        (bool ok,) = 0x2222222222222222222222222222222222222222.call{value: 1 ether}("");
+        assertTrue(ok);
+        assertEq(vm.getRecordedLogs()[0].topics[0], keccak256("Received(address,uint256)"));
+    }
+
+    function test_receive_9000_gas() public {
+        (bool ok,) = address(new MahalReceive()).call{value: 1, gas: 9_000}("");
+        assertFalse(ok);
+        (ok,) = address(new MurahReceive()).call{value: 1, gas: 9_000}("");
+        assertTrue(ok);
+    }
+}
+```
+
+</details>
+
+#### Rusakkan
+
+Tebak dulu, jalankan, lalu kembalikan:
+
+1. Ganti `20_000` di tes 3 menjadi `40_000`.
+2. Hapus baris `isolate = false` dari `foundry.toml`, lalu lihat lagi gasnya.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Tes 3 gagal, karena 40.000 gas cukup untuk CoreWriter. Selisih antara aksi terkirim dan aksi hilang hanya gas yang dipilih pemanggil.
+2. Semua tetap lulus, tetapi gasnya naik menjadi sekitar 53.000 dan 49.000. Setiap panggilan sekarang dihitung sebagai transaksi sendiri, termasuk biaya dasarnya.
+
+</details>
+
+## Tiga hal yang perlu diingat
+
+1. **Transaksi yang berhasil hanya berarti event-nya terbit.** CoreWriter tidak memeriksa payload, dan HyperCore tidak mengabari kontrak.
+2. **Periksa bukti dulu, baru tenggat.** Pilih saldo yang hanya berubah oleh aksimu, dan jangan mengirim ulang sebelum kiriman pertama selesai dinilai.
+3. **Uang di jalan tetap milikmu.** Hitung selama belum terlihat di Core, dan berhenti menghitungnya begitu terlihat.
+
+Di modul 14 kamu mengirim aksi ke HyperCore dari Python, langsung lewat API-nya, tanpa kontrak.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="13-tulis-ke-hypercore:1" tanya="Bagaimana kontrak mengirim pesanan ke HyperCore?" poin={[
+  'Memanggil sendRawAction di CoreWriter, alamat 0x3333…3333.',
+  'Payload: versi 1 byte, nomor aksi 3 byte big-endian, lalu field dengan abi.encode.',
+  'Harga dan ukuran memakai angka manusia x 10^8, dan asset ID spot ditambah 10000.',
+  'CoreWriter hanya menerbitkan event. HyperCore menjalankannya kemudian.',
+]} />
+
+<Wawancara client:only="react" id="13-tulis-ke-hypercore:2" tanya="Transaksinya berhasil, tetapi pesanannya tidak ada. Apa yang kamu periksa?" poin={[
+  'Status EVM tidak berkata apa-apa tentang hasil di Core.',
+  'Decode event-nya: versi, nomor aksi, asset ID, dan skala angkanya.',
+  'Periksa akun Core, saldo, tick dan lot, minimum 10 dolar, dan jarak harga dari oracle.',
+  'Cari aksinya di explorer L1, karena galatnya tercatat di sana.',
+]} />
+
+<Wawancara client:only="react" id="13-tulis-ke-hypercore:3" tanya="Mengapa aksi CoreWriter ditunda?" poin={[
+  'Supaya HyperEVM tidak menjadi jalan yang lebih cepat daripada mempool L1.',
+  'Docs menyebut sampai beberapa detik, tanpa batas pasti.',
+  'Akibatnya, kontrak tidak bisa memakai hasilnya di transaksi yang sama.',
+]} />
+
+<Wawancara client:only="react" id="13-tulis-ke-hypercore:4" tanya="Bagaimana kontrak tahu aksinya gagal?" poin={[
+  'Tidak ada callback. Simpan saldo sebelum mengirim, lalu baca precompile di blok sesudahnya.',
+  'Periksa bukti dulu, baru tenggat. Tenggatnya pilihan kontrak.',
+  'Pilih saldo yang tidak bisa diubah orang lain.',
+  'Bridge tidak dianggap gagal karena waktu, sebab uangnya sudah meninggalkan EVM.',
+]} />
+
+<Wawancara client:only="react" id="13-tulis-ke-hypercore:5" tanya="Vault memindahkan 10 HYPE ke Core, dan totalAssets turun 10 selama satu blok. Apa akibatnya, dan bagaimana memperbaikinya?" poin={[
+  'Harga share turun sesaat, jadi orang yang deposit saat itu mendapat share terlalu banyak.',
+  'Hitung uang di jalan sampai terlihat di Core, dan jangan sesudahnya.',
+  'Pilihan lain: tutup deposit dan penarikan selama ada kiriman.',
+]} />
+
+<Wawancara client:only="react" id="13-tulis-ke-hypercore:6" tanya="Review: sebuah kontrak punya execute(bytes) yang meneruskan isinya ke CoreWriter, dan bisa dipanggil keeper. Apa komentarmu?" poin={[
+  'Keeper menguasai seluruh akun Core milik kontrak.',
+  'Ia bisa mengirim uang keluar dengan aksi 6 atau 13, dan mendaftarkan API wallet dengan aksi 9.',
+  'Ganti dengan satu fungsi per aksi, masing-masing dengan batasnya sendiri.',
+]} />
+
+<Wawancara client:only="react" id="13-tulis-ke-hypercore:7" tanya="Apa yang harus ada sebelum kontrak mengirim uang pertamanya ke Core?" poin={[
+  'Akun Core yang sudah aktif, dan sedikit HYPE di Core untuk biaya.',
+  'Jalan pulang: aksi 13 atau 6, dan pembatalan kalau kontrak memasang pesanan.',
+  'receive() yang murah.',
+  'Tes untuk aksi yang gagal, bukan hanya yang berhasil.',
+]} />

@@ -33,7 +33,7 @@ contract ActionEncoder {
         // Tulis di sini.
     }
 
-    /// Aturan 2: aksi 7. spotWei memakai 8 desimal, field ntl memakai 6.
+    /// Aturan 2: aksi 7. spotWei memakai 8 desimal, field ntl memakai 6. Kelebihannya dibulatkan ke bawah.
     function usdClassTransfer(uint64 spotWei, bool toPerp) external pure returns (bytes memory) {
         // Tulis di sini.
     }

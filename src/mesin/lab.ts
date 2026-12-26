@@ -67,5 +67,7 @@ export async function jalankanLab(
     }
   }
   if (daftar.length === 0) throw new Error('Tes.sol tidak punya fungsi test...()');
-  return { terkompilasi: true, galat: hasil.galat, tes: daftar, lulus: daftar.every((t) => t.lulus) };
+  // Peringatan tentang tes.sol (misalnya ukurannya) bukan urusan pelajar.
+  const galat = hasil.galat.filter((g) => !g.pesan.includes('--> Tes.sol:'));
+  return { terkompilasi: true, galat, tes: daftar, lulus: daftar.every((t) => t.lulus) };
 }

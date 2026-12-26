@@ -373,7 +373,7 @@ Kontrak ini tidak punya uang dan tidak punya akun Core. Ketiga panggilannya teta
 
 ## Lab
 
-Dua lab: `lab/1-payload` dan `lab/2-kirim-periksa`. Id: `13-tulis-ke-hypercore:1` dan `13-tulis-ke-hypercore:2`. Draf lengkapnya, termasuk `petunjuk.md`, sudah ada di kedua folder itu dan belum ditinjau lead.
+Dua lab: `lab/1-payload` dan `lab/2-kirim-periksa`. Id: `13-tulis-ke-hypercore:1` dan `13-tulis-ke-hypercore:2`. Keduanya sudah lengkap, termasuk `petunjuk.md`, dan sudah ditinjau lead.
 
 ### Lab 1: `ActionEncoder` (bagian 4)
 
@@ -390,6 +390,8 @@ Dua lab: `lab/1-payload` dan `lab/2-kirim-periksa`. Id: `13-tulis-ke-hypercore:1
 7. `limitOrder(Order)`: aksi 1. Memanggil aturan 6. Angka yang tidak muat `uint64` harus revert.
 
 **Tes berurutan (10):** `test_kerangka`, `test_usd_class_transfer`, `test_spot_send`, `test_batal_dengan_cloid`, `test_tick_dan_lot_sah`, `test_tick_dan_lot_ditolak`, `test_order_perp_beli` (payload mainnet di atas), `test_order_spot_jual`, `test_order_tutup_posisi`, `test_order_memakai_pemeriksaan`. `awal.sol` memberi 9 gagal: `test_tick_dan_lot_sah` hijau karena pemeriksaan kosong menerima semuanya.
+
+Ditambah sesudah uji pemula (2026-12-27): delapan salah lagi, yaitu harga kecil atau besar yang lolos dari angka penting, order spot yang diperiksa dengan batas perp, reduce-only tanpa pemeriksaan, `ntl` yang terpotong atau dibulatkan ke atas, serta cloid dan index yang terpotong di aksi 11.
 
 Pesan gagal menyebut byte atau field, misalnya "30 USDC ke perp: field ntl (byte 4 sampai 35) berisi 3000000000, seharusnya 30000000".
 
@@ -461,6 +463,8 @@ Kontrak milik satu orang yang memindahkan HYPE-nya sendiri: EVM ke spot Core, ke
 | `tanpa-cek-akun` | `test_akun_core_belum_ada` |
 | `stake-tanpa-akses`, `unstake-tanpa-akses`, `settle-khusus-pemilik` | `test_akses` |
 | `tanpa-receive` | semua tes |
+
+Ditambah sesudah uji pemula: hasil transfer bridge diabaikan, bridge dianggap tiba karena kenaikan berapa pun, stake atau unstake seluruh saldo ditolak, `unstake(0)` diterima, dan batas 61 detik.
 
 `benar-bukti-antrean` (unstake dibuktikan dari naiknya antrean) dan `benar-library-manual` harus lulus.
 
@@ -559,24 +563,23 @@ Batasnya: tidak ada `vm.roll`, jadi yang maju hanya waktu. Di forge lokal tanpa 
 
 ## Keputusan lead dan yang belum pasti
 
-Perlu diputuskan lead:
+Diputuskan lead (2026-12-27):
 
-- Lab 2 mengajarkan menghitung uang di jalan, yang juga dibutuhkan `HypeVault`. Lab ini tidak memuat share, deposit orang lain, oracle, atau order, jadi vault-nya tetap pekerjaan pelajar.
-- Penjelajah di bagian 1 memperlihatkan bentuk kepala payload sebelum lab 1.
+- Brief dan kedua lab diterima. Lab 2 tetap menghitung uang di jalan. Jangan menambah share, deposit orang lain, oracle, atau order.
+- Penjelajah di bagian 1 memakai `berisiJawaban`.
+- Tiga baris USDC dari docs Circle ditulis di pelajaran sebagai "menurut docs Circle".
 
 ### Sudah dijalankan (2026-12-27)
 
 - Lab 1 di mesin web: solusi dan 2 varian benar lulus, 31 varian salah tertangkap. Gas paling besar 160.193.
 - Lab 2 di mesin web: solusi dan 2 varian benar lulus, 30 varian salah tertangkap. Gas paling besar 504.221.
+- Kedua lab lewat vitest di repo: 71 tes lulus.
 - Ketiga panggilan Penjelajah, lewat mesin yang sama dari Node.
 - Proyek fork: 5 dari 5 lulus di fork mainnet blok 54960400.
 
 ### Belum dijalankan
 
-- Kedua lab lewat vitest dan `npm run cek`, karena filenya belum ada di repo.
-- Kedua visual. Yang diperiksa hanya angkanya.
-- Penjelajah di browser.
-- Proyek fork di dalam proyek Foundry modul 8. Yang dijalankan adalah proyek terpisah.
+- Pembaca layar, dan browser selain Edge.
 
 ### Belum pasti
 

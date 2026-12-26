@@ -1,0 +1,69 @@
+/* Visual modul 13. Huruf terkecil 0.875rem (14 piksel). */
+.v13-akar { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.45; min-width: 0; }
+/* Kelas ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman. */
+.v13-akar.v13-akar :is(p, ul, ol, h3) { max-width: none; margin: 0; overflow-wrap: anywhere; }
+.v13-akar.v13-akar :is(p, fieldset, ol, aside, table, .v13-form, .v13-nav, .v13-byte, .v13-rel):not(:first-child) { margin-top: var(--j2); }
+.v13-akar.v13-akar :is([role='status'], .v13-kabar):empty { margin: 0; }
+.v13-akar.v13-akar h3 { font-size: 1rem; margin-top: var(--j2); }
+.v13-akar.v13-akar h3 + * { margin-top: var(--j1); }
+.v13-akar small { font-size: 0.875rem; color: var(--tinta-pudar); }
+.v13-akar code { font-size: 1em; }
+
+.v13-akar fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.v13-akar legend { float: left; width: 100%; padding: 0; font: 600 1rem/1.35 var(--huruf-judul); }
+.v13-akar label { display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; cursor: pointer; }
+.v13-akar input[type='radio'] { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+.v13-akar button { min-height: 2.75rem; padding: 0.3rem 0.8rem; font-size: 1rem; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); cursor: pointer; }
+.v13-akar button[aria-disabled='true'] { color: var(--tinta-pudar); border: 1px dashed var(--tinta-pudar); cursor: not-allowed; }
+.v13-akar fieldset.v13-tebak { margin-top: var(--j2); padding: 0.5rem 0.75rem; background: var(--latar); border-left: 4px solid var(--sorot); }
+.v13-akar .v13-kabar p { margin-top: var(--j1); padding-left: 0.6rem; border-left: 4px solid var(--beli); }
+
+.v13-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--j1) var(--j2); }
+.v13-akar .v13-isian { flex-direction: column; align-items: flex-start; gap: 0.2rem; max-width: 100%; font: 600 1rem var(--huruf-judul); cursor: default; }
+.v13-isian :is(input, select) { width: 12rem; max-width: 100%; min-height: 2.75rem; padding: 0 0.5rem; font: 1rem var(--huruf-kode); color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); }
+.v13-isian select { width: auto; min-width: 12rem; }
+.v13-isian input[aria-invalid='true'] { border: 3px dashed var(--jual); }
+.v13-galat { width: 12rem; max-width: 100%; color: var(--jual); font: 0.875rem/1.35 var(--huruf-isi); }
+.v13-awas { margin-top: var(--j2); padding: 0.5rem 0.75rem; border: 3px dashed var(--jual); }
+.v13-akar.v13-akar .v13-awas p { margin: 0; }
+
+.v13-panjang { font: 700 1.125rem var(--huruf-judul); }
+.v13-nama { padding-left: 1.5rem; }
+.v13-hex { font: 0.875rem/1.6 var(--huruf-kode); word-break: break-all; }
+.v13-nol { color: var(--tinta-pudar); }
+.v13-byte { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.v13-akar .v13-byte button { max-width: 100%; padding: 0.2rem 0.3rem; font: 0.875rem/1.5 var(--huruf-kode); text-align: left; word-break: break-all; border-color: var(--garis); }
+.v13-akar button[aria-pressed='true'] { border: 3px solid var(--tinta); background: color-mix(in srgb, var(--sorot) 45%, var(--permukaan)); text-decoration: underline; }
+.v13-baris { padding: 0; list-style: none; }
+.v13-baris li { padding: var(--j1) 0 var(--j1) 0.5rem; border-top: 1px solid var(--garis); border-left: 4px solid transparent; }
+.v13-baris li.v13-sorot { border-left-color: var(--tinta); background: color-mix(in srgb, var(--sorot) 20%, transparent); }
+.v13-akar.v13-akar .v13-baris p { margin-top: 0.25rem; }
+.v13-akar fieldset.v13-sakelar { padding-top: var(--j1); border-top: 1px solid var(--garis); }
+.v13-varian { margin-top: var(--j2); padding: 0.5rem 0.75rem; border: 2px solid var(--tinta); }
+.v13-akar.v13-akar .v13-varian > p:first-child { margin: 0; }
+.v13-varian ol { padding: 0; list-style: none; }
+.v13-varian li { display: flex; flex-direction: column; padding: 0.25rem 0 0.25rem 0.5rem; border-left: 4px solid var(--garis); }
+.v13-varian li.v13-berubah { border-left: 4px dashed var(--jual); }
+
+.v13-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--j1) var(--j2); }
+.v13-rel { height: 0.6rem; background: var(--garis); }
+.v13-rel span { display: block; width: calc(100% / 6); height: 100%; background: var(--tinta); transition: transform 0.35s ease; }
+.v13-akar table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.875rem; }
+.v13-akar.v13-akar table { margin-top: var(--j1); }
+.v13-akar caption { caption-side: bottom; padding-top: var(--j1); text-align: left; color: var(--tinta-pudar); }
+.v13-akar :is(th, td) { padding: 0.4rem 0.3rem; text-align: left; vertical-align: top; border: 1px solid var(--garis); overflow-wrap: anywhere; }
+.v13-akar th { font-family: var(--huruf-judul); }
+.v13-akar thead th:first-child { width: 7rem; }
+.v13-akar :is(th, td).v13-kini { border: 3px solid var(--tinta); background: color-mix(in srgb, var(--sorot) 25%, transparent); }
+.v13-akar td.v13-ditolak { border-style: dashed; border-width: 3px; border-color: var(--jual); }
+
+.v13-suara { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.v13-akar.v13-akar p.v13-suara { margin: 0; }
+.v13-akar.v13-akar .v13-sederhana { padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+.v13-akar.v13-akar .v13-sederhana h3 { margin-top: 0; }
+.v13-sederhana ul { padding-left: 1.2rem; }
+/* Di layar sempit hanya kolom langkah sekarang yang tampil. Rel di atasnya menunjukkan posisinya. */
+@media (max-width: 52rem) {
+  .v13-waktu :is(th, td):not(:first-child):not(.v13-kini) { display: none; }
+}
+@media (max-width: 26rem) { .v13-akar { padding: 0.6rem; } }

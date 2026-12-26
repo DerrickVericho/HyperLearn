@@ -2,7 +2,7 @@
 pragma solidity ^0.8.28;
 
 import {Test, Vm} from "forge-std/Test.sol";
-import {ActionEncoder, Order, Tif} from "../ActionEncoder.sol";
+import {ActionEncoder, Order, Tif} from "../src/ActionEncoder.sol";
 
 interface ICoreWriter {
     function sendRawAction(bytes calldata data) external;
@@ -21,7 +21,7 @@ contract CoreWriterForkTest is Test {
     ICoreWriter constant CORE_WRITER = ICoreWriter(0x3333333333333333333333333333333333333333);
 
     function setUp() public {
-        vm.createSelectFork("https://rpc.hyperliquid.xyz/evm");
+        vm.createSelectFork("hyperevm");
     }
 
     function test_corewriter_asli_menerbitkan_payload_kita() public {

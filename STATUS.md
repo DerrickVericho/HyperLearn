@@ -22,8 +22,8 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 10 | DeFi umum | 3 | siap-dicoba |
 | 11 | HyperEVM | 4 | siap-dicoba |
 | 12 | Baca HyperCore | 4 | siap-dicoba |
-| 13 | Tulis ke HyperCore | 4 | brief |
-| 14 | API dan bot | 4 | antre |
+| 13 | Tulis ke HyperCore | 4 | siap-dicoba |
+| 14 | API dan bot | 4 | dibuat |
 | 15 | Frontend dApp | 5 | antre |
 | 16 | Proyek akhir | 5 | antre |
 | 17 | Masuk industri | 5 | antre |
