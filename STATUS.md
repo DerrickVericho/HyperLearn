@@ -1,8 +1,8 @@
 # Status
 
-**Fase sekarang:** Fase 3 selesai dibangun, yaitu Tahap 2 di kurikulum (modul 7-10). Berhenti di sini sampai pengguna meminta lanjut.
+**Fase sekarang:** Fase 4 pembangunan, yaitu Tahap 3 di kurikulum (modul 11-14). Fase 3 selesai dibangun.
 
-**Berikutnya:** Fase 4, mulai dari modul 11, lalu Fase 5. Setelah diminta lanjut, status `siap-dicoba` tidak menahan fase berikutnya.
+**Berikutnya:** modul 13 dan 14, sesudah pengguna memintanya. Lalu Fase 5, yaitu Tahap 4 (modul 15-17). `siap-dicoba` tidak menahan fase berikutnya.
 
 ## Modul
 
@@ -20,9 +20,9 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 8 | Pindah ke Foundry | 3 | siap-dicoba |
 | 9 | Keamanan | 3 | siap-dicoba |
 | 10 | DeFi umum | 3 | siap-dicoba |
-| 11 | HyperEVM | 4 | antre |
-| 12 | Baca HyperCore | 4 | antre |
-| 13 | Tulis ke HyperCore | 4 | antre |
+| 11 | HyperEVM | 4 | dibuat |
+| 12 | Baca HyperCore | 4 | siap-dicoba |
+| 13 | Tulis ke HyperCore | 4 | brief |
 | 14 | API dan bot | 4 | antre |
 | 15 | Frontend dApp | 5 | antre |
 | 16 | Proyek akhir | 5 | antre |
@@ -43,11 +43,14 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 ## Belum beres
 
 - `npm audit` melaporkan 9 kerentanan di paket turunan (alat baris perintah solc dan alat build). Perbaikan otomatisnya menurunkan solc ke 0.8.36. Web hanya jalan lokal, jadi dibiarkan dan dicek lagi tiap fase.
-- Simulator baru meniru oracle (`0x807`) dan nomor blok L1 (`0x809`). Precompile lain dan CoreWriter ditambah saat modulnya dibuat.
+- Mesin lab meniru semua read precompile (`0x800` sampai `0x814`) dan memasang CoreWriter asli. Aksi CoreWriter hanya menerbitkan event, tidak mengubah saldo.
 
 ## Titik lanjut (2026-12-26)
 
-- **Berhenti di sini.** Pengguna meminta pengerjaan sampai Tahap 2 selesai (2026-12-26). Jangan mulai modul 11 sebelum diminta.
+- **Berhenti sesudah modul 12** (permintaan pengguna, 2026-12-27). Jangan mulai modul 13 sebelum diminta.
+- **Modul 11:** sedang diuji pemula.
+- **Modul 12:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: `forge install`, browser selain Edge, dan pembaca layar.
+- **Modul 13:** risetnya sudah selesai dan belum ditinjau lead. Drafnya dilanjutkan dari `src/modules/13-tulis-ke-hypercore/brief.md`.
 - **Modul 1:** siap dicoba. Temuan penguji sudah diperbaiki. Modul 13 nanti memuat bagian singkat CCTP.
 - **Modul 5:** siap dicoba. Satu temuan kecil dibiarkan: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
 - **Modul 6:** siap dicoba. Temuan penguji sudah diperbaiki.

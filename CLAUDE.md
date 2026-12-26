@@ -20,7 +20,7 @@ Baca `STATUS.md` di awal sesi. Kurikulum: `rencana-belajar-hyperliquid.md`. Cara
 Impor dari `../../komponen/`. Selalu pakai `client:only="react"`, karena klik sebelum hidrasi akan hilang. Contoh pemakaian semuanya ada di `src/modules/00-uji-mesin/pelajaran.mdx`.
 
 - `<Lab id awal tes petunjuk />`: editor dan tes. File `.sol` dan `petunjuk.md` diimpor dengan `?raw`. `id` harus unik, misalnya `04-solidity-untuk-python:1`.
-- `<Penjelajah kode kontrak args? tampilkanSlot? utama? berisiJawaban? />`: deploy kontrak contoh, panggil fungsinya sebagai Ani, Budi, atau Citra, lihat storage, saldo, dan event. Isian angka menerima `2 ether` dan `7 days`. Tombol kirim HYPE langsung muncul kalau ada `receive()`, dan tombol majukan waktu kalau kode memakai `block.timestamp`. `utama={['setor']}` menampilkan fungsi itu saja dan melipat sisanya. `berisiJawaban` melipat kode yang memuat jawaban lab.
+- `<Penjelajah kode kontrak args? tampilkanSlot? utama? berisiJawaban? potret? />`: deploy kontrak contoh, panggil fungsinya sebagai Ani, Budi, atau Citra, lihat storage, saldo, dan event. Isian angka menerima `2 ether` dan `7 days`. Tombol kirim HYPE langsung muncul kalau ada `receive()`, dan tombol majukan waktu kalau kode memakai `block.timestamp`. `utama={['setor']}` menampilkan fungsi itu saja dan melipat sisanya. `berisiJawaban` melipat kode yang memuat jawaban lab. `potret` membuat precompile menjawab dengan rekaman mainnet.
 - `<Penelusur kode kontrak panggilan={[{ fungsi, args?, dari?, tebak? }]} siapkan? args? abiDari? tanpaSumber? ringkas? />`: jalankan panggilan opcode demi opcode, dengan kode, stack, memory, storage, dan gas. Optimizer-nya menyala (`runs` 200), sedangkan Lab dan Penjelajah tidak. `tebak` menahan tombol maju sebelum kartu yang disebut di `sebelum`. `ringkas` melipat pencocokan selector.
 - `<Kuis soal={[{ tanya, pilihan: [{ teks, benar?, alasan }] }]} />`: pilihan ganda. Juga dipakai untuk "tebak dulu".
 - `<Wawancara id tanya poin />`: pertanyaan terbuka. Poin jawaban terbuka setelah pelajar menulis.
@@ -31,7 +31,7 @@ Lab bisa satu (`lab/tes.sol`) atau bertahap (`lab/1-nama/tes.sol`). Setiap folde
 
 ## Mesin untuk `tes.sol`
 
-Cheatcode Foundry yang tersedia: `vm.warp`, `vm.recordLogs`, `vm.getRecordedLogs`. Waktu mulai 1798156800 (2026-12-25 00:00 UTC). WHYPE asli terpasang di `0x5555555555555555555555555555555555555555`. `import {...} from "@openzeppelin/contracts/..."` bisa dipakai di lab dan Penjelajah untuk folder `access`, `interfaces`, `token`, dan `utils`. Contoh pemakaiannya ada di `tes/mesin.test.ts`.
+Cheatcode Foundry yang tersedia: `vm.warp`, `vm.recordLogs`, `vm.getRecordedLogs`, serta `vm.mockCall`, `vm.mockCallRevert`, dan `vm.clearMockedCalls` untuk precompile `0x800` sampai `0x814` saja. Precompile yang gagal menghabiskan semua gas yang diberikan, seperti di mainnet. CoreWriter asli terpasang, tetapi aksinya hanya menerbitkan event. Waktu mulai 1798156800 (2026-12-25 00:00 UTC). WHYPE asli terpasang di `0x5555555555555555555555555555555555555555`. `import {...} from "@openzeppelin/contracts/..."` bisa dipakai di lab dan Penjelajah untuk folder `access`, `interfaces`, `token`, dan `utils`. Contoh pemakaiannya ada di `tes/mesin.test.ts`.
 
 ## Hemat konteks
 

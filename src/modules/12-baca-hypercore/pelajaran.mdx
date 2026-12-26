@@ -1,0 +1,802 @@
+---
+judul: Baca HyperCore
+ringkasan: Membaca harga dan jumlah token HyperCore dari kontrak, dengan desimal dan nomor aset yang benar, lalu mengujinya terhadap mainnet.
+tahap: 3
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Penjelajah from '../../komponen/Penjelajah.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import HexKeHarga from './visual/HexKeHarga';
+import pembaca from './contoh/PrecompileReader.sol?raw';
+import awal1 from './lab/1-harga/awal.sol?raw';
+import tes1 from './lab/1-harga/tes.sol?raw';
+import petunjuk1 from './lab/1-harga/petunjuk.md?raw';
+import awal2 from './lab/2-pindah/awal.sol?raw';
+import tes2 from './lab/2-pindah/tes.sol?raw';
+import petunjuk2 from './lab/2-pindah/petunjuk.md?raw';
+
+Kontrakmu butuh harga BTC. Di modul 10, harga dikirim ke chain oleh pihak lain. Di HyperEVM, kontrak bisa bertanya langsung ke HyperCore.
+
+Bertanyanya mudah. Yang sulit adalah tahu kapan jawabannya salah. Nomor aset yang keliru dan desimal yang keliru tetap memberi angka, tanpa error.
+
+| Bagian | Isi |
+|---|---|
+| 1 sampai 6 | Satu harga, dari hex sampai kontrak `CoreReader`. Lab 1 |
+| 7 sampai 10 | Waktu, pilihan harga, jumlah token, dan banyak aset. Lab 2 |
+| 11 dan 12 | Pengujian, lalu proyek fork di laptopmu |
+
+Halaman ini bisa dipelajari tanpa internet. Semua angkanya rekaman mainnet dari 26 Desember 2026 pukul 19:39 UTC, blok EVM 54957651, kecuali disebut lain.
+
+## 1. Tanya oracle dari Python
+
+Sebelum menulis Solidity, lihat dulu jawaban mentahnya. Simpan sebagai `oracle.py` di folder mana pun, lalu jalankan `python oracle.py`:
+
+```python
+import json, urllib.request
+
+RPC = "https://rpc.hyperliquid.xyz/evm"
+
+def read(precompile: int, index: int) -> bytes:
+    call = {"to": f"0x{precompile:040x}", "data": f"0x{index:064x}"}
+    body = {"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [call, "latest"]}
+    req = urllib.request.Request(RPC, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    answer = json.load(urllib.request.urlopen(req, timeout=10))
+    if "error" in answer:
+        raise RuntimeError(answer["error"]["message"])
+    return bytes.fromhex(answer["result"][2:])
+
+raw = int.from_bytes(read(0x807, 0), "big")
+print(raw)
+```
+
+`eth_call` sudah kamu pakai di modul 1: membaca tanpa membuat transaksi. Alamat `0x0000...0807` menjawab harga oracle, dan data 32 byte berisi nol berarti aset nomor 0, yaitu BTC. Skrip ini hanya membaca dan tidak butuh wallet.
+
+<details>
+<summary>Cek hasil</summary>
+
+Rekamannya:
+
+```text
+494620
+```
+
+Angkamu akan berbeda, karena harganya bergerak.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: jawabannya 494620. Berapa harga BTC?', pilihan: [
+    { teks: '494.620 dolar', alasan: 'Ini menganggap angka mentah sudah berupa dolar. Kontrak menyimpan bilangan bulat, jadi biasanya ada skala.' },
+    { teks: '49,4620 dolar, karena API sering memakai 4 desimal', alasan: 'Empat desimal hanya kebiasaan di tempat lain. Tidak ada yang menyebutnya di jawaban ini.' },
+    { teks: 'Belum bisa dipastikan', benar: true, alasan: 'Skalanya belum kita tahu, dan jawabannya tidak menyebutkannya. Bagian 3 mencarinya.' },
+  ] },
+]} />
+
+**Coba rusakkan.** Ganti `read(0x807, 0)` menjadi `read(0x807, 99999)`, nomor aset yang tidak ada. Tebak: angka nol, atau error?
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+RuntimeError: EVM error: PrecompileError
+```
+
+Error. Nomor yang tidak ada ditolak. Nanti kamu akan melihat bahwa penolakan ini mahal kalau terjadi di dalam kontrak.
+
+</details>
+
+## 2. Alamat yang menjawab tanpa kontrak
+
+Di modul 7 kamu menolak alamat tanpa bytecode dengan memeriksa `alamat.code.length`. Wajar kalau kamu ingin memasang pemeriksaan yang sama di depan oracle. Hasilnya: kontrakmu menolak oracle yang sehat, selalu.
+
+Di `0x...0807` memang tidak ada bytecode. Yang menjawab adalah program node itu sendiri. Alamat seperti ini disebut **precompile**. Ethereum memakainya untuk operasi kriptografi. HyperEVM juga memakainya untuk membaca HyperCore.
+
+Bayangkan fungsi bawaan Python yang ditulis dalam C: bisa dipanggil, tetapi tidak ada kode Python yang bisa dibuka. Batas perbandingannya: `len` punya nama, sedangkan precompile hanya punya alamat dan bentuk input.
+
+Karena tidak ada kontrak, tidak ada juga pemilihan fungsi. Satu alamat hanya melakukan satu hal, jadi selector dari modul 7 tidak dikirim:
+
+| | Fungsi kontrak biasa | Precompile |
+|---|---|---|
+| Yang dikirim | 4 byte selector + 32 byte argumen | 32 byte argumen |
+| Di Solidity | `abi.encodeCall(...)` | `abi.encode(uint32(0))` |
+
+`abi.encode` menyusun nilai menjadi kelipatan 32 byte, seperti di modul 7. Saudaranya, `abi.encodePacked`, merapatkan nilai tanpa mengisi nol, jadi `uint32(0)` hanya menjadi 4 byte.
+
+**Tebak dulu:** apa jawaban oracle kalau nol yang kamu kirim hanya 4 byte? Coba dari Python. Kembalikan dulu 99999 menjadi 0, lalu ganti `{index:064x}` di fungsi `read` menjadi `{index:08x}`.
+
+<details>
+<summary>Cek hasil</summary>
+
+`PrecompileError` lagi. Input yang kurang dari 32 byte ditolak, walaupun angkanya sama-sama nol. Kembalikan `064x` sebelum lanjut.
+
+Mengirim selector juga ditolak. Precompile membaca 32 byte pertama sebagai nomor aset, dan selector di depan membuat nomornya raksasa.
+
+</details>
+
+Di Solidity alamatnya ditulis `address(0x807)`, artinya angka itu diubah menjadi alamat 20 byte. Modul ini memakai tujuh precompile:
+
+| Alamat | Nama di docs | Jawabannya |
+|---|---|---|
+| `0x806` | `markPx` | Mark price perp |
+| `0x807` | `oraclePx` | Oracle price perp |
+| `0x808` | `spotPx` | Harga satu pasangan spot |
+| `0x80a` | `perpAssetInfo` | Nama dan aturan satu perp |
+| `0x80b` | `spotInfo` | Dua token di satu pasangan spot |
+| `0x80c` | `tokenInfo` | Desimal dan alamat ERC-20 satu token |
+| `0x80e` | `bbo` | Harga beli dan jual terbaik |
+
+<details>
+<summary>Daftar lengkap, untuk dirujuk nanti</summary>
+
+Tipe dan nama berasal dari `L1Read.sol`, lampiran [docs Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore) (dicek 27 Desember 2026). `/ 10^6` berarti angka mentahnya dibagi 1.000.000. Istilah yang belum dibahas boleh dilewati.
+
+| Alamat | Fungsi | Isi dan satuan |
+|---|---|---|
+| `0x800` | `position(address, uint16 perp)` | Posisi perp. Ukuran / 10^szDecimals, nilai masuk / 10^6 |
+| `0x801` | `spotBalance(address, uint64 token)` | Saldo spot / 10^weiDecimals |
+| `0x802` | `userVaultEquity(user, vault)` | Bagian di vault. Hanya menurut docs |
+| `0x803` | `withdrawable(address)` | Yang bisa ditarik, dolar / 10^6 |
+| `0x804` | `delegations(address)` | Daftar delegasi stake, HYPE / 10^8 |
+| `0x805` | `delegatorSummary(address)` | Ringkasan stake, HYPE / 10^8 |
+| `0x806` | `markPx(uint32 perp)` | / 10^(6 - szDecimals) |
+| `0x807` | `oraclePx(uint32 perp)` | / 10^(6 - szDecimals) |
+| `0x808` | `spotPx(uint32 spot)` | / 10^(8 - szDecimals token dasar) |
+| `0x809` | `l1BlockNumber()` | Nomor blok HyperCore |
+| `0x80a` | `perpAssetInfo(uint32 perp)` | Lihat bagian 6 |
+| `0x80b` | `spotInfo(uint32 spot)` | Nama, lalu token dasar dan token quote |
+| `0x80c` | `tokenInfo(uint32 token)` | Lihat lab 1 |
+| `0x80d` | `tokenSupply(uint32 token)` | Jumlah beredar / 10^weiDecimals |
+| `0x80e` | `bbo(uint32 asset)` | Sama dengan harga perp atau spot |
+| `0x80f` | `accountMarginSummary(uint32 dex, address)` | Ringkasan margin, dolar / 10^6 |
+| `0x810` | `coreUserExists(address)` | Apakah akun ada di HyperCore |
+| `0x811` | `borrowLendUserState(address, uint64 token)` | Pinjaman satu akun. Hanya menurut docs |
+| `0x812` | `borrowLendReserveState(uint64 token)` | Keadaan pasar pinjaman satu token |
+| `0x813` | `position2(address, uint32 perp)` | Seperti `0x800`, untuk nomor di atas 65.535 |
+| `0x814` | `outcomeStatus(uint32 outcome)` | Status satu pasar outcome |
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Dalam code review kamu menemukan require(address(0x807).code.length > 0) sebelum membaca oracle. Apa masalahnya?', pilihan: [
+    { teks: 'Pemeriksaannya boros gas', alasan: 'Ada biayanya, tetapi bukan itu masalahnya.' },
+    { teks: 'Kontrak akan selalu menolak', benar: true, alasan: 'Precompile tidak punya bytecode, jadi panjangnya 0 walaupun ia menjawab dengan benar.' },
+    { teks: 'Alamatnya tidak ada di jaringan, jadi panggilan berikutnya juga gagal', alasan: 'Alamatnya menjawab. Skrip Python tadi buktinya.' },
+  ] },
+]} />
+
+## 3. Dari hex ke harga
+
+Kamu punya 494620 dan belum tahu artinya. Petunjuknya ada di modul 2: harga perp punya paling banyak `6 - szDecimals` desimal. HyperCore mengirim harga sebagai bilangan bulat dengan jumlah desimal sebanyak itu. `szDecimals` BTC adalah 5, jadi:
+
+```text
+0x078c1c = 494620
+494620 / 10^(6 - 5) = 49.462,0
+```
+
+Spot punya aturan sendiri, dengan angka 8. `szDecimals`-nya milik **token dasar**, yaitu token yang dibeli dan dijual. Token pembayarnya disebut **quote**. Untuk HYPE/USDC token dasarnya HYPE, dengan `szDecimals` 2:
+
+```text
+0x04296630 = 69822000
+69822000 / 10^(8 - 2) = 69,822
+```
+
+| | Pembagi | Asal `szDecimals` |
+|---|---|---|
+| Perp | `10^(6 - szDecimals)` | `0x80a`, untuk perp itu |
+| Spot | `10^(8 - szDecimals)` | `0x80c`, untuk token dasarnya |
+
+BTC di bawah ini terbuka sebagai contoh. Pilih ETH dan tebak dulu. Sesudah itu aset lain dan dua sakelar kesalahan ikut terbuka. Nyalakan keduanya bergantian, dan cari harga salah yang masih terlihat masuk akal.
+
+<HexKeHarga client:only="react" />
+
+<details>
+<summary>Cek hasil sakelar kesalahan</summary>
+
+Pilih SOL perp, lalu pakai `szDecimals` 5. Hasilnya 60.265, padahal seharusnya 60,265. Angka itu wajar untuk BTC, jadi orang yang membaca log sepintas tidak akan curiga.
+
+BTC dengan `szDecimals` 5 tetap benar, tetapi hanya kebetulan. Kode yang menulis 5 langsung akan lulus kalau tesnya cuma memakai BTC.
+
+</details>
+
+### Tanpa pecahan
+
+Solidity tidak punya `float`. Kontrak di lab 1 menyimpan harga dengan 8 desimal, artinya harga dikali 10^8, sama seperti feed ETH/USD Chainlink di modul 10. Harga BTC 49.462 disimpan sebagai 4.946.200.000.000. Visual tadi menampilkannya di langkah terakhir.
+
+**Kerjakan di kertas.** Dari angka mentah ke angka 8 desimal, ada satu pembagian dan satu perkalian. Gabungkan menjadi **satu perkalian**, tanpa pembagian. Berapa pengalinya untuk BTC, ETH (`szDecimals` 4), dan DOGE (`szDecimals` 0)? Berapa untuk HYPE spot (`szDecimals` 2)?
+
+<details>
+<summary>Cek hasil</summary>
+
+| Aset | Mentah | Pengali | 8 desimal |
+|---|---|---|---|
+| BTC perp | 494620 | 10.000.000 | 4.946.200.000.000 |
+| ETH perp | 158011 | 1.000.000 | 158.011.000.000 |
+| DOGE perp | 49195 | 100 | 4.919.500 |
+| HYPE spot | 69822000 | 100 | 6.982.200.000 |
+
+Tulis pengalinya sebagai pangkat 10, lalu cari hubungannya dengan `szDecimals`. Hubungan itu berbeda untuk perp dan spot, dan kamu memakainya di lab 1.
+
+Dengan perkalian saja tidak ada yang dibulatkan. Kalau membagi lebih dulu, pecahan ETH hilang: 1.580,11 menjadi 1.580.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'USOL adalah token spot yang mewakili SOL di Hyperliquid. Pasangan USOL/USDC menjawab 6022100. szDecimals token USOL adalah 3, sedangkan szDecimals SOL perp adalah 2. Berapa harganya?', pilihan: [
+    { teks: '6,0221', alasan: 'Ini memakai szDecimals milik SOL perp. Perp dan token spot punya nilai masing-masing.' },
+    { teks: '60,221', benar: true, alasan: '6022100 / 10^(8 - 3).' },
+    { teks: '6.022,1', alasan: 'Ini memakai rumus perp, 10^(6 - 3), untuk pasangan spot.' },
+  ] },
+]} />
+
+## 4. Empat nomor untuk satu aset
+
+Oracle meminta "nomor aset". Untuk HYPE di mainnet, ada empat nomor yang bisa kamu temukan di docs dan API:
+
+| Nama | HYPE mainnet | HYPE testnet | Yang dinomori |
+|---|---|---|---|
+| **Index perp** | 159 | 135 | Satu pasar perp |
+| **Index spot** | 107 | 1035 | Satu **pasangan** spot, di sini HYPE/USDC |
+| **Nomor token** | 150 | 1105 | Tokennya sendiri, apa pun pasangannya |
+| **Asset ID** | 159 dan 10107 | 135 dan 11035 | Semua pasar dalam satu deret. Perp memakai index perp, spot memakai 10000 + index spot |
+
+HYPE bisa muncul di beberapa pasangan. HYPE/USDC punya index spot 107, dan HYPE/USDT0 punya 207. Nomor tokennya sama-sama 150.
+
+Setiap precompile meminta nomor tertentu:
+
+| Precompile | Nomor yang diminta | Untuk HYPE |
+|---|---|---|
+| `0x806`, `0x807`, `0x80a` | Index perp | 159 |
+| `0x808`, `0x80b` | Index spot | 107 |
+| `0x80c` | Nomor token | 150 |
+| `0x80e` | Asset ID | 159 untuk perp, 10107 untuk spot |
+
+Di Python, salah nomor biasanya berakhir dengan `KeyError`. Di sini tidak, karena nomor yang salah sering milik aset lain.
+
+**Coba sekarang.** Di skrip, ganti `RPC` menjadi `https://rpc.hyperliquid-testnet.xyz/evm`, lalu baca oracle nomor 0 seperti tadi. Hitung harganya dengan rumus BTC.
+
+<details>
+<summary>Cek hasil</summary>
+
+Rekaman testnet 27 Desember 2026 memberi `602450`. Dengan rumus BTC harganya 60.245. Angkamu akan berbeda. Kembalikan alamat mainnet sesudahnya.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Hasil 60.245 itu keliru. Pada saat yang sama, oracle BTC di testnet 49.450,5. Apa penyebab yang paling mungkin?', pilihan: [
+    { teks: 'Precompile di testnet rusak', alasan: 'Ia menjawab benar untuk aset yang diminta.' },
+    { teks: 'Harga di testnet memang dibuat berbeda dari harga pasar', alasan: 'BTC testnet pada saat itu 49.450,5, jadi bukan itu sebabnya.' },
+    { teks: 'Di testnet, perp 0 bukan BTC', benar: true, alasan: 'Perp 0 di testnet adalah SOL dengan szDecimals 2, jadi harganya 60,245. Nomor aset berbeda antar jaringan.' },
+  ] },
+]} />
+
+Karena itu nama asetnya perlu dicocokkan. `0x80a` memberi nama perp, dan kamu bisa membacanya saat deploy atau di tes. Menyalin nomor dari jaringan lain tidak cukup.
+
+## 5. Memanggil dari Solidity
+
+Biasanya kontrak lain dipanggil lewat `interface`, seperti di modul 5. Untuk precompile cara itu gagal, karena compiler selalu menambahkan selector. Jadi kamu turun satu tingkat:
+
+```solidity
+(bool success, bytes memory answer) =
+    address(0x807).staticcall{gas: 50_000}(abi.encode(uint32(0)));
+```
+
+- **`staticcall`** mirip `call` dari modul 5, tetapi hanya boleh membaca. Kegagalannya tidak diteruskan sendiri. Kamu yang memeriksa `success`.
+- **`bytes memory answer`** adalah jawaban mentah, seperti `bytes` di Python.
+- **`{gas: 50_000}`** membatasi gas untuk panggilan ini. Garis bawahnya hanya pemisah ribuan, sama dengan Python.
+
+Contoh di bawah melaporkan jawaban apa adanya:
+
+- `success`: hasil `staticcall` ke precompile
+- `answerLength`: panjang jawaban dalam byte
+- `firstWord`: 32 byte pertama sebagai angka
+- `gasUsed`: gas yang terpakai, dihitung dengan `gasleft()`, yang memberi sisa gas saat ini. Kontraknya memanggilnya sebelum dan sesudah, lalu menghitung selisihnya
+
+Baca nilai `success`-nya, bukan kata "berhasil" di depan hasil. Kata itu tentang panggilanmu ke kontrak contoh, yang memang selalu berhasil karena kegagalan precompile sudah ia tangkap.
+
+Fungsi `emptyAddress` memanggil `0x815`, satu nomor sesudah precompile terakhir. Di sana tidak ada apa-apa. Semua isian ditulis dalam desimal.
+
+**Tulis tebakanmu untuk langkah 2 sampai 5 sebelum menekan tombol:**
+
+1. `oraclePx` dengan 0, lalu 159. Dua-duanya berhasil.
+2. `spotPx` dengan 107, lalu 150. Nomor 150 adalah nomor token HYPE. Apa yang dijawab?
+3. `oraclePx` dengan 10107, lalu `bbo` dengan 10107.
+4. `oraclePx` dengan 99999. Berapa gas yang terpakai dari batas 50.000?
+5. `emptyAddress` dengan 0. Apakah `success` bernilai `true`?
+6. `codeLength`.
+
+<Penjelajah client:only="react" kode={pembaca} kontrak="PrecompileReader" potret />
+
+<details>
+<summary>Cek hasil</summary>
+
+| Panggilan | `success` | `answerLength` | `firstWord` | `gasUsed` |
+|---|---|---|---|---|
+| `oraclePx(0)` | true | 32 | 494620 | 3.721 |
+| `oraclePx(159)` | true | 32 | 698235 | 3.721 |
+| `spotPx(107)` | true | 32 | 69822000 | 3.721 |
+| `spotPx(150)` | true | 32 | 999800 | 3.721 |
+| `oraclePx(10107)` | true | 32 | 379790 | 3.721 |
+| `bbo(10107)` | true | 64 | 69822000 | 4.783 |
+| `oraclePx(99999)` | **false** | 0 | 0 | 50.540 |
+| `emptyAddress(0)` | **true** | 0 | 0 | 3.040 |
+
+`codeLength()` memberi 0.
+
+**`spotPx(150)`** menjawab 0,9998 dolar. Index spot 150 adalah USDE/USDC, sebuah stablecoin. Kontrak yang mengira ini harga HYPE akan menilainya 70 kali terlalu murah.
+
+**Nomor 10107** adalah dua pasar berbeda. Bagi `bbo`, itu asset ID HYPE/USDC. Bagi `oraclePx`, itu index perp milik dex HIP-3 dari modul 3, yaitu saham SOXL di harga 37,979. Index perp HIP-3 dihitung `nomor dex x 10000 + urutan`.
+
+**Nomor 99999** menghabiskan seluruh batas. Kelebihan 540 adalah biaya memanggil dan menyalin data di kontrak ini.
+
+</details>
+
+### Tiga keadaan yang harus dibedakan
+
+| Keadaan | `success` | Byte | Yang perlu diperiksa |
+|---|---|---|---|
+| **Gagal** | false | 0 | Nomor aset atau bentuk input |
+| **Kosong** | true | 0 | Alamat atau jaringan. Tidak ada yang menjawab |
+| **Nol** | true | 32 | Asetnya. Panggilan berhasil, tetapi harganya nol dan tidak boleh dipakai |
+
+Keadaan kosong sudah kamu temui di modul 8: `forge test` biasa menjawab `0x807` dengan 0 byte. Kalau dibiarkan, kode sesudahnya akan revert tanpa sebab yang jelas. Error buatanmu sendiri menyebut apa yang salah.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrakmu diuji dengan forge test tanpa fork. staticcall ke 0x807 memberi success = true. Apa artinya?', pilihan: [
+    { teks: 'Belum tentu ada jawaban', benar: true, alasan: 'Alamat kosong juga berhasil. Periksa panjang jawabannya.' },
+    { teks: 'Oracle berjalan, jadi harganya bisa langsung dipakai', alasan: 'Panggilan ke alamat kosong pun memberi true.' },
+    { teks: 'Harganya nol', alasan: 'Harga nol berarti ada 32 byte yang berisi nol. Di sini jawabannya 0 byte.' },
+  ] },
+]} />
+
+## 6. Jawaban yang berisi struct
+
+Rumus harga butuh `szDecimals`, dan itu ada di dalam jawaban `0x80a` bersama nama aset dan aturan lain. Tambahkan ini di akhir skrip Python:
+
+```python
+info = read(0x80a, 0)
+sz_decimals = int.from_bytes(info[96:128], "big")
+print(raw, sz_decimals, raw / 10 ** (6 - sz_decimals))
+```
+
+Pada 27 Desember 2026 hasilnya `494960 5 49496.0`.
+
+**Tebak dulu:** jawaban itu 256 byte. Mengapa `szDecimals` ada di byte 96 sampai 128?
+
+<details>
+<summary>Cek hasil</summary>
+
+Bagi jawabannya menjadi delapan bagian. Satu bagian 32 byte disebut **kata**:
+
+| Kata | Isi | Arti |
+|---|---|---|
+| 0 | `0x20` | Struct mulai di byte 32 |
+| 1 | `0xa0` | Teks `coin` mulai 160 byte sesudah awal struct |
+| 2 | `0x38` | `marginTableId` 56 |
+| 3 | `0x05` | `szDecimals` 5 |
+| 4 | `0x28` | `maxLeverage` 40 |
+| 5 | `0x00` | `onlyIsolated` false |
+| 6 | `0x03` | Panjang `coin`, 3 huruf |
+| 7 | `0x425443...` | "BTC" |
+
+Kata nomor 3 mulai di byte 3 x 32 = 96. Teks panjangnya tidak tetap, jadi ditaruh di belakang. Di depan hanya ada penunjuk ke tempatnya, yang disebut **offset**.
+
+</details>
+
+Di Solidity kamu tidak menghitung byte. Tulis bentuknya sebagai struct, lalu gunakan `abi.decode`:
+
+```solidity
+PerpAssetInfo memory info = abi.decode(answer, (PerpAssetInfo));
+uint64 number = abi.decode(otherAnswer, (uint64));
+```
+
+Argumen keduanya adalah tipe, selalu di dalam kurung. Mirip model Pydantic, tetapi datanya tidak memuat nama field. Kalau urutan atau tipe struct-mu berbeda dari yang dikirim, hasilnya bisa salah tanpa pesan yang membantu. Karena itu bentuknya disalin dari `L1Read.sol`.
+
+Dua struct lain di lab memuat array. `uint64[2] tokens` panjangnya tetap, jadi dibaca dengan `tokens[0]` dan `tokens[1]`. `uint64[] spots` panjangnya bebas.
+
+### Lab 1: `CoreReader`
+
+Tiga fungsi kamu tulis sendiri. Struct, alamat, dan error sudah ada. Harganya keluar dengan 8 desimal.
+
+1. **`_read`** memanggil precompile dengan `id`, 32 byte tanpa selector. `id` bertipe `uint256`, dan hasil `abi.encode`-nya sama dengan `uint32` untuk angka yang sama. Kalau gagal, revert dengan `ReadFailed(precompile, id)`. Kalau berhasil dengan 0 byte, revert dengan `EmptyAnswer(precompile, id)`. Fungsi ini `internal`, jadi hanya dipanggil dari dalam kontrak.
+2. **`perpPrice`** mengubah oracle price menjadi 8 desimal. Pakai pengali yang kamu temukan di bagian 3. `szDecimals`-nya dibaca dari chain.
+3. **`spotPrice`** melakukan hal yang sama untuk spot. Parameternya index spot. Kamu perlu nomor token dasarnya dulu, dari `tokens[0]` di `0x80b`, sebelum bisa membaca `szDecimals`.
+4. **Harga mentah nol** ditolak dengan `NoPrice(id)`, untuk perp dan spot.
+
+Baris `_read` menulis `returns (bytes memory answer)`. Variabel hasil yang diberi nama seperti itu sudah dideklarasikan, jadi cukup diisi. Isinya dikembalikan di akhir fungsi walaupun tidak ada `return`.
+
+| Aset | Panggilan | Hasil |
+|---|---|---|
+| BTC | `perpPrice(0)` | 4.946.200.000.000 |
+| ETH | `perpPrice(1)` | 158.011.000.000 |
+| SOL | `perpPrice(5)` | 6.026.500.000 |
+| DOGE | `perpPrice(12)` | 4.919.500 |
+| HYPE/USDC | `spotPrice(107)` | 6.982.200.000 |
+| PURR/USDC | `spotPrice(0)` | 7.591.700 |
+| UBTC/USDC | `spotPrice(142)` | 4.942.700.000.000 |
+| USOL/USDC | `spotPrice(156)` | 6.022.100.000 |
+
+Mulai dari `_read`, lalu `test_harga_perp_BTC`. Pada `test_precompile_kedua_gagal`, harganya terbaca tetapi precompile berikutnya menolak.
+
+<Lab client:only="react" id="12-baca-hypercore:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Sekarang rusak.** Sesudah semuanya hijau, coba satu per satu. Tebak dulu tes mana yang merah, lalu kembalikan.
+
+1. Di `perpPrice`, tulis 5 langsung sebagai pengganti `szDecimals`, dan hapus pembacaan `0x80a`.
+2. Tambahkan `require(precompile.code.length > 0);` di awal `_read`.
+3. Hapus pemeriksaan jawaban kosong.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. `test_harga_perp_aset_lain` gagal, karena ETH menjadi 10 kali lipat. `test_precompile_kedua_gagal` juga gagal, karena precompile kedua tidak pernah dipanggil. `test_harga_perp_BTC` tetap hijau. Itulah alasan mengapa tesnya memakai lebih dari satu aset.
+2. Kesembilan tes gagal. Precompile yang sehat ikut ditolak, dan tes yang menunggu error tertentu mendapat revert lain.
+3. Hanya `test_jawaban_kosong` yang gagal. Kodenya tetap revert, tetapi tanpa menyebut sebabnya.
+
+</details>
+
+---
+
+**Tempat yang bagus untuk berhenti.** `CoreReader` dipakai lagi di proyek akhir modul ini, dan editor menyimpannya di browser. Di hari berikutnya, mulai dengan menjelaskan tanpa membaca: mengapa `spotPx(150)` bukan harga HYPE, dan apa beda gagal, kosong, dan nol.
+
+## 7. Kapan harga itu diambil
+
+Kamu mensimulasikan transaksi pada harga 49.462. Saat transaksinya berjalan, harganya lain. Kapan sebenarnya harga itu diambil?
+
+Menurut [docs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interaction-timings), urutannya seperti ini:
+
+1. Blok L1 dibangun.
+2. Blok EVM dibangun. Kontrak membaca keadaan HyperCore pada titik ini.
+3. Transfer dari EVM ke HyperCore diproses.
+4. Aksi yang dikirim kontrak lewat CoreWriter diproses. Ini bahan modul 13.
+
+Jadi harganya dibekukan untuk satu blok EVM, dan aksi yang dikirim kontrak di blok itu belum terlihat.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Dua transaksi di blok EVM yang sama membaca oracle BTC. Yang satu pertama di blok, yang lain terakhir. Apa yang mereka lihat?', pilihan: [
+    { teks: 'Yang terakhir melihat harga yang lebih baru', alasan: 'Keadaan HyperCore dibekukan saat blok EVM dibangun.' },
+    { teks: 'Angka yang sama', benar: true, alasan: 'Keduanya membaca keadaan yang sama. Ini kesimpulan dari urutan di docs.' },
+    { teks: 'Tergantung harga gas yang dibayar masing-masing', alasan: 'Harga gas memengaruhi urutan transaksi, bukan harga oracle.' },
+  ] },
+]} />
+
+Tiga akibatnya:
+
+- **Terima batas dari pemanggil**, misalnya harga terburuk yang ia mau, seperti `minAmountOut` di modul 10.
+- **Umur harga tidak diketahui.** Tidak ada `updatedAt` seperti di feed modul 9. Nomor blok dari `0x809` terus naik walaupun satu harga diam, jadi bukan penggantinya.
+- **Harga lama tidak bisa dibaca ulang.** `eth_call` ke blok lama di RPC resmi tetap memberi harga sekarang.
+
+## 8. Harga mana untuk apa
+
+BTC punya oracle price dan mark price. UBTC, token spot yang mewakili BTC, punya harga dan antrean order sendiri. Pilih menurut pertanyaanmu:
+
+| Harga | Menjawab | Kelemahan |
+|---|---|---|
+| Oracle `0x807` | Berapa harga acuannya di banyak bursa? | Diperbarui sekitar tiap 3 detik |
+| Mark `0x806` | Pada harga berapa Hyperliquid menghitung margin? | Bisa berbeda dari harga token yang kamu simpan |
+| Spot `0x808` | Berapa harga pasangan ini di Hyperliquid? | Pasar tipis bisa digeser, dan harganya bisa diam |
+| BBO `0x80e` | Berapa pembeli dan penjual terbaik sekarang? | Tanpa jumlah, dan ordernya bisa ditarik |
+
+**BBO** singkatan dari best bid and offer. Contoh harga diam: HYPE/USDT0 tetap 69,974, sementara tengah antara bid dan ask-nya 69,8585.
+
+Transaksi EVM tidak bisa menggeser harga ini lalu membacanya di transaksi yang sama, jadi serangan flash loan dari modul 9 tidak berlaku langsung. Order di pasar tipis **sebelum** blok EVM masih bisa.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Mengapa oracle HYPE perlu dinilai berbeda dari oracle BTC?', pilihan: [
+    { teks: 'HYPE tidak punya perp, jadi oracle-nya selalu diambil dari harga spot', alasan: 'Punya, dengan index perp 159.' },
+    { teks: 'szDecimals keduanya berbeda, jadi sumber harganya juga berbeda', alasan: 'Itu mengubah skala angka, bukan asal harganya.' },
+    { teks: 'Harganya bisa berasal dari pasar Hyperliquid sendiri', benar: true, alasan: 'Menurut docs, bursa luar tidak dipakai untuk HYPE sampai likuiditasnya cukup. Untuk BTC, harga spot Hyperliquid tidak dipakai.' },
+  ] },
+]} />
+
+**Pikirkan:** pasar pinjaman menerima UBTC sebagai jaminan. Oracle atau spot?
+
+<details>
+<summary>Bahan pertimbangan</summary>
+
+Oracle BTC tidak turun kalau UBTC lepas dari harga BTC. Spot UBTC turun, tetapi pasarnya lebih kecil. Salah satu pilihan: pakai yang lebih rendah, dan berhenti kalau selisihnya melewati batas. Tidak ada satu jawaban benar.
+
+</details>
+
+## 9. Jumlah token punya desimal sendiri
+
+Kontrakmu memegang 1 HYPE, yaitu 10^18 wei. Di HyperCore, 1 HYPE yang sama adalah 100.000.000 satuan, karena di sana HYPE punya 8 desimal. Kalau dua angka itu tertukar, jumlahnya meleset 10 miliar kali.
+
+`szDecimals` tidak dipakai di sini. Ia mengatur harga dan ukuran order. Jumlah token memakai dua angka lain dari `0x80c`:
+
+- **`weiDecimals`**: desimal token di HyperCore.
+- **`evmExtraWeiDecimals`**: desimal ERC-20 dikurangi `weiDecimals`. Di bawah kita sebut *extra*.
+
+| Token | `weiDecimals` | Extra | Desimal ERC-20 |
+|---|---|---|---|
+| UETH | 9 | 9 | 18 |
+| USOL | 8 | 1 | 9 |
+| UBTC | 10 | -2 | 8 |
+| USDT0 | 8 | -2 | 6 |
+
+Extra UBTC negatif: ERC-20-nya lebih kasar daripada Core.
+
+**Hitung di kertas:**
+
+1. 2 UETH di ERC-20 adalah 2 x 10^18. Berapa satuan Core?
+2. 0,5 UBTC di ERC-20 adalah 50.000.000. Berapa satuan Core?
+3. 1.234.567.895 satuan ERC-20 USOL. Berapa satuan Core, dan berapa yang tersisa?
+4. 12.345 satuan Core UBTC. Berapa satuan ERC-20, dan berapa yang tersisa?
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Dibagi 10^9: 2.000.000.000.
+2. **Dikali** 10^2: 5.000.000.000.
+3. Dibagi 10: 123.456.789, sisa 5.
+4. Dibagi 10^2: 123, sisa 45.
+
+Yang membagi bisa meninggalkan sisa. Yang mengali tidak.
+
+</details>
+
+Sisa yang terlalu kecil untuk satu satuan tujuan disebut **dust**. Menurut [docs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers), sisa saat pindah ke HyperCore dibakar. Jadi hitung sebelum mengirim.
+
+### Pengecualian HYPE
+
+Di mainnet, `tokenInfo(150)` menjawab `weiDecimals` 8 dan extra **0**. Di testnet, token HYPE menjawab 10.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Berapa extra yang kamu pakai untuk HYPE di mainnet?', pilihan: [
+    { teks: '10', benar: true, alasan: 'HYPE punya 18 desimal di EVM dan 8 di Core. Selisihnya 10, dan nilai itu harus ditulis khusus di kode.' },
+    { teks: '0, karena itu jawaban langsung dari chain', alasan: 'Dengan 0, 1 HYPE di EVM terbaca sebagai 10 miliar HYPE di Core.' },
+    { teks: '18', alasan: 'Itu desimal HYPE di EVM, bukan selisihnya.' },
+  ] },
+]} />
+
+### Dua konversi yang diam-diam salah
+
+`evmExtraWeiDecimals` bertipe **`int8`**: bilangan bulat dari -128 sampai 127. Pangkat butuh tipe tanpa tanda, jadi nilainya harus diubah. **Tebak dulu:** berapa `uint8(extra)` kalau `extra` bernilai -2?
+
+<details>
+<summary>Cek hasil</summary>
+
+```solidity
+int8 extra = -2;
+uint8(extra);   // 254, tanpa error
+uint8(-extra);  // 2
+```
+
+Bit-nya dibaca ulang sebagai angka positif. Balik tandanya dulu, baru ubah tipenya. Python tidak punya jebakan ini, karena `int` tidak punya ukuran.
+
+</details>
+
+Yang kedua sudah kamu lihat di modul 7: mengecilkan tipe memotong angka yang tidak muat. Jumlah di HyperCore bertipe `uint64`, sehingga `uint64(x)` bisa memotong. `SafeCast.toUint64(x)` dari OpenZeppelin akan revert kalau angkanya tidak muat.
+
+## 10. Membaca banyak aset sekaligus
+
+Dasbormu membaca sepuluh harga dalam satu panggilan. Aset ketiga sudah tidak ada. Berapa harga yang kamu dapat?
+
+Di modul 5, satu penerima yang rusak bisa mematikan semua orang. Di sini kerusakannya lebih mahal, karena precompile yang gagal menghabiskan semua gas yang ia terima. Tanpa batas, EVM meneruskan paling banyak 63/64 dari sisa gas ke satu panggilan. Hitung untuk blok kecil:
+
+| | Sisa sebelum | Hilang | Sisa sesudah |
+|---|---|---|---|
+| Tanpa batas | 3.000.000 | 2.953.125 | 46.875 |
+| `{gas: 50_000}` | 3.000.000 | 50.000 | sekitar 2.950.000 |
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Loop membaca 10 aset tanpa batas gas, dan success selalu diperiksa. Aset ketiga tidak ada. Apa yang terjadi?', pilihan: [
+    { teks: 'Aset ketiga dilewati, tujuh sisanya terbaca seperti biasa', alasan: 'Kegagalannya memang tertangkap, tetapi gasnya sudah habis.' },
+    { teks: 'Hampir semua gas hilang di aset ketiga', benar: true, alasan: 'Sisanya 1/64, dan loop kemungkinan besar gagal sebelum selesai.' },
+    { teks: 'Gas yang tidak terpakai dikembalikan oleh precompile', alasan: 'Itu berlaku untuk revert biasa. Kegagalan precompile memakai semuanya.' },
+  ] },
+]} />
+
+Seberapa longgar batasnya? Satu harga perp membaca dua precompile, dan yang terukur 13.816 gas:
+
+| Bagian | Gas terukur |
+|---|---|
+| `0x807` | 3.112 |
+| `0x80a` untuk BTC | 10.504 |
+| Dua kali `staticcall` | 200 |
+
+Docs menulis rumus yang memberi sekitar dua kali lipatnya (diukur dan dicek 27 Desember 2026). Jadi jangan memasang batas yang pas. Lab memakai 50.000 per pembacaan.
+
+### Lab 2: `CoreTreasury`
+
+Lab ini **memuat jawaban lab 1**. Selesaikan lab 1 dulu.
+
+Sintaks yang baru:
+
+- `uint32[] calldata perps` adalah daftar masukan. Panjangnya `perps.length`.
+- `ok = new bool[](perps.length);` membuat array di memory. Panjangnya tetap, dan isi awalnya `false`. Array di memory tidak punya `push`.
+- `for (uint256 i = 0; i < perps.length; i++) { ... }` adalah `for i in range(len(perps))`.
+- `continue` sama dengan Python: lanjut ke putaran berikutnya.
+
+Aturannya:
+
+1. **`extraDecimals`** memberi 10 untuk HYPE. Token lain memakai jawaban `0x80c`. Kalau `evmContract` alamat nol, token itu tidak punya ERC-20: tolak dengan `NotLinked(token)`.
+2. **`evmToCore`** mengubah jumlah ERC-20 menjadi jumlah Core, dan melaporkan sisanya sebagai `dust`. Tangani extra positif, negatif, dan nol. Hasil yang tidak muat di `uint64` harus revert.
+3. **`coreToEvm`** adalah kebalikannya.
+4. **`perpPrices`** mengisi `ok[i]` dan `prices[i]` untuk setiap perp. Aset yang gagal, kosong, atau nol mendapat `false` dan 0, dan yang lain tetap terbaca. Setiap pembacaan dibatasi `READ_GAS`.
+
+Angka pemeriksa untuk aturan 2 dan 3 sama dengan bagian 9. Tambahannya:
+
+| Token | Dari | Hasil |
+|---|---|---|
+| HYPE | 1.234.567.891.234.567.891 wei | 123.456.789 Core, sisa 1.234.567.891 |
+| USDT0 | 25.000.000 satuan ERC-20 | 2.500.000.000 Core, sisa 0 |
+
+`_read` dari lab 1 revert saat ada yang salah. Pikirkan apakah ia bisa dipakai begitu saja di aturan 4.
+
+<Lab client:only="react" id="12-baca-hypercore:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Sekarang rusak**, satu per satu. Tebak dulu tesnya, lalu kembalikan.
+
+1. Hapus batas gas di `perpPrices`.
+2. Ganti `uint8(-extra)` menjadi `uint8(extra)` di `evmToCore`.
+3. Ganti `SafeCast.toUint64(x)` menjadi `uint64(x)`.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. `test_aset_buruk_tidak_mematikan_yang_lain` gagal.
+2. `test_evm_ke_core_extra_negatif` gagal, karena pangkatnya menjadi 254.
+3. `test_evm_ke_core_terlalu_besar` gagal. Jumlah yang terlalu besar terpotong menjadi angka lain, tanpa error.
+
+</details>
+
+---
+
+**Tempat yang bagus untuk berhenti.** Sisanya pengujian di laptopmu. Di hari berikutnya, mulai dengan menjelaskan tanpa membaca: mengapa HYPE butuh pengecualian, dan mengapa loop butuh batas gas.
+
+## 11. Menguji pembaca HyperCore
+
+Semua tesmu hijau, tetapi di mainnet kontrakmu memberi harga aset lain. Bagaimana bisa?
+
+Di forge biasa tidak ada HyperCore, jadi jawabannya kamu palsukan. Yang dipalsukan disebut **tiruan**:
+
+```solidity
+vm.mockCall(address(0x807), abi.encode(uint32(0)), abi.encode(uint64(494620)));
+vm.mockCallRevert(address(0x807), abi.encode(uint32(99999)), bytes(""));
+```
+
+Baris pertama: panggilan ke `0x807` dengan data ini mendapat jawaban ini. Baris kedua: panggilan itu gagal. Data yang tidak kamu tiru dijawab 0 byte, jadi tiru semua yang dibaca kontrakmu. Mirip `unittest.mock`, dan kelemahannya sama. Tiruan mengulang anggapan penulisnya. Kalau kamu mengira index perp HYPE 150, tiruanmu juga berisi 150, dan tesnya hijau.
+
+Dua hal lain yang ditutupi tiruan di forge:
+
+- `mockCall` membuat `code.length` alamat itu menjadi 1, jadi pemeriksaan keliru dari bagian 2 lulus.
+- `mockCallRevert` tidak menghabiskan gas, jadi loop tanpa batas gas terlihat aman. Precompile yang boros bisa ditiru dengan `vm.etch(address(0x807), hex"fe")`, yang memasang bytecode berisi satu opcode tidak sah.
+
+Tes fork bertanya ke chain sungguhan. Sebaliknya, ia sulit dipakai untuk keadaan langka seperti harga nol.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Semua tes tiruan lulus, padahal index HYPE di kontrak salah. Tes mana yang menangkapnya?', pilihan: [
+    { teks: 'Fuzz test dengan lebih banyak putaran', alasan: 'Masukannya acak, tetapi jawabannya tetap dari tiruan yang sama.' },
+    { teks: 'Unit test tambahan khusus untuk HYPE', alasan: 'Kamu akan menulis index yang salah itu juga di tiruannya.' },
+    { teks: 'Tes fork', benar: true, alasan: 'Nama asetnya dibaca dari chain, bukan dari anggapanmu.' },
+  ] },
+]} />
+
+## 12. Proyek: jalankan `CoreReader` terhadap mainnet
+
+Kamu melanjutkan `C:\web3\hypejar` dari modul 8. Semuanya hanya membaca. Tidak ada wallet, private key, atau transaksi. Kalau sedang tanpa internet, baca "Cek hasil"-nya saja.
+
+### Siapkan
+
+Buka PowerShell, lalu salin kerangka tesnya dan buat file kontraknya:
+
+```powershell
+Set-Location C:\web3\hypejar
+Copy-Item "C:\1. MLDL Project\HyperLearn\src\modules\12-baca-hypercore\proyek\fork\CoreReader.fork.t.sol" fork\
+New-Item src\CoreReader.sol
+```
+
+1. Tempel `CoreReader` yang lulus di lab 1 ke `src\CoreReader.sol`.
+2. Buka `foundry.toml`. Di bawah `[rpc_endpoints]` sudah ada `hyperevm`. Tambahkan baris ini tepat di bawahnya:
+
+```toml
+hyperevm_testnet = "https://rpc.hyperliquid-testnet.xyz/evm"
+```
+
+Jalankan dari `C:\web3\hypejar`:
+
+```powershell
+$env:FOUNDRY_PROFILE = 'fork'
+forge test --match-path "fork/CoreReader*" --fork-url hyperevm
+Remove-Item Env:FOUNDRY_PROFILE
+```
+
+`--fork-url hyperevm` mengambil alamat dari `foundry.toml`. Baris pertama dan ketiga memilih profil `fork`, lalu mengembalikannya, seperti di modul 8.
+
+<details>
+<summary>Cek hasil</summary>
+
+Satu lulus dan tiga dilewati (`SKIP`). Yang lulus, `test_index_menunjuk_aset_yang_benar`, mencocokkan nama BTC dan HYPE dengan nomornya. Kalau muncul "No tests found", profil `fork` belum aktif.
+
+</details>
+
+### Tulis tiga tes
+
+Hapus baris `vm.skip(true);` di tiap tes, lalu isi:
+
+1. **`test_oracle_dekat_dengan_mark`**: oracle dan mark BTC berselisih paling banyak 2%. `CoreReader` tidak punya fungsi mark, jadi baca `0x806` langsung di tes. Pikirkan apakah skalanya sudah sama.
+2. **`test_perp_dekat_dengan_spot`**: harga HYPE dari perp dan spot berselisih paling banyak 5%.
+3. **`test_perp_yang_tidak_ada`**: perp 99999 ditolak dengan `ReadFailed(address(0x807), 99999)`. Pakai `vm.expectRevert` dari modul 8.
+
+`assertApproxEqRel(a, b, 0.02e18)` lulus kalau selisih `a` dan `b` paling banyak 2%. Di sini `1e18` berarti 100%.
+
+Batas 2% dan 5% buatan kita. Saat pasar bergejolak, tesnya bisa gagal tanpa ada yang salah di kodemu.
+
+<details>
+<summary>Cek hasil</summary>
+
+Empat lulus. Tes 99999 melaporkan gas sekitar 1 miliar. Itu batas gas milik tes forge: precompile yang gagal menghabiskan bagiannya, karena `_read` di lab 1 tidak dibatasi.
+
+</details>
+
+### Rusakkan
+
+Di `perpPrice`, pakai rumus spot. Tebak tes mana yang gagal, jalankan, lalu kembalikan. Sesudah itu jalankan perintah yang sama dengan `--fork-url hyperevm_testnet`, dan jelaskan pesan pertamanya.
+
+<details>
+<summary>Cek hasil</summary>
+
+**Rumus tertukar:** dua tes gagal, yaitu yang membandingkan dengan mark dan dengan spot. Harganya meleset 100 kali. Tes ketiga tetap lulus, karena tidak memeriksa angka.
+
+**Testnet:** tiga gagal dan satu lulus. Pesan pertamanya `SOL != BTC`. Kontraknya tidak salah. Nomornya milik jaringan lain, sama seperti di bagian 4.
+
+</details>
+
+RPC resmi menerima paling banyak 100 permintaan per menit. Kalau batasnya terlampaui, tesnya berhenti dengan `HTTP error 429`. Kodemu tidak salah. Tunggu satu menit dan coba lagi. Karena itu juga, tidak ada fuzz atau invariant di folder ini.
+
+Di pekerjaan nyata kamu mungkin memakai pustaka seperti [hyper-evm-lib](https://github.com/hyperliquid-dev/hyper-evm-lib), yang membungkus panggilan ini. Sekarang kamu tahu apa yang dibungkusnya.
+
+## Tiga hal yang perlu diingat
+
+1. **Nomor dan desimal yang salah tetap memberi angka.** Cocokkan nama asetnya, dan baca `szDecimals` dari chain.
+2. **Gagal, kosong, dan nol berbeda.** Yang gagal juga menghabiskan semua gas yang kamu beri, jadi batasi.
+3. **Tiruan menguji logikamu. Fork menguji anggapanmu tentang chain.** Kamu butuh keduanya.
+
+Modul 13 membahas arah sebaliknya: kontrak mengirim order dan memindahkan token ke HyperCore.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="12-baca-hypercore:1" tanya="Bagaimana kontrak di HyperEVM membaca harga BTC dari HyperCore?" poin={[
+  'staticcall ke 0x807 dengan index perp, 32 byte tanpa selector.',
+  'Jawabannya uint64, dibagi 10^(6 - szDecimals). szDecimals dibaca dari 0x80a.',
+  'Periksa tiga keadaan: gagal, kosong, dan nol.',
+]} />
+
+<Wawancara client:only="react" id="12-baca-hypercore:2" tanya="Kode yang kamu review berisi require(target.code.length > 0) sebelum memanggil precompile. Apa komentarmu?" poin={[
+  'Selalu menolak, karena precompile tidak punya bytecode.',
+  'Di forge dengan mockCall ia malah lulus, karena tiruan membuat panjangnya 1.',
+  'Gantinya: periksa success dan panjang jawaban.',
+]} />
+
+<Wawancara client:only="react" id="12-baca-hypercore:3" tanya="Kontrak berjalan baik di testnet, tetapi harganya aneh di mainnet. Apa yang kamu periksa dulu?" poin={[
+  'Index perp, index spot, dan nomor token berbeda antar jaringan.',
+  'Contoh: perp 0 adalah SOL di testnet dan BTC di mainnet.',
+  'Cocokkan nama aset saat deploy dan di tes fork.',
+]} />
+
+<Wawancara client:only="react" id="12-baca-hypercore:4" tanya="Bagaimana kamu membaca 20 harga tanpa satu aset buruk menggagalkan semuanya?" poin={[
+  'Batas gas per panggilan, karena kegagalan menghabiskan semua gas yang diteruskan.',
+  'Hasil per aset dengan penanda ok.',
+  'Pemanggil memutuskan apa yang dilakukan dengan aset yang gagal.',
+]} />
+
+<Wawancara client:only="react" id="12-baca-hypercore:5" tanya="Oracle, mark, atau spot untuk menilai jaminan UBTC?" poin={[
+  'Oracle BTC tidak melihat UBTC lepas dari BTC. Spot melihatnya, tetapi pasarnya lebih kecil.',
+  'Mark dibuat untuk margin perp.',
+  'Bandingkan dua sumber, dan tentukan apa yang terjadi saat selisihnya besar.',
+  'Sebut bahwa umur harganya tidak bisa diperiksa, karena tidak ada updatedAt.',
+]} />
+
+<Wawancara client:only="react" id="12-baca-hypercore:6" tanya="Mengapa 1 HYPE bisa terbaca sebagai 10 miliar HYPE?" poin={[
+  'HYPE punya 18 desimal di EVM dan 8 di Core.',
+  'tokenInfo di mainnet memberi evmExtraWeiDecimals 0 untuk HYPE, jadi angka 10 harus ditulis khusus.',
+]} />
+
+<Wawancara client:only="react" id="12-baca-hypercore:7" tanya="Apa yang ditangkap tes fork, tetapi tidak oleh tes tiruan?" poin={[
+  'Anggapan tentang chain: nomor aset, desimal, bentuk input, dan code.length.',
+  'Tiruan mengulang anggapan penulisnya.',
+  'Fork sulit menguji kasus langka seperti harga nol, jadi keduanya dipakai.',
+]} />

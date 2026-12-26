@@ -2,13 +2,16 @@
 import { createCustomCommon, Hardfork, Mainnet } from '@ethereumjs/common';
 import { createEVM, EVMError, type EVM, type ExecResult, type InterpreterStep, type PrecompileInput } from '@ethereumjs/evm';
 import { bytesToHex, createAccount, createAddressFromString, hexToBytes } from '@ethereumjs/util';
+import { KODE_CORE_WRITER } from './core-writer';
 import { KODE_WHYPE } from './whype';
 import {
+  decodeAbiParameters,
   decodeErrorResult,
   decodeEventLog,
   decodeFunctionResult,
   encodeAbiParameters,
   encodeDeployData,
+  encodeErrorResult,
   encodeFunctionData,
   hexToBigInt,
   numberToHex,
@@ -25,6 +28,8 @@ import {
 export interface HyperCoreTiruan {
   oraclePx: Record<number, bigint>;
   blokL1: bigint;
+  /** Jawaban mentah precompile lain. Kuncinya `0x80a:0x<input>`. */
+  bacaan?: Record<string, Hex>;
 }
 
 export interface HasilPanggilan {
@@ -63,9 +68,10 @@ export const AKUN_CONTOH: Record<string, Address> = {
   Citra: '0x00000000000000000000000000000000000c174a',
 };
 const SALDO_AWAL = 10_000n * 10n ** 18n;
-const ORACLE_PX = numberToHex(0x807, { size: 20 });
-const BLOK_L1 = numberToHex(0x809, { size: 20 });
-/** Precompile standar Cancun (0x01 sampai 0x0a) ditambah precompile HyperCore. */
+/** Read precompile yang ada di L1Read.sol: 0x800 sampai 0x814. */
+const PRECOMPILE_BACA = Array.from({ length: 0x15 }, (_, i) => 0x800 + i);
+/** Bytecode-nya sama di kedua jaringan. Kontrak ini hanya menerbitkan event RawAction. */
+export const CORE_WRITER: Address = '0x3333333333333333333333333333333333333333';
 /** Alamat cheatcode Foundry. Alamatnya sama di forge test, jadi tes.sol tetap bisa dipindah. */
 const VM = '0x7109709ecfa91a80626ff3989d68f67f5b1dd12d' as const;
 export const WHYPE: Address = '0x5555555555555555555555555555555555555555';
@@ -75,34 +81,59 @@ const SEL = {
   warp: toFunctionSelector('warp(uint256)'),
   rekam: toFunctionSelector('recordLogs()'),
   ambil: toFunctionSelector('getRecordedLogs()'),
+  tiru: toFunctionSelector('mockCall(address,bytes,bytes)'),
+  tiruGagal: toFunctionSelector('mockCallRevert(address,bytes,bytes)'),
+  hapusTiruan: toFunctionSelector('clearMockedCalls()'),
 };
+/** Jawaban yang diatur tes. `jawaban` kosong (undefined) berarti panggilan ditolak. */
+interface Tiruan { ke: string; data: Hex; jawaban?: Hex }
 const TIPE_LOG = [{ type: 'tuple[]', components: [
   { name: 'topics', type: 'bytes32[]' }, { name: 'data', type: 'bytes' }, { name: 'emitter', type: 'address' },
 ] }] as const;
 type Log = { topics: Hex[]; data: Hex; emitter: Address };
 
-const ALAMAT_PRECOMPILE = [...Array.from({ length: 10 }, (_, i) => numberToHex(i + 1, { size: 20 })), ORACLE_PX, BLOK_L1];
+/** Precompile standar Cancun (0x01 sampai 0x0a) ditambah precompile HyperCore. */
+const ALAMAT_PRECOMPILE = [...Array.from({ length: 10 }, (_, i) => numberToHex(i + 1, { size: 20 })), ...PRECOMPILE_BACA.map((n) => numberToHex(n, { size: 20 }))];
 export const GAS_BLOK_KECIL = 3_000_000n;
 export const GAS_BLOK_BESAR = 30_000_000n;
 
 /**
- * Biaya 1000 + 33 * (input + output) diukur lewat eth_call di mainnet dan testnet, 25-12-2026.
+ * Biaya 1000 + 33 * (input + output) diukur lewat eth_call di mainnet dan testnet, 27-12-2026.
  * Docs resmi menulis 2000 + 65 * (input + output), sekitar dua kali hasil ukur.
- * Input salah menghabiskan semua gas yang diberikan.
+ * Input yang ditolak menghabiskan semua gas yang diberikan. Input kepanjangan diterima, ekornya diabaikan.
  */
-function precompileBaca(baca: (data: Uint8Array) => bigint | undefined) {
+function precompileBaca(nomor: number, core: HyperCoreTiruan, tiruan: Tiruan[]) {
+  const alamat = numberToHex(nomor, { size: 20 });
   return ({ data, gasLimit }: PrecompileInput): ExecResult => {
-    const nilai = baca(data);
-    const gas = 1000n + 33n * BigInt(data.length + 32);
-    if (nilai === undefined || gas > gasLimit) {
+    const hex = bytesToHex(data);
+    // Sama dengan Foundry: awalan data cukup cocok, dan tiruan terpanjang menang. Yang terbaru menang kalau sama panjang.
+    const t = tiruan.filter((x) => x.ke === alamat && hex.startsWith(x.data)).sort((a, b) => b.data.length - a.data.length)[0];
+    const kembali = t ? t.jawaban : jawabanCore(core, nomor, hex);
+    const gas = 1000n + 33n * BigInt(data.length + (kembali ? kembali.length / 2 - 1 : 0));
+    if (kembali === undefined || gas > gasLimit) {
       return {
         returnValue: new Uint8Array(0),
         executionGasUsed: gasLimit,
         exceptionError: new EVMError(EVMError.errorMessages.OUT_OF_RANGE),
       };
     }
-    return { returnValue: hexToBytes(numberToHex(nilai, { size: 32 })), executionGasUsed: gas };
+    return { returnValue: hexToBytes(kembali), executionGasUsed: gas };
   };
+}
+
+function jawabanCore(core: HyperCoreTiruan, nomor: number, hex: Hex): Hex | undefined {
+  if (nomor === 0x809) return numberToHex(core.blokL1, { size: 32 });
+  const input = Object.keys(core.bacaan ?? {}).find((k) => { const [n, d] = k.split(':'); return Number(n) === nomor && hex.startsWith(d!); });
+  if (nomor === 0x807 && hex.length >= 66) {
+    const px = core.oraclePx[Number(hexToBigInt(slice(hex, 0, 32)))];
+    if (px !== undefined) return numberToHex(px, { size: 32 });
+  }
+  return input === undefined ? undefined : core.bacaan![input];
+}
+
+function tolak(pesan: string): ExecResult {
+  const abi = [{ type: 'error', name: 'Error', inputs: [{ name: 'pesan', type: 'string' }] }] as const;
+  return { returnValue: hexToBytes(encodeErrorResult({ abi, args: [pesan] })), executionGasUsed: 0n, exceptionError: new EVMError(EVMError.errorMessages.REVERT) };
 }
 
 export class Simulator {
@@ -132,6 +163,7 @@ export class Simulator {
       },
     };
     const rekaman: Log[] = [];
+    const tiruan: Tiruan[] = [];
     const evm = await createEVM({
       common: createCustomCommon({ chainId: 999 }, Mainnet, { hardfork: Hardfork.Cancun }),
       allowUnlimitedContractSize: tanpaBatasUkuran,
@@ -146,26 +178,23 @@ export class Simulator {
             if (sel === SEL.warp) blok.header.timestamp = hexToBigInt(slice(hex, 4));
             else if (sel === SEL.rekam) rekaman.length = 0;
             else if (sel === SEL.ambil) kembali = encodeAbiParameters(TIPE_LOG, [rekaman.splice(0)]);
-            else return { returnValue: new Uint8Array(0), executionGasUsed: 0n, exceptionError: new EVMError(EVMError.errorMessages.REVERT) };
+            else if (sel === SEL.hapusTiruan) tiruan.length = 0;
+            else if (sel === SEL.tiru || sel === SEL.tiruGagal) {
+              const [ke, d, j] = decodeAbiParameters([{ type: 'address' }, { type: 'bytes' }, { type: 'bytes' }], slice(hex, 4));
+              if (!PRECOMPILE_BACA.includes(Number(ke))) return tolak('mockCall di web ini hanya untuk alamat 0x800 sampai 0x814');
+              tiruan.unshift({ ke: ke.toLowerCase(), data: d, jawaban: sel === SEL.tiru ? j : undefined });
+            } else return tolak('cheatcode ini belum ada di web');
             return { returnValue: hexToBytes(kembali), executionGasUsed: 0n };
           },
         },
-        {
-          address: ORACLE_PX,
-          function: precompileBaca((data) =>
-            data.length === 32 ? core.oraclePx[Number(hexToBigInt(bytesToHex(data)))] : undefined,
-          ),
-        },
-        {
-          address: BLOK_L1,
-          function: precompileBaca((data) => (data.length === 0 ? core.blokL1 : undefined)),
-        },
+        ...PRECOMPILE_BACA.map((n) => ({ address: numberToHex(n, { size: 20 }), function: precompileBaca(n, core, tiruan) })),
       ],
     });
     const sim = new Simulator(evm, core, blok, rekaman);
     for (const a of Object.values(AKUN_CONTOH)) await sim.isiSaldo(a, SALDO_AWAL);
     // Solidity memeriksa ada tidaknya kode sebelum memanggil fungsi tanpa nilai kembali.
     await evm.stateManager.putCode(createAddressFromString(VM), hexToBytes('0x00'));
+    await evm.stateManager.putCode(createAddressFromString(CORE_WRITER), hexToBytes(KODE_CORE_WRITER));
     const w = createAddressFromString(WHYPE);
     await evm.stateManager.putCode(w, hexToBytes(KODE_WHYPE));
     // string pendek: teks di kiri, panjang x 2 di byte terakhir. Isinya sama dengan slot 0-2 di mainnet.

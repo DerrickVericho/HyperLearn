@@ -3,6 +3,7 @@ import { formatEther, parseAbi, parseEther, type Abi, type AbiFunction, type Abi
 import { compile, type Kontrak } from '../mesin/compiler';
 import { AKUN_CONTOH, Simulator, WHYPE, type HasilPanggilan } from '../mesin/evm';
 import { CORE_BAWAAN } from '../mesin/lab';
+import { CORE_POTRET } from '../mesin/potret';
 import { solcBrowser } from '../mesin/solc-browser';
 import { bacaStorage, namaAkun, type BarisStorage } from '../mesin/storage';
 import './belajar.css';
@@ -20,6 +21,8 @@ interface Props {
   utama?: string[];
   /** Kodenya berisi jawaban lab, jadi dilipat sejak awal. */
   berisiJawaban?: boolean;
+  /** Precompile menjawab dengan nilai mainnet yang direkam, bukan harga contoh. */
+  potret?: boolean;
 }
 
 interface Rantai { sim: Simulator; k: Kontrak; alamat: Address }
@@ -27,7 +30,7 @@ interface Catatan { no: number; dari: string; kerja: string; panggilan: string; 
 interface Keadaan { storage: BarisStorage[]; saldo: { nama: string; hype: bigint; whype: bigint }[]; waktu: bigint }
 const ABI_SALDO = parseAbi(['function balanceOf(address) view returns (uint256)']);
 
-export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = false, utama, berisiJawaban = false }: Props) {
+export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = false, utama, berisiJawaban = false, potret = false }: Props) {
   const idGrup = useId(); // satu halaman bisa memuat kontrak yang sama dua kali
   const [rantai, setRantai] = useState<Rantai>();
   const [keadaan, setKeadaan] = useState<Keadaan>();
@@ -60,7 +63,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
       const h = await compile(solcBrowser, { 'Contoh.sol': kode });
       const k = h.kontrak[`Contoh.sol:${kontrak}`];
       if (!h.berhasil || !k) throw new Error(h.galat[0]?.pesan ?? `Kontrak ${kontrak} tidak ditemukan`);
-      const sim = await Simulator.buat(CORE_BAWAAN);
+      const sim = await Simulator.buat(potret ? CORE_POTRET : CORE_BAWAAN);
       const r = { sim, k, alamat: await sim.deploy(k, args) };
       setKeadaan(await baca(r));
       setRantai(r);
@@ -189,7 +192,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
         </div>
         <div className="keadaan">
           <h3>Storage kontrak</h3>
-          <table>
+          {keadaan.storage.length === 0 ? <p className="catatan-kecil">Kontrak ini tidak menyimpan apa pun.</p> : <table>
             <thead><tr>{tampilkanSlot && <th>Slot</th>}<th>Variabel</th><th>Nilai</th></tr></thead>
             <tbody>
               {keadaan.storage.filter((b) => !kosong(b)).map((b) => (
@@ -200,7 +203,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
           {banyakKosong > 0 && <p className="catatan-kecil">{banyakKosong} pasangan akun di mapping bertingkat masih kosong, jadi tidak ditampilkan.</p>}
           <h3>Saldo {adaWhype ? 'HYPE dan WHYPE' : 'HYPE'}</h3>
           <table>

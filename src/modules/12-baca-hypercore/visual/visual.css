@@ -1,0 +1,52 @@
+/* Visual modul 12. Huruf terkecil 0.875rem (14 piksel). */
+.v12-akar { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.45; min-width: 0; }
+/* Kelas ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman. */
+.v12-akar.v12-akar :is(p, ul, ol, h3, dl, dd) { max-width: none; margin: 0; overflow-wrap: anywhere; }
+.v12-akar.v12-akar :is(p, fieldset, dl, ol, form, aside, section):not(:first-child) { margin-top: var(--j2); }
+.v12-akar.v12-akar h3 { font-size: 1rem; }
+.v12-akar.v12-akar h3 + * { margin-top: var(--j1); }
+.v12-akar small { font-size: 0.875rem; color: var(--tinta-pudar); }
+.v12-akar code { font-size: 1em; }
+.v12-akar small code { color: var(--tinta); }
+
+.v12-akar fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.v12-akar legend { float: left; width: 100%; padding: 0; font: 600 1rem/1.35 var(--huruf-judul); }
+.v12-akar label { display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; cursor: pointer; }
+.v12-akar input:is([type='radio'], [type='checkbox']) { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+.v12-akar button { min-height: 2.75rem; padding: 0.3rem 0.8rem; font-size: 1rem; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); cursor: pointer; }
+.v12-akar button[aria-disabled='true'] { color: var(--tinta-pudar); border: 1px dashed var(--tinta-pudar); cursor: not-allowed; }
+.v12-akar fieldset.v12-tebak { margin-top: var(--j2); padding: 0.5rem 0.75rem; background: var(--latar); border-left: 4px solid var(--sorot); }
+.v12-akar .v12-kabar p { margin-top: var(--j1); padding-left: 0.6rem; border-left: 4px solid var(--beli); }
+
+.v12-langkah { padding: 0; list-style: none; counter-reset: langkah; }
+.v12-langkah > li:not(.v12-sisip) { counter-increment: langkah; }
+.v12-langkah > li { margin: 0; padding: var(--j1) 0; border-top: 1px solid var(--garis); }
+.v12-langkah h3::before { content: counter(langkah) '. '; }
+/* Empat kelompok per baris: 16 byte, muat di layar 375 piksel. */
+.v12-hex { display: grid; grid-template-columns: repeat(4, max-content); gap: 0.15rem 0.6rem; margin-top: var(--j1); font: 0.875rem/1.6 var(--huruf-kode); }
+.v12-nol { color: var(--tinta-pudar); }
+.v12-hex b, .v12-isi { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; background: color-mix(in srgb, var(--sorot) 45%, transparent); }
+.v12-angka { font: 700 1.125rem var(--huruf-kode); }
+.v12-harga { font-size: 1.75rem; }
+.v12-suara { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.v12-akar fieldset.v12-sakelar { padding-top: var(--j1); border-top: 1px solid var(--garis); }
+.v12-banding { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: var(--j1); }
+.v12-banding > div { padding: 0.5rem 0.75rem; border: 2px solid var(--tinta); }
+.v12-banding > div.v12-salah { border: 3px dashed var(--jual); }
+.v12-banding dt { font: 600 1rem var(--huruf-judul); }
+.v12-banding dd { font: 700 1.25rem var(--huruf-kode); }
+.v12-banding dd.v12-kali { font: 600 1rem var(--huruf-judul); }
+
+.v12-panggil { padding-top: var(--j2); border-top: 1px solid var(--garis); }
+.v12-panggil form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--j1) var(--j2); }
+.v12-akar.v12-akar .v12-panggil form > * { margin: 0; }
+.v12-akar .v12-index { flex-direction: column; align-items: flex-start; gap: 0.2rem; font: 600 1rem var(--huruf-judul); }
+.v12-index input { width: 12rem; max-width: 100%; min-height: 2.75rem; padding: 0 0.5rem; font: 1rem var(--huruf-kode); color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); }
+.v12-galat { color: var(--jual); font-weight: 700; }
+.v12-akar.v12-akar .v12-galat:empty { margin: 0; }
+.v12-kotakGalat { margin-top: var(--j1); padding: 0.5rem 0.75rem; border: 2px dashed var(--jual); }
+
+.v12-sederhana { padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+.v12-sederhana ul { padding-left: 1.2rem; }
+@media (max-width: 26rem) { .v12-akar { padding: 0.6rem; } }
