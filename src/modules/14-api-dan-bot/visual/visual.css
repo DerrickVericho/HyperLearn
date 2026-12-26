@@ -1,0 +1,54 @@
+/* Visual modul 14. Huruf terkecil 0.875rem (14 piksel). */
+.v14-akar { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.45; min-width: 0; }
+/* Kelas ditulis dua kali supaya mengalahkan batas 68ch dan jarak dari tata letak halaman. */
+.v14-akar.v14-akar :is(p, ul, ol, dl, dd, h3, h4, li) { max-width: none; margin: 0; overflow-wrap: anywhere; }
+.v14-akar.v14-akar :is(p, fieldset, aside, .v14-langkah, .v14-garis, .v14-halaman, .v14-angka, .v14-jawab):not(:first-child) { margin-top: var(--j2); }
+.v14-akar.v14-akar :is(.v14-lajur, .v14-jawab) p:not(:first-child) { margin-top: 0.3rem; }
+.v14-akar.v14-akar :is(h3, h4) { font-size: 1rem; }
+.v14-akar small { font-size: 0.875rem; color: var(--tinta-pudar); }
+.v14-akar code { font-size: 0.875rem; overflow-wrap: anywhere; }
+
+.v14-akar fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.v14-akar legend { float: left; width: 100%; padding: 0; font: 600 1rem/1.35 var(--huruf-judul); }
+.v14-akar label { display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; cursor: pointer; }
+.v14-akar input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+.v14-akar button { min-height: 2.75rem; padding: 0.3rem 0.8rem; font-size: 1rem; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); cursor: pointer; }
+.v14-akar button[aria-disabled='true'] { color: var(--tinta-pudar); border: 1px dashed var(--tinta-pudar); cursor: not-allowed; }
+.v14-akar fieldset.v13-tebak { margin-top: var(--j2); padding: 0.5rem 0.75rem; background: var(--latar); border-left: 4px solid var(--sorot); }
+.v14-akar .v13-kabar p { margin-top: var(--j1); padding-left: 0.6rem; border-left: 4px solid var(--beli); }
+
+.v14-langkah { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--j1) var(--j2); padding-top: var(--j1); border-top: 1px solid var(--garis); }
+.v14-langkah h4 { grid-column: 1 / -1; }
+.v14-awal-beda { padding: var(--j1); border: 3px dashed var(--jual); }
+.v14-lajur { min-width: 0; }
+.v14-akar.v14-akar .v14-siapa { font: 600 0.875rem/1.35 var(--huruf-judul); color: var(--tinta-pudar); }
+.v14-kode { padding: 0; list-style: none; }
+.v14-akar .v14-kode button { width: 100%; min-height: 2rem; padding: 0.15rem 0.4rem; font: 0.875rem/1.5 var(--huruf-kode); text-align: left; overflow-wrap: anywhere; border: 1px solid transparent; border-bottom-color: var(--garis); }
+.v14-akar .v14-kode button[aria-pressed='true'] { border: 3px solid var(--tinta); background: color-mix(in srgb, var(--sorot) 45%, var(--permukaan)); }
+.v14-tanda { font: 700 0.875rem var(--huruf-judul); color: var(--jual); }
+.v14-hex { font: 0.875rem/1.7 var(--huruf-kode); word-break: break-all; }
+.v14-hex mark { color: var(--tinta); background: var(--sorot); outline: 2px solid var(--tinta); }
+.v14-beda { border-bottom: 3px dashed var(--jual); }
+.v14-akar dt { font: 600 0.875rem var(--huruf-judul); color: var(--tinta-pudar); }
+.v14-jawab { padding: 0.5rem 0.75rem; border: 2px solid var(--beli); }
+.v14-jawab.v14-tolak { border: 3px dashed var(--jual); }
+
+.v14-akar.v14-akar .v14-garis h4 { margin: var(--j1) 0 0.25rem; }
+.v14-kolom { display: grid; gap: 2px; padding: 0; list-style: none; font-size: 0.875rem; text-align: center; }
+.v14-kolom li { min-width: 0; padding: 0.35rem 0.15rem; border: 1px solid var(--garis); }
+.v14-kolom li strong { display: block; }
+.v14-kolom li.v14-putus { background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--tinta) 14%, transparent) 6px 8px); }
+.v14-kolom li.v14-isi { border: 2px solid var(--tinta); }
+.v14-kolom li.v14-kosong { color: var(--tinta-pudar); border-style: dotted; }
+.v14-kolom li.v14-hilang { border: 3px dashed var(--jual); }
+.v14-halaman { padding-left: 1.2rem; }
+.v14-angka { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--j1); }
+.v14-angka div { padding: 0.4rem 0.6rem; border: 1px solid var(--garis); }
+.v14-angka div.v14-buruk { border: 3px dashed var(--jual); }
+.v14-angka dd { font: 700 1.5rem var(--huruf-judul); }
+
+.v14-suara { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.v14-akar.v14-akar .v14-sederhana { padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+.v14-sederhana ul { padding-left: 1.2rem; }
+@media (max-width: 40rem) { .v14-langkah { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 26rem) { .v14-akar { padding: 0.6rem; } }

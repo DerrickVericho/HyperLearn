@@ -1,0 +1,1199 @@
+---
+judul: API dan bot
+ringkasan: Membaca Hyperliquid lewat API, menandatangani pesanan sampai cocok dengan contoh resmi, dan menulis klien yang tidak kehilangan fill saat sambungannya putus.
+tahap: 3
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import PerjalananTandaTangan from './visual/PerjalananTandaTangan';
+import PutusDanPulih from './visual/PutusDanPulih';
+import awal1 from './lab/1-tanda-tangan/awal.ts?raw';
+import tes1 from './lab/1-tanda-tangan/tes.ts?raw';
+import petunjuk1 from './lab/1-tanda-tangan/petunjuk.md?raw';
+import awal2 from './lab/2-tahan-putus/awal.ts?raw';
+import tes2 from './lab/2-tahan-putus/tes.ts?raw';
+import petunjuk2 from './lab/2-tahan-putus/petunjuk.md?raw';
+
+Di modul 12 dan 13, kontrakmu membaca dan menulis HyperCore dari dalam chain. Bot dan aplikasi memakai jalan lain ke HyperCore yang sama, yaitu API.
+
+Kamu mulai dengan Python, lalu pindah ke TypeScript, bahasa yang banyak dipakai di web3. Di akhir modul ada Portofolio 2.
+
+| Bagian | Isi |
+|---|---|
+| 1 sampai 4 | Membaca lewat API, TypeScript dasar, dan membaca jawaban atas pesanan |
+| 5 dan 6 | Menandatangani pesanan, dan kunci yang dipakai bot. Lab 1 |
+| 7 dan 8 | Pesanan tanpa jawaban, dan sambungan yang putus. Lab 2 |
+| 9 sampai 11 | Batas, biaya builder, dan satu pesanan testnet (pilihan) |
+| 12 | Portofolio 2 |
+
+Contoh di bagian 2, 3, dan 8 membaca data mainnet, jadi perlu internet. Kedua lab tidak. Angka dan aturan Hyperliquid di sini dicek pada 27 Desember 2026, dan aturannya bisa berubah.
+
+Halaman ini tidak pernah meminta kunci milikmu, dan tidak berisi saran trading.
+
+## 1. Tiga pintu ke HyperCore
+
+| Pintu | Gunanya | Bentuknya |
+|---|---|---|
+| `info` | Membaca harga, posisi, dan pesanan | `POST /info` |
+| `exchange` | Mengirim aksi, misalnya memasang pesanan | `POST /exchange` |
+| Websocket | Menerima perubahan begitu terjadi | Sambungan yang tetap terbuka, sehingga server bisa mengirim lebih dulu |
+
+Dua yang pertama adalah permintaan HTTP biasa, seperti endpoint FastAPI: kamu bertanya, server menjawab, selesai. Di halaman ini keduanya disebut **REST**.
+
+Bandingkan dengan pintu on-chain. Precompile juga membaca, tetapi untuk kontrak. CoreWriter juga menulis, tetapi tidak pernah memberi tahu hasilnya. `exchange` menjawab langsung: pesananmu menetap, terisi, atau ditolak.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kamu ingin membaca posisi akun orang lain lewat info. Apa yang kamu perlukan?', pilihan: [
+    { teks: 'Alamatnya saja', benar: true, alasan: 'Isi HyperCore terbuka untuk dibaca siapa pun. Tanda tangan hanya diperlukan untuk menulis.' },
+    { teks: 'API key dari Hyperliquid', alasan: 'info tidak memakai API key. Pembatasnya adalah alamat IP, dibahas di bagian 9.' },
+    { teks: 'Tanda tangan dari pemilik akun itu', alasan: 'Tanda tangan membuktikan siapa yang mengirim perintah. Membaca bukan perintah.' },
+  ] },
+]} />
+
+## 2. Membaca dengan Python
+
+Semua permintaan baca memakai satu alamat, `POST /info`. Yang membedakan hanya `type` di badannya. Jadi satu fungsi Python cukup.
+
+Sebelum menjalankannya, tebak dulu.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kamu menanyakan pesanan sebuah alamat, tetapi satu angkanya salah ketik. Panjang alamatnya tetap benar. Apa jawaban server?', pilihan: [
+    { teks: 'HTTP 404, karena akun dengan alamat itu tidak ada', alasan: 'Server tidak membedakan akun yang belum pernah dipakai dari alamat yang salah ketik.' },
+    { teks: 'Jawaban biasa, seolah-olah akunnya kosong', benar: true, alasan: 'Setiap alamat yang bentuknya sah dianggap ada. Kalau hasilnya kosong padahal seharusnya tidak, periksa alamatnya dulu.' },
+    { teks: 'Error checksum', alasan: 'Alamat huruf kecil tidak membawa checksum, jadi tidak ada yang bisa diperiksa.' },
+  ] },
+]} />
+
+Buka PowerShell, lalu buat folder kerja:
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3\coba-api | Out-Null
+cd C:\web3\coba-api
+```
+
+Simpan kode ini sebagai `C:\web3\coba-api\baca.py`. Tidak ada pustaka yang perlu dipasang.
+
+```python
+import json
+import time
+import urllib.request
+
+API = "https://api.hyperliquid.xyz"
+
+
+def info(badan: dict):
+    permintaan = urllib.request.Request(
+        f"{API}/info", json.dumps(badan).encode(), {"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(permintaan, timeout=10) as jawaban:
+        return json.load(jawaban)
+
+
+meta = info({"type": "meta"})
+aset = {koin["name"]: i for i, koin in enumerate(meta["universe"])}
+print("ID aset ETH:", aset["ETH"], "| desimal ukuran:", meta["universe"][aset["ETH"]]["szDecimals"])
+
+buku = info({"type": "l2Book", "coin": "ETH"})
+beli, jual = buku["levels"]
+print("Beli terbaik:", beli[0], "| umur data:", int(time.time() * 1000) - buku["time"], "ms")
+print("Jual terbaik:", jual[0])
+
+ani = "0x00000000000000000000000000000000000a11ce"
+print("Batas:", info({"type": "userRateLimit", "user": ani}))
+print("Pesanan:", info({"type": "orderStatus", "user": ani, "oid": "0x" + "0" * 27 + "119c7"}))
+```
+
+Jalankan dengan `python baca.py`. Keluarannya pada 27 Desember 2026:
+
+```text
+ID aset ETH: 1 | desimal ukuran: 4
+Beli terbaik: {'px': '1575.0', 'sz': '169.3302', 'n': 18} | umur data: 46 ms
+Jual terbaik: {'px': '1575.1', 'sz': '280.3019', 'n': 30}
+Batas: {'cumVlm': '0.0', 'nRequestsUsed': 0, 'nRequestsCap': 10000, 'nRequestsSurplus': 0}
+Pesanan: {'status': 'unknownOid'}
+```
+
+Harga di layarmu akan berbeda. Perhatikan empat hal:
+
+- **Harga dan ukuran adalah string.** `px` harga, `sz` ukuran, dan `n` jumlah pesanan di harga itu. Untuk menghitung, pakai `Decimal`. `1575.1 - 1575.0` dengan float memberi `0.09999999999990905`.
+- **ID aset adalah urutan di `meta`.** Koin pertama bernomor 0.
+- **Umur data bisa negatif**, karena bergantung pada jam komputermu.
+- **Alamat Ani tidak pernah dipakai**, dan jawabannya tetap rapi. Pesanan yang tidak dikenal pun dijawab HTTP 200, dengan `unknownOid`.
+
+**Sekarang rusak.** Tebak hasil tiap perubahan, lalu coba satu per satu:
+
+1. `"l2Book"` menjadi `"l2Bok"`.
+2. `"coin": "ETH"` menjadi `"coin": "TIDAKADA"`.
+3. Alamat Ani dipotong menjadi `"0xa11ce"`.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. HTTP 422, dengan isi `Failed to deserialize the JSON body into the target type`.
+2. HTTP 500, dengan isi `null`. Jadi 500 di sini tidak selalu berarti server sedang rusak.
+3. HTTP 422 lagi. Alamat yang bentuknya rusak ditolak. Alamat yang bentuknya benar tetapi orangnya salah tidak.
+
+</details>
+
+Jenis lain yang sering dipakai bot:
+
+| `type` | Isi jawabannya |
+|---|---|
+| `allMids` | Harga tengah semua koin, misalnya `{"ETH":"1578.85", ...}` |
+| `clearinghouseState` | Posisi perp dan nilai akun. `szi` adalah ukuran posisi, dan nilai negatif berarti short |
+| `openOrders` | Pesanan yang masih terbuka. `side` bernilai `"B"` untuk beli dan `"A"` untuk jual |
+| `userFills` | Paling banyak 2.000 fill terakhir, terbaru dulu |
+| `userFillsByTime` | Fill mulai dari satu waktu, terlama dulu, 2.000 per jawaban |
+| `orderStatus` | Keadaan satu pesanan, dicari dengan `oid` atau cloid |
+
+**Fill** adalah satu kali pengisian: sebagian atau seluruh pesananmu bertemu lawan. **oid** adalah nomor pesanan dari server, sedangkan cloid kamu buat sendiri ([modul 13](/modul/13-tulis-ke-hypercore/)).
+
+Testnet memakai kode yang sama, hanya alamatnya `https://api.hyperliquid-testnet.xyz`.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Bot testnet memakai ID aset ETH dari meta mainnet, yaitu 1. Apa akibatnya?', pilihan: [
+    { teks: 'Pesanannya ditolak, karena server tahu bahwa yang dimaksud bot adalah ETH', alasan: 'Server hanya melihat angka 1. Nama koin tidak ikut dikirim.' },
+    { teks: 'Tidak ada, ID-nya sama', alasan: 'Urutan koin di tiap jaringan berbeda. Di testnet, ETH bernomor 4.' },
+    { teks: 'Pesanannya menuju APT', benar: true, alasan: 'Di testnet, ID 1 adalah APT. Ambil ID dari meta jaringan yang sedang dipakai, jangan ditulis tetap di kode.' },
+  ] },
+]} />
+
+<details>
+<summary>Lihat ID di kedua jaringan</summary>
+
+| | Mainnet | Testnet |
+|---|---|---|
+| ETH | 1 | 4 |
+| BTC | 0 | 3 |
+
+</details>
+
+## 3. Dari Python ke TypeScript
+
+TypeScript adalah JavaScript ditambah tipe. Node sudah ada di komputermu, karena web ini memakainya. Node bisa menjalankan file `.ts` langsung.
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3\coba-ts | Out-Null
+cd C:\web3\coba-ts
+node --version
+```
+
+Contoh di sini dijalankan dengan Node 24. Simpan ini sebagai `C:\web3\coba-ts\halo.ts`:
+
+```ts
+const harga: number = 1575.1;
+const teks: string = harga;
+console.log(typeof teks, teks + 1);
+```
+
+`const` membuat nama yang tidak bisa diisi ulang. Untuk yang bisa diisi ulang, pakai `let`. `console.log` sama dengan `print`, dan `typeof` memberi nama jenis nilainya.
+
+**Tebak dulu.** Baris kedua jelas salah tipe. Apa yang terjadi kalau kamu menjalankan `node halo.ts`?
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+number 1576.1
+```
+
+Programnya berjalan. Node menghapus semua tipe, lalu menjalankan sisanya, tanpa memeriksa apa pun. Sejauh ini sama seperti type hint Python.
+
+</details>
+
+Pemeriksaan dilakukan program lain, yaitu compiler `tsc`. Web ini sudah memilikinya, jadi kamu bisa meminjamnya:
+
+```powershell
+& "C:\1. MLDL Project\HyperLearn\node_modules\.bin\tsc.cmd" --noEmit --strict halo.ts
+```
+
+```text
+halo.ts(2,7): error TS2322: Type 'number' is not assignable to type 'string'.
+```
+
+Cara membacanya: baris 2, kolom 7. "Type A is not assignable to type B" berarti kamu punya A, tetapi tempat itu meminta B. Di sini kamu punya `number`, dan tempatnya meminta `string`.
+
+Perannya mirip `mypy`. Bedanya, hampir semua proyek TypeScript mewajibkannya lulus.
+
+### Tabel jembatan
+
+| Python | TypeScript | Yang perlu diingat |
+|---|---|---|
+| `x: int = 5` | `const x: number = 5` | `number` selalu float 64 bit. Bilangan bulat tepat hanya sampai 2^53 - 1 |
+| `10**18 + 1` | `10n ** 18n + 1n` | Akhiran `n` membuat `bigint`, bilangan bulat tanpa batas ukuran |
+| `7 // 2` | `7n / 2n` | `bigint` tidak bisa dicampur dengan `number` |
+| `Literal["Alo", "Ioc"]` | `'Alo' \| 'Ioc'` | **Union**: salah satu dari beberapa tipe. Dipakai jauh lebih sering daripada di Python |
+| `TypedDict` | `type Level = { px: string; sz: string }` | Diperiksa sebelum berjalan, lalu dihapus |
+| `d.get("cloid")` | `p.cloid`, dengan tipe `cloid?: string` | Tanda `?` berarti boleh tidak ada. Nilainya lalu `undefined`, bukan error |
+| `a if a is not None else b` | `a ?? b` | `a \|\| b` juga mengganti `0` dan `""` |
+| `await asyncio.gather(a(), b())` | `await Promise.all([a(), b()])` | Ada perbedaan waktu mulai, lihat di bawah |
+| `except Exception as e` | `catch (e)` | `e` bertipe `unknown`, jadi periksa dulu dengan `e instanceof Error` |
+| `==` | `===` | Jangan pakai `==`, karena tipenya diubah diam-diam |
+| `lambda x: x + 1` | `(x) => x + 1` | **Arrow function**. Isinya boleh banyak baris kalau diberi `{ }` |
+| `f"{a} dolar"` | `` `${a} dolar` `` | Memakai backtick, bukan kutip |
+
+### Tiga jebakan
+
+Simpan sebagai `jebakan.ts`:
+
+```ts
+export {}; // memberi tahu tsc bahwa file ini modul, supaya await di luar fungsi boleh dipakai
+
+console.log(7 / 2, 7n / 2n);
+console.log(10 ** 18 + 1 === 10 ** 18, 10n ** 18n + 1n === 10n ** 18n);
+
+async function ambil(koin: string): Promise<string> {
+  console.log('mulai', koin);
+  await new Promise((selesai) => setTimeout(selesai, 100));
+  return koin;
+}
+const eth = ambil('ETH');
+const btc = ambil('BTC');
+console.log('belum ada await');
+console.log(await Promise.all([eth, btc]));
+```
+
+**Promise** adalah nilai yang datang nanti. Fungsi `async` selalu mengembalikan Promise, jadi tipe hasilnya `Promise<string>`. Baris `setTimeout` hanya menunggu 100 milidetik, seperti `asyncio.sleep(0.1)`.
+
+**Tebak dulu**, lalu jalankan `node jebakan.ts`:
+
+1. Apa hasil dua baris pertama?
+2. Mana yang tercetak lebih dulu, `mulai ETH` atau `belum ada await`?
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+3.5 3n
+true false
+mulai ETH
+mulai BTC
+belum ada await
+[ 'ETH', 'BTC' ]
+```
+
+1. Tanpa `n`, 10^18 + 1 dibulatkan menjadi 10^18. Saldo dalam wei sebesar itu tidak aman di `number`. Karena itu pustaka EVM memakai `bigint`.
+2. `ambil('ETH')` langsung berjalan saat dipanggil. Di Python, coroutine diam sampai kamu memberi `await` atau menjadikannya task, sehingga `belum ada await` tercetak dulu.
+
+Akibatnya untuk bot: memanggil fungsi kirim tanpa `await` tetap mengirim pesanan, tetapi hasil dan galatnya tidak kamu lihat.
+
+</details>
+
+### Tipe tidak memeriksa jaringan
+
+Tipe sudah hilang saat program berjalan. Jadi JSON dari jaringan tidak diperiksa siapa pun, kecuali kamu memeriksanya. Simpan sebagai `harga.ts`:
+
+```ts
+export function hargaDari(isi: unknown, koin: string): string {
+  if (typeof isi !== 'object' || isi === null || !(koin in isi)) throw new Error(`${koin} tidak ada`);
+  const harga = (isi as Record<string, unknown>)[koin];
+  if (typeof harga !== 'string') throw new Error('harga bukan string');
+  return harga;
+}
+
+const jawaban = await fetch('https://api.hyperliquid.xyz/info', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ type: 'allMids' }),
+});
+console.log(hargaDari(await jawaban.json(), 'ETH'));
+```
+
+- `unknown` berarti "belum tahu isinya". Compiler melarangmu memakainya sebelum diperiksa. Lawannya `any`, yang mematikan pemeriksaan.
+- `throw new Error(...)` sama dengan `raise`.
+- `Record<string, unknown>` adalah `dict[str, object]`.
+- `as` berarti "percayalah, tipenya ini". Tidak ada yang diperiksa saat berjalan, jadi `as` yang keliru baru terasa jauh dari tempatnya.
+- `export` membuat fungsi bisa di-`import` file lain. Di Python semua nama otomatis bisa.
+
+Jalankan `node harga.ts`. Yang tercetak adalah satu harga, misalnya `1573.55`.
+
+## 4. Apakah pesanannya terpasang?
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu. Kamu mengirim satu pesanan. Jawabannya HTTP 200, dan badannya memuat "status":"ok". Sudahkah pesanannya terpasang?', pilihan: [
+    { teks: 'Belum, tunggu kabar dari websocket', alasan: 'Hasilnya sudah ada di jawaban yang sama. Tidak perlu menunggu pintu lain.' },
+    { teks: 'Belum tentu. Masih ada hasil per pesanan di dalam statuses yang harus dibaca', benar: true, alasan: 'Status "ok" hanya berarti permintaannya diproses. Pesanan di dalamnya masih bisa ditolak.' },
+    { teks: 'Sudah, karena HTTP dan status-nya sama-sama berhasil', alasan: 'Keduanya bicara tentang permintaannya. Satu permintaan bisa berisi banyak pesanan, masing-masing dengan hasilnya sendiri.' },
+  ] },
+]} />
+
+Hasil tiap pesanan ada di `response.data.statuses`, dan isinya salah satu dari tiga: `resting` (menetap di buku), `filled` (terisi), atau `error`.
+
+Di TypeScript, "salah satu dari" ditulis sebagai union. Simpan sebagai `jawaban.ts`:
+
+```ts
+type Hasil =
+  | { resting: { oid: number } }
+  | { filled: { oid: number; totalSz: string; avgPx: string } }
+  | { error: string };
+type Jawaban =
+  | { status: 'ok'; response: { type: 'order'; data: { statuses: Hasil[] } } }
+  | { status: 'err'; response: string };
+
+function bacaJawaban(j: Jawaban): string {
+  if (j.status === 'err') return `ditolak: ${j.response}`;
+  const [hasil] = j.response.data.statuses;
+  if ('error' in hasil) return `ditolak: ${hasil.error}`;
+  if ('filled' in hasil) return `terisi ${hasil.filled.totalSz} di ${hasil.filled.avgPx}`;
+  return `menetap, oid ${hasil.resting.oid}`;
+}
+
+const contoh: Jawaban = {
+  status: 'ok',
+  response: { type: 'order', data: { statuses: [{ error: 'Order must have minimum value of $10.' }] } },
+};
+console.log(bacaJawaban(contoh));
+```
+
+`Hasil[]` adalah `list[Hasil]`. `const [hasil] = ...` mengambil elemen pertama, seperti `hasil, *_ = ...`.
+
+Setelah baris `if (j.status === 'err') return`, compiler tahu bahwa yang tersisa pasti `'ok'`. Baru sesudah itu `j.response.data` boleh dibuka. Ini disebut **penyempitan tipe**.
+
+`node jawaban.ts` mencetak `ditolak: Order must have minimum value of $10.`
+
+**Sekarang rusak.** Hapus baris `if (j.status === 'err')`, lalu jalankan `tsc` seperti tadi, dengan `jawaban.ts` di akhir perintahnya.
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+error TS2339: Property 'data' does not exist on type 'string | { type: "order"; data: { statuses: Hasil[]; }; }'.
+  Property 'data' does not exist on type 'string'.
+```
+
+Baca dari baris terakhir: `response` bisa saja `string`, dan `string` tidak punya `data`. Compiler memaksamu menangani penolakan sebelum memakai hasilnya.
+
+</details>
+
+Untuk **batch**, yaitu beberapa pesanan dalam satu permintaan, periksa semua isi `statuses`. Kalau batch gagal di pemeriksaan awal, semua pesanan mendapat satu galat yang sama.
+
+---
+
+**Tempat yang bagus untuk berhenti.** Sebelum lanjut, coba jawab tanpa melihat: mengapa JSON dari jaringan tetap harus diperiksa, padahal kodemu lulus `tsc`?
+
+## 5. Dari pesanan ke tanda tangan
+
+Docs menyarankan memakai SDK, bukan menulis penandatangan sendiri. Untuk pekerjaan sungguhan, ikuti saran itu. Kamu menulisnya sekali di sini supaya bisa mencari penyebabnya ketika tanda tangan ditolak.
+
+Perjalanannya:
+
+```text
+aksi (JSON) -> byte msgpack -> hash -> pesan Agent -> tanda tangan r, s, v
+```
+
+### Aksi
+
+Pesanan contoh di SDK: beli 0,0147 aset nomor 4 di harga 1.670,1, IOC. Aset 4 adalah ETH di testnet, bukan di mainnet.
+
+```json
+{
+  "type": "order",
+  "orders": [
+    { "a": 4, "b": true, "p": "1670.1", "s": "0.0147", "r": false, "t": { "limit": { "tif": "Ioc" } } }
+  ],
+  "grouping": "na"
+}
+```
+
+| Field | Isi |
+|---|---|
+| `a`, `b` | ID aset, dan `true` untuk beli |
+| `p`, `s` | Harga dan ukuran, sebagai string |
+| `r` | Reduce-only: hanya boleh mengecilkan posisi |
+| `t` | Jenis pesanan. `tif` bernilai `Alo`, `Ioc`, atau `Gtc` |
+| `c` | Cloid. Tidak ditulis kalau tidak dipakai |
+
+Urutannya tetap: `a, b, p, s, r, t, c`. Di tingkat aksi: `type, orders, grouping`, lalu `builder` kalau ada (bagian 10).
+
+### Angka menjadi string
+
+SDK membulatkan ke 8 desimal, menolak angka yang nilainya bergeser karena pembulatan itu, lalu membuang nol di belakang desimal. Hasilnya tidak boleh memakai notasi eksponen.
+
+**Tebak dulu.** Apa hasil `String(0.00000012)` dan `(1670.10).toFixed(8)` di JavaScript? Lalu, apa jadinya `100` kalau semua nol di belakang dibuang begitu saja?
+
+<details>
+<summary>Cek hasil</summary>
+
+| Masukan | Yang diminta | Jebakan |
+|---|---|---|
+| `0.00000012` | `"0.00000012"` | `String(x)` memberi `"1.2e-7"` |
+| `1670.10` | `"1670.1"` | `toFixed(8)` saja memberi `"1670.10000000"` |
+| `100` | `"100"` | Membuang semua nol memberi `"1"` |
+| `0.123456789` | error | Pembulatan diam-diam mengubah pesananmu |
+
+</details>
+
+### Byte msgpack
+
+**msgpack** adalah format biner seperti JSON, tetapi lebih padat. Tiap nilai diawali satu byte yang menyebut jenis dan panjangnya. Pesanan di atas menjadi 78 byte. Beberapa potongannya:
+
+| Byte | Arti |
+|---|---|
+| `83` | Objek berisi 3 kunci |
+| `a4 74797065` | String 4 huruf, `"type"` |
+| `91`, `86` | Array berisi 1, lalu objek berisi 6 kunci |
+| `a1 61`, `04` | `"a"`, lalu angka 4 |
+| `a1 62`, `c3` | `"b"`, lalu `true` |
+| `a1 70`, `a6 313637302e31` | `"p"`, lalu `"1670.1"` |
+
+Kunci ditulis sesuai urutannya di objek. Dalam JSON, dua objek dengan urutan kunci berbeda biasanya dianggap sama. Dalam msgpack, byte-nya berbeda.
+
+### Hash
+
+```text
+keccak256( msgpack(aksi) + nonce 8 byte + vault + masa berlaku )
+```
+
+- **Nonce** adalah angka sekali pakai, di sini waktu dalam milidetik. Bagian 7 membahasnya.
+- **Vault**: `00` kalau tidak ada. Kalau aksinya atas nama sebuah vault, `01` lalu 20 byte alamat vault itu.
+- **Masa berlaku**: kosong kalau tidak dipakai. Kalau dipakai, `00` lalu 8 byte waktu.
+
+Angka 8 byte memakai big-endian, seperti di modul 13.
+
+### Pesan yang ditandatangani
+
+Kunci tidak menandatangani hash itu langsung. Hash dibungkus dulu dengan **EIP-712**, standar Ethereum untuk menandatangani data yang punya nama field dan tipe. Contoh yang tidak berhubungan dengan Hyperliquid, cukup dibaca saja:
+
+```ts
+const tanda = await akun.signTypedData({
+  domain: { name: 'Kantor Pos', version: '2', chainId: 5, verifyingContract: '0x00000000000000000000000000000000000a11ce' },
+  types: { Surat: [{ name: 'judul', type: 'string' }, { name: 'berat', type: 'uint256' }] },
+  primaryType: 'Surat',
+  message: { judul: 'halo', berat: 20n },
+});
+console.log(parseSignature(tanda)); // { r: '0x8b0c…', s: '0x2ea7…', v: 27n, yParity: 0 }
+```
+
+`signTypedData` dan `parseSignature` berasal dari **viem**, pustaka TypeScript untuk EVM. **Domain** menyebut untuk aplikasi mana tanda tangan ini berlaku. `types` menyebut bentuk pesannya, dan `message` isinya. Mengubah salah satunya mengubah tanda tangan.
+
+Untuk pesanan Hyperliquid, isinya:
+
+| Bagian | Nilai |
+|---|---|
+| Domain | name `Exchange`, version `1`, chainId `1337`, verifyingContract alamat nol |
+| Tipe | `Agent(string source, bytes32 connectionId)` |
+| `source` | `"a"` di mainnet, `"b"` di testnet |
+| `connectionId` | Hash aksi dari langkah sebelumnya |
+
+Nama `Agent` di sini hanya nama tipe. Dipakai juga ketika dompet utama yang menandatangani. Agent sebagai kunci kedua dibahas di bagian 6.
+
+Tanda tangannya tiga angka: `r` dan `s`, masing-masing 32 byte, dan `v`, yang bernilai 27 atau 28.
+
+### Yang dilakukan server
+
+Permintaanmu berisi aksi, nonce, dan tanda tangan. Alamatmu tidak ada di sana. Server menghitung ulang hash dari JSON yang ia terima, lalu menghitung alamat penanda tangan dari hash dan `r, s, v`. Langkah terakhir ini disebut **pemulihan alamat**.
+
+Lihat sendiri. Mulai dari pesanan yang benar, kunci tebakanmu, lalu coba ketujuh kesalahannya. Untuk tiap kesalahan, cari langkah pertama yang berbeda.
+
+<PerjalananTandaTangan client:only="react" />
+
+Pemulihan selalu menghasilkan suatu alamat, karena tidak ada alamat pembanding di dalam permintaan. Hash yang lain menghasilkan orang yang lain. Jadi server tidak berkata "tanda tangan salah". Bunyi galatnya salah satu dari ini:
+
+```text
+L1 error: User or API Wallet 0x... does not exist.
+Must deposit before performing actions. User: 0x...
+```
+
+Tiga kesalahan perlu perhatian khusus:
+
+| Kesalahan | Hash klien dan server | Mulai berbeda |
+|---|---|---|
+| `source` "b" dikirim ke mainnet | Sama | Sesudah hash, di pesan `Agent` |
+| `chainId` 999, bukan 1337 | Sama | Sesudah hash, di domain |
+| Vault ada di permintaan, tetapi lupa di-hash | Berbeda | Di langkah hash. Server menghitungnya bersama vault |
+
+Dua baris pertama menunjukkan bahwa mencocokkan hash saja belum cukup.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Server menjawab "User or API Wallet 0x33ba… does not exist". Kamu tidak mengenal alamat itu. Apa yang diperiksa dulu?', pilihan: [
+    { teks: 'Yang kamu tanda tangani: urutan field, bentuk angka, nonce, dan sumber jaringan', benar: true, alasan: 'Alamat asing berarti server menghitung sesuatu yang berbeda darimu.' },
+    { teks: 'Keamanan kuncimu, karena mungkin dicuri orang yang memakai alamat itu', alasan: 'Alamat itu tidak dipakai siapa pun. Ia hanya hasil pemulihan dari hash yang berbeda.' },
+    { teks: 'Pendaftaran alamat itu sebagai API wallet', alasan: 'Alamatnya berubah begitu isi pesanannya berubah, jadi mendaftarkannya tidak menolong.' },
+  ] },
+  { tanya: 'Pemulihan di komputermu memberi alamat yang benar, tetapi server tetap menolak. Mungkinkah?', pilihan: [
+    { teks: 'Tidak, tanda tangannya sudah terbukti sah', alasan: 'Sah untuk hash buatanmu. Server memakai hash buatannya sendiri.' },
+    { teks: 'Hanya kalau server sedang rusak atau belum selesai memproses deposit terakhirmu', alasan: 'Docs menyebut ini sebagai salah satu kekeliruan umum di sisi klien.' },
+    { teks: 'Mungkin, karena server menghitung ulang hash dari JSON', benar: true, alasan: 'Kalau encoder-mu keliru, pemulihan lokal memakai hash keliru yang sama, sehingga tampak benar.' },
+  ] },
+]} />
+
+**Dua skema.** Yang kamu pelajari ini untuk **aksi L1**: pesanan, pembatalan, dan `scheduleCancel`. Aksi seperti mengirim USDC, menarik dana, dan menyetujui agent memakai skema lain, yaitu **aksi yang ditandatangani pengguna**. Domain-nya `HyperliquidSignTransaction`, dan field-nya tampil terbaca di dompet. Jaringannya ditentukan oleh field `hyperliquidChain`. Menukar kedua skema juga menghasilkan alamat asing.
+
+### Sebelum Lab 1
+
+Ini lab TypeScript pertamamu. Bedanya dari lab Solidity:
+
+- Tipe diperiksa dulu. Kalau ada galat tipe, tidak ada tes yang dijalankan.
+- `console.log` muncul di konsol browser. Tekan F12, lalu buka tab Console.
+- Galat tipe berbahasa Inggris, misalnya `Baris 2, kolom 7: Type 'number' is not assignable to type 'string'.` Cara membacanya sama seperti di bagian 3.
+
+Beberapa bentuk baru di kode awalnya. Simpan sebagai `bentuk.ts` kalau ingin mencobanya:
+
+```ts
+type Kartu = { nama: string; lantai: number; tamu?: boolean; catatan?: string };
+
+const ringkas = (k: Kartu, gedung = 'A') => ({
+  n: k.nama.toLowerCase(),
+  l: `${gedung}-${k.lantai}`,
+  g: k.tamu ?? false,
+  ...(k.catatan ? { c: k.catatan } : {}),
+});
+const kartu: Kartu[] = [{ nama: 'Ani', lantai: 3 }, { nama: 'BUDI', lantai: 7, catatan: 'lift' }];
+console.log(kartu.map((k) => ringkas(k)));
+console.log(Object.entries({ b: 1, a: 2 }), Array.isArray([]));
+
+const byte = Uint8Array.of(1, 0xff);
+console.log(byte, byte.length, new Uint8Array(3));
+
+const n = 0x0119c7n;
+console.log((n & 0xffn).toString(16), (n >> 8n).toString(16));
+```
+
+```text
+[
+  { n: 'ani', l: 'A-3', g: false },
+  { n: 'budi', l: 'A-7', g: false, c: 'lift' }
+]
+[ [ 'b', 1 ], [ 'a', 2 ] ] true
+Uint8Array(2) [ 1, 255 ] 2 Uint8Array(3) [ 0, 0, 0 ]
+c7 119
+```
+
+- `syarat ? x : y` adalah `x if syarat else y`.
+- `...` membongkar objek atau array, seperti `**` dan `*`. Baris `...(k.catatan ? { c: k.catatan } : {})` menambahkan `c` hanya kalau ada catatan. Pada Ani, `c` benar-benar tidak ada.
+- `Object.entries` adalah `.items()`, dengan urutan sesuai penulisan untuk kunci berupa huruf.
+- `Uint8Array` adalah `bytearray`: tiap isinya 0 sampai 255, dan panjangnya tetap. Gabungkan beberapa dengan `concat([a, b])` dari viem.
+- `& 0xffn` mengambil byte terakhir, dan `>> 8n` membuangnya. `x >>= 8n` berarti `x = x >> 8n`. Fungsi `bulatKeByte` di lab memakai keduanya.
+- `for (let i = 7; i >= 0; i--)` menghitung mundur dari 7 sampai 0, seperti `range(7, -1, -1)`.
+- `Math.abs(x)` dan `Math.max(a, b)` adalah `abs` dan `max`. `Number.isFinite(x)` bernilai `false` untuk `NaN` dan angka tak terhingga, dan `Number.isInteger(x)` memeriksa bilangan bulat.
+- `'0012'.replace(/^0+/, '')` memberi `'12'`, seperti `re.sub(r'^0+', '', '0012')`. Pola regex ditulis di antara dua garis miring.
+- `BigInt(x)` dan `Number(x)` mengubah satu jenis angka ke jenis lain.
+- `import type` mengambil tipenya saja. `Hex` dari viem adalah string yang diawali `0x`, dan `Address` adalah alamat.
+- `Nilai` di lab adalah union yang memuat dirinya sendiri, karena array boleh berisi array.
+
+### Lab 1: tanda tangan yang cocok dengan contoh resmi
+
+Tulis lima fungsi:
+
+1. `angkaKeWire(x)`: angka ke string dengan aturan di atas. `NaN` dan angka tak terhingga juga ditolak. Pembulatan dianggap menggeser nilai kalau selisihnya 1e-12 atau lebih.
+2. `buatAksi(pesanan, builder?)`: urutan field seperti di atas. `c` dan `builder` tidak ada kalau tidak dipakai. Isi `builder` adalah `b`, alamat berhuruf kecil, lalu `f`, biayanya.
+3. `msgpack(nilai)`: string, bilangan bulat, array, dan objek. Bilangan memakai bentuk terpendek. Pecahan dan negatif ditolak. Cukup tangani string sampai 255 byte dan objek sampai 15 kunci, karena aksi tidak memerlukan lebih. Array bisa lebih panjang, karena satu batch boleh berisi banyak pesanan.
+4. `hashAksi(aksi, nonce, opsi)`: empat potongan byte, lalu keccak256.
+5. `tandaTangani(...)`: mengembalikan `r`, `s`, dan `v`.
+
+Byte awal msgpack untuk tiap jenis dan panjang ada di petunjuk 3 dan 4. Itu format yang bisa dibaca di dokumentasi, bukan sesuatu yang perlu ditebak.
+
+| Tes | Yang diperiksa |
+|---|---|
+| 1 dan 2 | Angka menjadi string, dan yang ditolak |
+| 3 | Isi dan urutan aksi |
+| 4 dan 5 | Byte msgpack |
+| 6 dan 7 | Hash, tanpa dan dengan masa berlaku |
+| 8, 9, dan 10 | Tanda tangan di dua jaringan, pesanan dengan cloid, dan atas nama vault |
+
+Hash di tes 6 dan tanda tangan di tes 8 sampai 10 diambil dari tes SDK Python resmi. Kalau cocok, kodemu menghasilkan byte yang sama dengan SDK.
+
+Kuncinya `0x0123…0123`, kunci uji yang ditulis terbuka di SDK. Siapa pun tahu kunci itu, jadi jangan pernah mengirim dana ke alamatnya. Jangan mengetik kunci lain di lab ini.
+
+<Lab client:only="react" bahasa="ts" id="14-api-dan-bot:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Sekarang rusak.** Tebak tes mana yang gagal, lalu ubah satu per satu:
+
+1. `source` selalu `"a"`.
+2. `v` memakai 0 atau 1.
+3. Nonce dikemas dengan `msgpack`, bukan 8 byte tetap.
+4. `c` selalu ditulis, dengan string kosong kalau tidak ada cloid.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Tes 8 dan 9, yang memeriksa testnet. Tes 10 hanya memakai mainnet, jadi tetap lulus.
+2. Tes 8, 9, dan 10.
+3. Tes 6 sampai 10. Semua yang memakai hash ikut salah.
+4. Tes 3, 6, 7, dan 9. Tes 8 dan 10 memakai aksi lain, jadi tidak terpengaruh.
+
+</details>
+
+## 6. Kunci untuk bot
+
+Bot harus menandatangani tanpa bertanya kepadamu, jadi kuncinya ada di server. Karena itu bot memakai **agent**, disebut juga API wallet: kunci kedua yang boleh bertransaksi untuk akunmu, tetapi tidak boleh menarik dana. Akun utama menyetujuinya sekali dengan `approveAgent`.
+
+**Tebak dulu.** Kunci agent-mu bocor. Pencurinya tidak bisa menarik dana. Hal terburuk apa yang masih bisa ia lakukan?
+
+<details>
+<summary>Cek jawaban</summary>
+
+Ia bisa menghabiskan danamu lewat transaksi yang buruk. Misalnya, akunmu membeli mahal dari akunnya sendiri di pasar yang sepi. Uangnya berpindah tanpa satu pun penarikan.
+
+</details>
+
+| Agent bisa | Agent tidak bisa |
+|---|---|
+| Menaruh, mengubah, dan membatalkan pesanan | Mengirim USDC ke alamat lain |
+| Mengatur leverage dan `scheduleCancel` | Menarik dana ke luar |
+| Memindahkan aset antar-dex milik akun yang sama | Menyetujui agent lain atau biaya builder |
+
+Aturan memakainya:
+
+- **Satu agent bernama untuk tiap proses.** Satu akun boleh punya satu agent tanpa nama dan tiga bernama, ditambah dua untuk tiap subakun. **Subakun** adalah akun terpisah di bawah akun utama yang sama.
+- **Beri masa berlaku.** Tambahkan `valid_until` dan waktunya sesudah nama, paling lama 180 hari.
+- **Kalau bocor, setujui agent baru dengan nama yang sama.** Agent lama langsung terhapus.
+- **Jangan memakai lagi alamat agent bekas.** Catatan nonce-nya bisa ikut terhapus, sehingga aksi lama yang sudah ditandatangani bisa dijalankan ulang.
+- **Simpan kuncinya di variabel lingkungan**, atau di `.env` yang sudah tercantum di `.gitignore` sebelum commit pertama. Jangan mencetaknya di log.
+
+**Tebak satu lagi.** Bot memanggil `clearinghouseState` dengan alamat agent-nya. Apa yang ia dapat?
+
+<details>
+<summary>Cek jawaban</summary>
+
+Akun kosong, tanpa error, seperti alamat salah ketik di bagian 2. Agent hanya menandatangani. Posisi dan saldo ada di alamat akun utama, jadi pakai alamat itu untuk bertanya.
+
+</details>
+
+---
+
+**Tempat yang bagus untuk berhenti.** Coba jawab: mengapa galat tanda tangan menyebut alamat yang tidak kamu kenal, dan apa yang kamu bandingkan lebih dulu?
+
+## 7. Nonce, dan jawaban yang tidak datang
+
+Di Ethereum, nonce adalah urutan: 5, 6, 7, tanpa lompatan. Satu transaksi yang macet menahan semua yang sesudahnya. Bot yang mengirim banyak pesanan bersamaan akan sering tersangkut.
+
+Di Hyperliquid, nonce adalah waktu dalam milidetik. Server menyimpan 100 nonce tertinggi untuk tiap penanda tangan. Nonce baru diterima kalau:
+
+- belum pernah dipakai,
+- lebih besar dari yang terkecil di antara 100 itu, dan
+- berada di antara 2 hari sebelum dan 1 hari sesudah waktu blok.
+
+Jadi pesanan boleh tiba tidak berurutan. Karena catatannya per penanda tangan, dua proses dengan agent yang sama bisa memakai nonce yang sama. Itulah alasan satu agent untuk tiap proses.
+
+SDK Python 0.24.1 memakai jam langsung sebagai nonce. Dua aksi di milidetik yang sama mendapat nonce yang sama.
+
+**Tebak dulu.** Kamu ingin nonce yang selalu naik, tetapi tetap sedekat mungkin dengan jam. Jam menunjukkan 5000, dan ada tiga aksi. Lalu jam 9000, satu aksi. Lalu jam mundur ke 8000, satu aksi. Tulis kelima nonce-nya, lalu rumuskan aturannya. Kamu memakainya di Lab 2.
+
+<details>
+<summary>Cek hasil</summary>
+
+5000, 5001, 5002, 9000, 9001.
+
+Aturannya: pilih yang lebih besar antara jam sekarang dan nonce terakhir ditambah satu.
+
+</details>
+
+### Waktu habis
+
+Kamu mengirim pesanan, lalu permintaannya kehabisan waktu. Mungkin pesanannya tidak pernah sampai. Mungkin sudah terpasang, dan hanya jawabannya yang hilang. Dari sisimu keduanya tampak sama.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kiriman pesananmu kehabisan waktu. Apa langkah berikutnya?', pilihan: [
+    { teks: 'Kirim lagi dengan nonce baru, supaya tidak bentrok dengan kiriman pertama', alasan: 'Kalau kiriman pertama ternyata sampai, server melihat dua aksi yang berbeda. Dua pesanan bisa terpasang.' },
+    { teks: 'Tanya statusnya lewat cloid, lalu kirim ulang permintaan yang sama kalau tidak dikenal', benar: true, alasan: 'cloid kamu buat sendiri, jadi bisa ditanyakan walau jawabannya tidak pernah datang.' },
+    { teks: 'Anggap gagal', alasan: 'Pesanan itu mungkin sudah menetap di buku, dan bisa terisi tanpa kamu ketahui.' },
+  ] },
+]} />
+
+"Yang sama" berarti sama persis: nonce, aksi, dan tanda tangannya. Satu nonce hanya diterima sekali. Jadi kalau kiriman pertama ternyata hanya terlambat, paling banyak satu dari keduanya yang masuk.
+
+Karena itu cloid dan permintaannya disimpan sebelum dikirim, bukan sesudah dijawab.
+
+Dua pengaman lain:
+
+| Pengaman | Gunanya | Batasnya |
+|---|---|---|
+| `expiresAfter` | Aksi ditolak kalau tiba sesudah waktu itu, jadi ketidakpastiannya punya ujung | Aksi yang batal karena basi menghabiskan 5 kali jatah per alamat |
+| `scheduleCancel` | Membatalkan semua pesanan terbuka pada waktu tertentu. Bot yang sehat terus memundurkannya. Kalau bot mati, pesanannya ikut dibatalkan | Minimal 5 detik dari sekarang, dan paling banyak terpicu 10 kali per hari |
+
+Dua hal belum pasti: bunyi galat asli untuk nonce yang dipakai ulang, dan apakah server menolak cloid yang sama dua kali. Jangan membuat bot yang bergantung pada keduanya.
+
+## 8. Mendengarkan lewat websocket
+
+Bertanya setiap detik boros. Dengan websocket, kamu membuka satu sambungan, berlangganan, lalu server mengirim setiap perubahan. Simpan sebagai `C:\web3\coba-ts\dengar.ts`:
+
+```ts
+const ws = new WebSocket('wss://api.hyperliquid.xyz/ws');
+let sisa = 3;
+
+ws.onopen = () => {
+  ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'l2Book', coin: 'ETH' } }));
+};
+ws.onmessage = (kejadian) => {
+  const pesan = JSON.parse(kejadian.data);
+  console.log(pesan.channel, pesan.data.levels?.[0][0]);
+  if (--sisa === 0) ws.close();
+};
+ws.onclose = () => console.log('tertutup');
+```
+
+Fungsi yang ditaruh di `onopen` dipanggil saat sambungan terbuka. Bentuk ini disebut **callback**: kamu menyerahkan fungsi, dan program lain yang memanggilnya nanti. `a?.[0]` berarti "ambil kalau `a` ada, kalau tidak beri `undefined`". `--sisa` mengurangi satu, lalu memberi hasilnya.
+
+`node dengar.ts` mencetak kira-kira ini:
+
+```text
+subscriptionResponse undefined
+l2Book { px: '1573.5', sz: '324.7744', n: 37 }
+l2Book { px: '1573.5', sz: '324.7744', n: 37 }
+tertutup
+```
+
+Pesan pertama hanya konfirmasi langganan. Sesudahnya, setiap pesan `l2Book` membawa buku utuh. Kalau satu terlewat, pesan berikutnya menggantikannya.
+
+Fill berbeda. Satu fill yang terlewat tidak dikirim ulang oleh pesan berikutnya. Posisi yang dihitung bot lalu keliru terus.
+
+### Saat sambungan putus
+
+Server bisa memutus sambungan berkala tanpa pemberitahuan. Server juga menutup sambungan yang tidak menerima pesan darinya selama 60 detik. Untuk mencegahnya, klien mengirim `{"method":"ping"}`. SDK Python melakukannya tiap 50 detik.
+
+Langganan milik akun memerlukan alamat: `{ type: 'userFills', user: '0x…' }`. Setiap kali kamu berlangganan `userFills`, pesan pertamanya adalah **snapshot**, yaitu isi pada saat itu. Sesudahnya datang **pembaruan**, berisi fill baru saja. Docs menulis dua hal tentang keduanya:
+
+- Data yang terlewat selama putus ada di snapshot saat menyambung lagi.
+- Snapshot ditandai `isSnapshot: true`, dan pembaruan `isSnapshot: false`.
+
+Keduanya diuji di mainnet. Tebak hasilnya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sebuah akun ramai putus dua menit, lalu tersambung lagi. Cukupkah snapshot userFills untuk menutup celahnya?', pilihan: [
+    { teks: 'Cukup, snapshot memuat semua yang terlewat', alasan: 'Begitu kalimat di docs. Di mainnet, isi snapshot terbatas.' },
+    { teks: 'Tidak, dan fill yang terlewat tidak bisa didapat lagi dari mana pun', alasan: 'REST masih menyediakan 10.000 fill terbaru tiap akun.' },
+    { teks: 'Tidak cukup. Sisanya diambil lewat REST', benar: true, alasan: 'Snapshot yang diuji hanya berisi 30 fill terakhir. Akun ramai mengisi 30 fill dalam 56 sampai 123 detik. Celahnya diisi dengan userFillsByTime.' },
+  ] },
+  { tanya: 'Kodemu memeriksa data.isSnapshot === false untuk mengenali pembaruan. Apa yang terjadi di mainnet?', pilihan: [
+    { teks: 'Semua pembaruan terlewat', benar: true, alasan: 'Di mainnet, field isSnapshot tidak ada di pembaruan. Nilainya undefined, dan undefined === false bernilai false.' },
+    { teks: 'Berjalan benar, karena sesuai dengan bentuk yang ditulis di docs', alasan: 'Jaringannya tidak mengirim field itu di pembaruan.' },
+    { teks: 'Snapshot terhitung dua kali', alasan: 'Snapshot bernilai true, jadi tidak lolos pemeriksaan ini.' },
+  ] },
+]} />
+
+Pelajaran umumnya: docs memberi tahu maksudnya, jaringan memberi tahu kenyataannya. Rekam jawaban asli sebelum menulis kode yang bergantung padanya.
+
+Sekarang coba beberapa lama putus. Kunci tebakanmu dulu, lalu nyalakan sakelarnya satu per satu.
+
+<PutusDanPulih client:only="react" />
+
+### Tiga hal yang harus tepat
+
+**Mulai dari waktu mana?** Fill terakhirmu bertanda waktu T. `startTime` di `userFillsByTime` bersifat inklusif, jadi fill di waktu T ikut dikirim lagi. **Tebak dulu:** bukankah lebih rapi meminta mulai T + 1?
+
+<details>
+<summary>Cek jawaban</summary>
+
+Tidak aman. Pada satu akun, sampai 21 fill jatuh di milidetik yang sama. Kalau kamu baru menerima sebagian sebelum putus, T + 1 melewatkan sisanya. Mulai dari T, lalu buang yang kembar.
+
+</details>
+
+**Apa pengenal satu fill?** Snapshot dan REST bertumpang tindih. Sesudah putus 20 detik, 27 dari 30 fill di snapshot baru sudah pernah diterima. Untuk membuang yang kembar, kamu perlu kunci yang unik. **Tebak dulu:** cukupkah `oid`? Cukupkah `tid`, nomor transaksinya?
+
+<details>
+<summary>Cek jawaban</summary>
+
+`oid` tidak cukup, karena satu pesanan bisa terisi berkali-kali. Di 2.000 fill terakhir satu vault, 142 `oid` punya lebih dari satu fill.
+
+`tid` juga tidak. Docs menyebutnya hash 50 bit dari kedua `oid`, dan memberi pengenal yang unik: waktu blok, koin, dan `tid` bersama-sama.
+
+</details>
+
+**Kapan mencoba lagi?** Kalau server mati, menyambung terus-menerus menghabiskan batas 30 sambungan baru per menit. Pakai **backoff**, yaitu jeda yang makin panjang: 1, 2, 4, 8, 16, lalu tetap 30 detik. Begitu berhasil tersambung, jedanya kembali ke 1 detik. **Tebak dulu:** berapa percobaan dalam 60 detik pertama?
+
+<details>
+<summary>Cek hasil</summary>
+
+Lima, pada detik 1, 3, 7, 15, dan 31. Percobaan berikutnya baru di detik 61. Jauh di bawah batas 30.
+
+</details>
+
+### Sebelum Lab 2
+
+Lab ini memakai `class`. Simpan sebagai `kelas.ts`, tebak urutan keluarannya, lalu jalankan:
+
+```ts
+class Antrean {
+  private isi: string[] = [];
+  private pertama?: number;
+  private jam: () => number;
+
+  constructor(jam: () => number) {
+    this.jam = jam;
+  }
+
+  tambah(nama: string): void {
+    this.pertama ??= this.jam();
+    this.isi.push(nama);
+  }
+
+  jalankan(): void {
+    for (;;) {
+      const nama = this.isi.shift();
+      if (nama === undefined) break;
+      if (nama === '') continue;
+      void this.olah(nama);
+    }
+    console.log('antrean kosong, dimulai pada', this.pertama);
+  }
+
+  private async olah(nama: string): Promise<void> {
+    await new Promise((selesai) => setTimeout(selesai, 1_000));
+    console.log('selesai', nama);
+  }
+}
+
+const antrean = new Antrean(() => 5000);
+for (const nama of ['surat', '', 'paket']) antrean.tambah(nama);
+antrean.jalankan();
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+antrean kosong, dimulai pada 5000
+selesai surat
+selesai paket
+```
+
+`olah` dimulai, tetapi tidak ditunggu, jadi antreannya kosong lebih dulu.
+
+</details>
+
+- `constructor` adalah `__init__`, dan `this` adalah `self`. `new` wajib ditulis saat membuat objek.
+- `private` melarang akses dari luar kelas. Larangan ini hanya diperiksa `tsc`, karena ikut dihapus bersama tipe.
+- `() => number` adalah tipe fungsi tanpa argumen yang mengembalikan `number`. `void` sebagai tipe hasil sama dengan `None`.
+- `a ??= b` mengisi `a` hanya kalau isinya masih `undefined` atau `null`. Pada panggilan kedua, `pertama` tidak berubah.
+- `for (;;)` adalah `while True`. `for (const x of daftar)` adalah `for x in daftar`.
+- `void f()` di depan panggilan berarti "sengaja tidak ditunggu".
+- `1_000` sama dengan 1000, seperti di Python.
+- `interface` di lab menyebut fungsi apa saja yang harus dimiliki sebuah objek, seperti `Protocol`.
+- `Set` adalah `set`, dengan `.has(x)` dan `.add(x)`. `daftar.at(-1)` mengambil elemen terakhir, atau `undefined` kalau kosong.
+- `catch { ... }` boleh ditulis tanpa variabel kalau galatnya tidak dipakai.
+
+**Satu jebakan yang tidak ada di Python.** `this` ditentukan saat fungsi dipanggil, bukan saat diambil. Kalau kamu menyerahkan `this.sambung` sebagai callback, `this` di dalamnya hilang. Serahkan `() => this.sambung()`.
+
+### Lab 2: klien yang tahan putus
+
+Jam, timer, dan jaringan masuk lewat `Alat`, jadi tes bisa memutus sambungan kapan saja tanpa menunggu waktu sungguhan. Ping sudah ditulis untukmu.
+
+1. `PembuatNonce.berikutnya()`: aturan yang kamu temukan di bagian 7.
+2. `BukuFill.terima(fills)`: kembalikan hanya fill yang belum pernah diterima. `waktuTerakhir` mencatat waktu fill terbaru.
+3. `Klien`:
+   - Setiap kali sambungan terbuka, kirim langganan `userFills` dan `orderUpdates`. Yang kedua mengabarkan perubahan pesanan.
+   - Saat tertutup, sambung lagi lewat `alat.nanti`, dengan jeda seperti di atas. Jedanya kembali ke awal setiap kali sambungan terbuka.
+   - Isi celahnya. Titik awal pertama adalah jam saat `mulai()`. Sesudah itu, titik awal dicatat saat putus, sebelum snapshot baru masuk. Kalau jawabannya 2.000 baris, minta lagi mulai dari waktu baris terakhir. Hapus titik awal hanya setelah celahnya terisi. Kalau gagal, coba lagi sesudah 1 detik.
+4. `kirimAman(bursa, permintaan)`: paling banyak tiga kiriman. Sesudah waktu habis atau `err`, tanya statusnya. Kalau dikenal, kembalikan status itu. Kalau tidak, kirim ulang permintaan yang sama. Sesudah tiga kali gagal, lempar `Error`.
+
+| Tes | Yang diperiksa |
+|---|---|
+| 1 sampai 3 | Nonce, penyaringan, dan kunci fill |
+| 4 sampai 6 | Langganan, pembaruan, putus sebentar, dan putus lama |
+| 7 sampai 9 | Milidetik yang sama, lebih dari 2.000 fill, dan pengisian celah yang gagal atau terpotong putus lagi |
+| 10 | Server mati 10 menit, tanpa melewati batas sambungan. Sesudah pulih, jedanya kembali pendek |
+| 11 sampai 15 | Jawaban hilang, pesanan hilang, status terlambat, dan kapan menyerah |
+
+Teks galat nonce di tes adalah buatan, karena teks aslinya belum diketahui.
+
+<Lab client:only="react" bahasa="ts" id="14-api-dan-bot:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Sekarang rusak.** Tebak tes mana yang gagal, lalu ubah satu per satu:
+
+1. Kunci fill memakai `tid` saja.
+2. `startTime` ditambah satu.
+3. Kirim ulang memakai nonce baru.
+4. Sambung ulang tanpa jeda.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Tes 3.
+2. Tes 7 dan 8. Fill lain di milidetik batas terlewat.
+3. Tes 14. Status awalnya tidak dikenal, lalu kiriman pertama ternyata sampai, dan pesanannya menjadi dua.
+4. Tes 10.
+
+Kesalahan 2 dan 3 tidak terlihat di pasar yang tenang. Itu sebabnya keduanya perlu tes, bukan hanya percobaan manual.
+
+</details>
+
+Yang belum ditangani kelas ini: semua kunci fill disimpan selamanya, urutan fill dari snapshot dan REST tidak dijamin, dan sambungan yang menggantung tanpa pernah memanggil `saatTutup` tidak terdeteksi. Yang terakhir menjadi tugasmu di Portofolio 2.
+
+---
+
+**Tempat yang bagus untuk berhenti.** Coba jawab: mengapa titik awal celah harus dicatat sebelum snapshot baru masuk?
+
+## 9. Berapa banyak yang boleh dikirim
+
+Ada dua batas, dan keduanya terpisah.
+
+**Per IP: 1.200 bobot per menit.** **Bobot** adalah biaya satu permintaan terhadap batas ini.
+
+| Permintaan | Bobot |
+|---|---|
+| `l2Book`, `allMids`, `clearinghouseState`, `orderStatus` | 2 |
+| Sebagian besar `info` lain | 20 |
+| `userFills` dan `userFillsByTime` | 20, ditambah 1 untuk tiap 20 baris jawaban |
+| Mengirim aksi | 1, ditambah 1 untuk tiap 40 pesanan penuh dalam batch |
+
+**Per alamat: jumlah aksi seumur akun.** Akun baru punya modal 10.000 permintaan. Setiap 1 USDC volume menambah satu. Kalau habis, tinggal satu permintaan per 10 detik. Membaca tidak dihitung di sini. Pembatalan punya batas yang lebih longgar, supaya kamu tetap bisa menarik pesanan.
+
+**Tebak dulu** dengan menghitung:
+
+1. Bot memantau 10 akun dengan `clearinghouseState` tiap detik. Berapa bobotnya per menit?
+2. Berapa kali `userFills` yang penuh, 2.000 baris, boleh dipanggil per menit?
+3. Akun baru mengirim satu pesanan per detik, dan tidak ada yang terisi. Berapa lama modalnya bertahan?
+
+<details>
+<summary>Cek hasil</summary>
+
+1. 10 x 2 x 60 = 1.200. Jatahnya habis tanpa sisa.
+2. Bobotnya 20 + 2.000 / 20 = 120, jadi 10 kali.
+3. 10.000 / 3.600 = 2,8 jam. Kalau selama itu ada 500 USDC yang terisi, tambahannya hanya 500 permintaan.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Satu batch berisi 79 pesanan. Dihitung berapa?', pilihan: [
+    { teks: '79 di kedua batas', alasan: 'Batas IP menghitung per 40 pesanan: 1 + floor(79 / 40) = 2.' },
+    { teks: 'Bobot 2 per IP, dan 79 per alamat', benar: true, alasan: 'Batching menghemat batas IP, tetapi tidak menghemat jatah alamat.' },
+    { teks: '1 di kedua batas, karena hanya satu permintaan HTTP', alasan: 'Kedua batas melihat isi batch-nya, masing-masing dengan cara sendiri.' },
+  ] },
+]} />
+
+Websocket tidak memakai bobot REST, tetapi punya batas sendiri per IP: 10 sambungan, 1.000 langganan, dan paling banyak 10 pengguna berbeda di langganan akun. Untuk memantau lebih banyak akun, kamu harus merancang sesuatu yang lain.
+
+Sisa jatah sebuah alamat bisa dibaca dengan `userRateLimit`, yang sudah kamu panggil di bagian 2.
+
+## 10. Builder code
+
+Aplikasi trading di atas Hyperliquid tidak memiliki bursanya. **Builder code** memberinya pendapatan: aplikasi menambahkan `builder` ke aksi pesanan, lalu mendapat biaya dari setiap fill.
+
+```json
+"builder": { "b": "0x00000000000000000000000000000000000a11ce", "f": 10 }
+```
+
+`b` adalah alamat penerima. `f` adalah biayanya, dalam sepersepuluh basis poin. Satu **basis poin** adalah 0,01%, jadi `f` 10 berarti 0,01%.
+
+**Tebak dulu.** Pesanan 0,0147 ETH di harga 1.670,1 bernilai 24,55047 USD. Berapa dolar biaya builder-nya kalau `f` 10? Kalau `f` 100?
+
+<details>
+<summary>Cek hasil</summary>
+
+| `f` | Biaya | Dalam USD |
+|---|---|---|
+| 10 | 0,01% | 0,002455047 |
+| 100 | 0,1%, batas tertinggi di perp | 0,02455047 |
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Siapa yang harus menyetujui biaya itu sebelum pesanan pertama dikirim?', pilihan: [
+    { teks: 'Agent milik aplikasi, karena ia yang menandatangani pesanan', alasan: 'Agent tidak boleh menyetujui biaya. Kalau boleh, aplikasi bisa menaikkan biayanya sendiri.' },
+    { teks: 'Builder', alasan: 'Builder menerima uangnya. Persetujuan harus datang dari yang membayar.' },
+    { teks: 'Pengguna, dengan dompet utamanya', benar: true, alasan: 'approveBuilderFee menetapkan batas biaya tertinggi untuk satu builder, dan harus ditandatangani dompet utama.' },
+  ] },
+]} />
+
+Aturan lainnya:
+
+- Batas biaya di spot 1%.
+- Persetujuan bisa dicabut, dan satu pengguna punya paling banyak 10 persetujuan aktif.
+- Builder perlu minimal 100 USDC nilai akun perp, dengan mode akun standar.
+
+Lowongan backend untuk integrasi Hyperliquid ada yang menyebut builder code. Yang perlu bisa kamu jelaskan: siapa yang membayar, siapa yang menyetujui, dan bahwa `builder` ikut di-hash. Kalau field itu ditambahkan sesudah ditandatangani, server melihat alamat lain.
+
+## 11. Satu pesanan di testnet (pilihan)
+
+Bagian ini boleh dilewati. Faucet testnet memberi 1.000 USDC tiruan, tetapi alamatnya harus pernah deposit di mainnet. Portofolio 2 bisa selesai tanpanya. Jangan deposit hanya untuk ini.
+
+**Kode di bawah belum dijalankan.** Ia ditulis dari sumber SDK versi 0.24.1, dan baru sintaksnya yang diperiksa. Baca dulu sebelum mencobanya.
+
+Rencananya: pasang satu pesanan jauh di bawah harga, baca statusnya, lalu batalkan.
+
+1. Minta USDC tiruan di `https://app.hyperliquid-testnet.xyz/drip`.
+2. Buka halaman API di aplikasi testnet, lalu setujui satu agent dengan dompetmu. Kunci utama tidak pernah ditaruh di skrip.
+3. Siapkan pustakanya di folder terpisah:
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3\coba-pesan | Out-Null
+cd C:\web3\coba-pesan
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install hyperliquid-python-sdk==0.24.1
+```
+
+4. Simpan kode ini sebagai `C:\web3\coba-pesan\pesan.py`:
+
+```python
+import os
+import secrets
+
+import eth_account
+from hyperliquid.exchange import Exchange
+from hyperliquid.info import Info
+from hyperliquid.utils.constants import TESTNET_API_URL
+from hyperliquid.utils.types import Cloid
+
+agen = eth_account.Account.from_key(os.environ["HL_AGENT_KEY"])
+akun = os.environ["HL_ACCOUNT"]  # alamat akun utama, bukan alamat agent
+
+info = Info(TESTNET_API_URL, skip_ws=True)
+bursa = Exchange(agen, TESTNET_API_URL, account_address=akun)
+
+harga = int(float(info.all_mids()["ETH"]) * 0.7)  # jauh di bawah pasar, supaya menetap di buku
+cloid = Cloid.from_str("0x" + secrets.token_hex(16))
+
+jawaban = bursa.order("ETH", True, 0.02, harga, {"limit": {"tif": "Alo"}}, cloid=cloid)
+if jawaban["status"] != "ok":
+    raise SystemExit(jawaban["response"])
+hasil = jawaban["response"]["data"]["statuses"][0]
+if "error" in hasil:
+    raise SystemExit(hasil["error"])
+
+print(info.query_order_by_cloid(akun, cloid))
+print(bursa.cancel_by_cloid("ETH", cloid))
+```
+
+5. Isi alamat dan kunci agent di jendela PowerShell yang sama, lalu jalankan. `Read-Host` menanyakan kuncinya, sehingga kunci itu tidak masuk ke riwayat perintah.
+
+```powershell
+$env:HL_ACCOUNT = "0x..."
+$env:HL_AGENT_KEY = Read-Host "Kunci agent testnet"
+.\.venv\Scripts\python.exe pesan.py
+```
+
+6. Tutup jendela PowerShell itu setelah selesai. Kuncinya ikut hilang dari lingkungan.
+
+Tiga hal di kode ini sudah kamu kenal:
+
+- **Dua pemeriksaan**, untuk `status` dan untuk `statuses[0]`, seperti di bagian 4.
+- **`Alo`** membuat pesanan ditolak kalau akan langsung terisi.
+- **Harga dibulatkan ke bilangan bulat**, yang selalu lolos aturan tick. Pada harga 1.576, hasilnya 1.103, dan nilai pesanannya 0,02 x 1.103 = 22,06 USD, di atas minimum 10 USD.
+
+## 12. Portofolio 2: layanan integrasi Hyperliquid
+
+**Kamu menulis semua kodenya sendiri.** Tidak ada kunci jawaban, di halaman ini maupun di repo HyperLearn. Kode dari kedua lab boleh dipakai ulang, karena kamu yang menulisnya.
+
+Claude boleh bertanya, memberi petunjuk, dan me-review, tetapi tidak menuliskan kode proyek ini.
+
+### Yang dibuat
+
+Repo publik `hl-gateway` di `C:\web3\hl-gateway`. Isinya layanan HTTP kecil yang memantau satu akun di mainnet, dan mengirim pesanan hanya ke testnet. Satu akun, satu proses, tanpa strategi.
+
+| Permintaan | Perilaku |
+|---|---|
+| `GET /health` | Keadaan sambungan, umur data terakhir, dan apakah celahnya sudah terisi. Bukan 200 kalau datanya basi |
+| `GET /book/:coin` | Harga beli dan jual terbaik, beserta umur datanya. Koin yang tidak dikenal dijawab 404 |
+| `GET /fills?since=` | Fill akun yang dipantau, tanpa ganda dan tanpa celah |
+| `POST /orders` | Menerima koin, sisi, harga, ukuran, dan cloid. Tanpa kunci agent, layanannya berada di mode kering: mengembalikan aksi dan hash tanpa mengirim. Dengan kunci: kirim ke testnet |
+| `DELETE /orders/:cloid` | Batalkan lewat cloid, dengan aksi `{ type: 'cancelByCloid', cancels: [{ asset, cloid }] }`. Nama field-nya `asset`, bukan `a` |
+
+### Menyiapkan folder
+
+Node 24 menjalankan TypeScript langsung, dan sudah memiliki `fetch`, `WebSocket`, server HTTP, serta penjalan tes `node:test`. Yang perlu dipasang hanya tiga:
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3\hl-gateway | Out-Null
+cd C:\web3\hl-gateway
+git init
+Set-Content .gitignore ".env", "node_modules/"
+npm init -y
+npm pkg set type=module
+npm install viem
+npm install --save-dev typescript @types/node
+```
+
+`.gitignore` dibuat sebelum commit pertama, supaya `.env` tidak pernah masuk riwayat. `@types/node` berisi tipe untuk modul bawaan Node. Tanpanya, `tsc` menolak `import` dari `node:http`.
+
+Di `tsconfig.json`, nyalakan `strict`, `noEmit`, dan `erasableSyntaxOnly`. Yang terakhir membuat `tsc` menolak bentuk yang tidak bisa dijalankan Node dengan sekadar menghapus tipenya, misalnya `constructor(private x)`. Isi `types` dengan `node`. Node meminta akhiran `.ts` ditulis di `import` antarfile, jadi nyalakan juga `allowImportingTsExtensions`.
+
+### Tahap pengerjaan
+
+Tutup setiap tahap dengan tes hijau dan satu commit.
+
+1. **Klien `info`** dengan batas waktu, pemeriksaan bentuk jawaban, dan penghitung bobot.
+2. **Pemantau fill:** websocket, pengisian celah, dan penyimpanan ke file. Sesudah proses dimatikan dan dinyalakan lagi, tidak ada fill yang hilang.
+3. **Penyusun dan penanda tangan pesanan**, dicocokkan dengan contoh resmi.
+4. **Layanan HTTP** dengan mode kering.
+5. **Pengiriman ke testnet**, diuji dengan bursa tiruan. Kiriman asli adalah pilihan.
+6. **README:** gambar alur, cara menjalankan, keputusan, dan batasannya.
+
+### Sifat yang harus dijaga
+
+| No | Sifat | Jenis tes |
+|---|---|---|
+| P1 | Fill yang disimpan sama dengan `userFillsByTime` untuk rentang yang sama | Unit dengan data tiruan, lalu data asli saat layanan berjalan satu jam |
+| P2 | Nonce selalu naik, juga sesudah proses dinyalakan ulang | Unit dengan jam tiruan |
+| P3 | Satu cloid menghasilkan paling banyak satu pesanan, walau jawabannya hilang | Unit dengan bursa tiruan |
+| P4 | URL mainnet tidak pernah menerima aksi, apa pun pengaturannya | Unit |
+| P5 | Kunci agent tidak pernah muncul di log, jawaban, atau pesan galat | Unit dengan kunci uji |
+| P6 | Pesanan yang melanggar tick, lot, atau nilai minimum ([modul 13](/modul/13-tulis-ke-hypercore/)) ditolak sebelum dikirim, dengan alasan | Unit |
+| P7 | Sambungan yang menggantung tanpa pesan ditutup dan diganti | Unit dengan soket tiruan |
+| P8 | Layanan hanya mendengarkan di `127.0.0.1`. `POST` dan `DELETE` memerlukan token | Unit |
+
+### Pertanyaan pemandu
+
+Sengaja tidak dijawab di sini. Jawabanmu masuk ke README.
+
+- Apa yang harus disimpan supaya pengisian celah benar sesudah proses mati di tengah jalan?
+- Bagaimana `/health` membedakan pasar yang sepi dari sambungan yang mati?
+- Kalau `POST /orders` dipanggil dua kali dengan cloid yang sama, apa jawaban kedua?
+- Berapa akun yang bisa dipantau sebelum batas IP atau websocket tercapai?
+
+### Kapan selesai
+
+1. `tsc --noEmit` dan semua tes lulus di GitHub Actions, tanpa jaringan dan tanpa rahasia.
+2. Layanan berjalan satu jam terhadap satu vault HLP yang aktif di mainnet, dengan minimal tiga pemutusan yang disengaja. Satu di antaranya lebih dari dua menit. Hasil P1: 0 hilang dan 0 ganda, dari lebih dari 100 fill. Perintah dan keluarannya ada di README.
+3. Hash dari mode kering cocok dengan [contoh resmi SDK](https://github.com/hyperliquid-dex/hyperliquid-python-sdk/blob/master/tests/signing_test.py). Tanda tangan dicocokkan di unit test dengan kunci uji publik dari file yang sama, karena mode kering tidak punya kunci.
+4. Riwayat git tidak pernah memuat kunci atau `.env`.
+5. Pilihan, kalau punya dana testnet: satu pesanan `Alo` jauh dari harga, statusnya dibaca lewat cloid, lalu dibatalkan.
+
+Vault induk HLP, `0xdfc24b077bc1425ad1dea75bcb6f8158e10df303`, tidak punya fill sendiri. Memantaunya memberi "0 hilang" tanpa membuktikan apa pun. Yang bertransaksi adalah vault anaknya. Ambil daftarnya dengan `{"type": "vaultDetails", "vaultAddress": "…"}`, di `relationship.data.childAddresses`, lalu pilih yang fill-nya banyak dalam satu jam terakhir. Saat dicek 27 Desember 2026, dua dari tujuh anaknya punya lebih dari 600 fill per jam, dan lima lainnya nol.
+
+### Tinjau sebelum menyebutnya selesai
+
+Minta Claude me-review dengan daftar ini:
+
+- Jalur kunci, dari lingkungan sampai ke penanda tangan.
+- Tempat `status: "ok"` diperlakukan sebagai berhasil.
+- Promise yang tidak di-`await`, dan `as` yang menutupi data yang belum diperiksa.
+- Pesanan yang bisa terkirim dua kali.
+- Tes yang tetap lulus walau perilakunya dirusak.
+
+Kalau macet, tulis dulu kasusnya: apa yang kamu kirim, apa yang kamu harapkan, dan apa yang terjadi. Bawa itu ke Claude.
+
+## Tiga hal yang perlu diingat
+
+1. **Server tidak bertanya siapa kamu, ia menghitungnya.** Alamat asing di pesan galat berarti yang kamu tanda tangani berbeda dari yang dihitung server.
+2. **Tidak ada jawaban bukan berarti gagal.** Tanya lewat cloid, lalu kirim ulang permintaan yang sama persis.
+3. **Sambungan pasti putus.** Catat titik awalnya, isi celahnya lewat REST, dan buang yang kembar dengan waktu, koin, dan `tid`.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="14-api-dan-bot:1" tanya="Tanda tangan pesananmu ditolak dengan alamat asing. Bagaimana kamu mencari penyebabnya?" poin={[
+  'Server memulihkan alamat dari hash yang ia hitung ulang, jadi alamat asing berarti isinya berbeda.',
+  'Bandingkan berurutan dengan SDK: byte msgpack, hash, lalu source dan domain.',
+  'Pemulihan lokal yang benar bukan bukti, karena memakai hash buatan sendiri.',
+  'Pastikan skemanya tepat: aksi L1 atau aksi yang ditandatangani pengguna.',
+]} />
+
+<Wawancara client:only="react" id="14-api-dan-bot:2" tanya="Bagaimana kamu menjamin tidak ada fill yang hilang atau ganda?" poin={[
+  'Kunci fill: waktu, koin, dan tid.',
+  'Titik awal celah dicatat sebelum snapshot baru masuk, dan dihapus hanya sesudah celahnya terisi.',
+  'userFillsByTime inklusif dan berhalaman, 2.000 per jawaban.',
+  'Cocokkan berkala dengan REST.',
+]} />
+
+<Wawancara client:only="react" id="14-api-dan-bot:3" tanya="Pesanan kehabisan waktu. Apa yang kamu lakukan?" poin={[
+  'Waktu habis berarti belum tahu, bukan gagal.',
+  'Tanya orderStatus lewat cloid.',
+  'Kalau tidak dikenal, kirim ulang permintaan yang sama, dengan nonce yang sama.',
+  'expiresAfter membatasi lamanya ketidakpastian.',
+]} />
+
+<Wawancara client:only="react" id="14-api-dan-bot:4" tanya="Mengapa nonce Hyperliquid berbeda dari Ethereum?" poin={[
+  'Ethereum menuntut urutan tanpa lompatan, jadi satu transaksi macet menahan yang lain.',
+  'Hyperliquid menyimpan 100 nonce tertinggi per penanda tangan, dan nonce-nya berupa waktu.',
+  'Pesanan bisa dikirim bersamaan dan tiba tidak berurutan.',
+]} />
+
+<Wawancara client:only="react" id="14-api-dan-bot:5" tanya="Bagaimana aplikasi mendapat penghasilan dari builder code?" poin={[
+  'Biaya dari setiap fill, diatur per pesanan.',
+  'Pengguna menyetujui batasnya dengan dompet utama, dan bisa mencabutnya.',
+  'Batasnya 0,1% di perp dan 1% di spot.',
+  'Builder perlu nilai akun perp minimal 100 USDC.',
+]} />
