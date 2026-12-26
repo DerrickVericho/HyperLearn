@@ -12,7 +12,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 |---|---|---|---|
 | 1 | Peta Hyperliquid | 2 | siap-dicoba |
 | 2 | Order book dan perps | 1 | siap-dicoba |
-| 3 | Staking dan HIP | 2 | dibuat |
+| 3 | Staking dan HIP | 2 | diuji |
 | 4 | Solidity untuk orang Python | 1 | siap-dicoba |
 | 5 | HYPE masuk dan keluar | 2 | siap-dicoba |
 | 6 | Token dan komposisi | 2 | siap-dicoba |
@@ -48,5 +48,5 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 - **Modul 1:** siap dicoba. Temuan penguji sudah diperbaiki. Modul 13 nanti memuat bagian singkat CCTP.
 - **Modul 5:** siap dicoba. Satu temuan kecil dibiarkan: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
 - **Modul 6:** siap dicoba. Temuan penguji sudah diperbaiki.
-- **Modul 3:** brief diterima. Pelajaran dan dua visual sedang dibuat.
-- **Sesudahnya:** Fase 3, mulai modul 7.
+- **Modul 3:** pelajaran dan dua visual selesai. Sedang diuji sebagai pemula.
+- **Modul 7:** brief sedang ditulis. Penelusur opcode di `src/mesin/` dibangun lead setelah brief diterima.

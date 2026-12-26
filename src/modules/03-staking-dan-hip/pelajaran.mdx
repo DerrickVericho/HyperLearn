@@ -1,0 +1,410 @@
+---
+judul: Staking dan HIP
+ringkasan: Ke mana HYPE pergi saat di-stake, siapa yang membayar hasilnya, dan bagaimana orang luar membuka pasar di Hyperliquid.
+tahap: 1
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import KeluarStaking from './visual/KeluarStaking';
+import PotongStake from './visual/PotongStake';
+
+Ani men-stake 100 HYPE. Suatu hari ia mencabutnya, menunggu tujuh hari, lalu membuka wallet untuk menjual. HYPE-nya belum ada di sana, padahal tidak ada error.
+
+Citra punya rencana lain. Ia ingin membuka pasar perp sendiri di Hyperliquid, dan syaratnya men-stake 500.000 HYPE. Kalau ia merusak jaringan, sebagian stake itu bisa hilang.
+
+Keduanya memakai mesin yang sama. Di akhir halaman ini, kamu bisa menunjukkan langkah yang Ani lewatkan dan menghitung risiko yang Citra ambil.
+
+Isinya mekanisme, bukan saran investasi atau ajakan staking.
+
+## Empat tempat HYPE bisa berada
+
+Di modul 1, stake adalah HYPE yang dipakai pemiliknya untuk mendukung sebuah validator. Sekarang kita lihat jalurnya. Semuanya terjadi di HyperCore.
+
+| Tempat | Artinya |
+|---|---|
+| **Akun spot** | Saldo biasa. Bisa dijual atau dikirim |
+| **Akun staking** | Kantong terpisah. HYPE di sini belum mendukung siapa pun |
+| **Delegasi** | HYPE di akun staking yang kamu arahkan ke validator pilihanmu. Menambah bobot suaranya, dan mendapat **reward**, yaitu HYPE baru dari protokol |
+| **Antrean tarik** | HYPE yang sedang berjalan kembali ke akun spot |
+
+Ada empat aksi untuk berpindah:
+
+| Aksi | Dari | Ke | Lama |
+|---|---|---|---|
+| **Setor** | Spot | Akun staking | Langsung |
+| **Delegasikan** | Akun staking | Delegasi | Langsung, lalu terkunci 1 hari |
+| **Cabut** | Delegasi | Akun staking | Langsung, setelah kuncinya lewat |
+| **Tarik** | Akun staking | Spot, lewat antrean tarik | 7 hari |
+
+Di halaman ini, **kunci** selalu berarti masa 1 hari pada delegasi. **Antrean tarik** selalu berarti masa 7 hari menuju spot. Satu alamat boleh punya paling banyak lima penarikan di antrean itu.
+
+Setelah didelegasikan, HYPE itu tetap tercatat atas alamatmu. Yang bertambah di sisi validator adalah bobot suaranya, mulai **epoch** berikutnya. Satu epoch adalah periode sekitar 90 menit.
+
+### Kenapa harus antre 7 hari
+
+Stake adalah bobot suara. Bayangkan seseorang memakai stake besar untuk menyerang konsensus, lalu menjual semuanya semenit kemudian. Tidak ada lagi yang bisa dihukum.
+
+Antrean memberi waktu untuk bertindak. Hukumannya disebut **slashing**, yaitu memotong stake pelanggar. Saat ini Hyperliquid belum punya slashing otomatis, tetapi antreannya sudah ada.
+
+Bagi backend developer, ini mirip job dengan beberapa status, bukan satu tombol "keluar". Bedanya, tidak ada admin yang bisa mempercepat job ini.
+
+## Percobaan 1: keluar dari staking
+
+Pilih misi, jawab tebakannya, lalu jalankan aksinya sampai target tercapai. Tombol "Lompat ke kejadian berikutnya" memajukan waktu sampai kunci atau penarikan terdekat selesai.
+
+<KeluarStaking client:only="react" />
+
+Buka hasilnya setelah setiap misi:
+
+<details>
+<summary>Cek hasil: misi 1, butuh HYPE untuk dijual</summary>
+
+7 hari: cabut 100, lalu langsung tarik 100. Kuncinya sudah lewat, jadi tidak ada hari tambahan.
+
+Kalau kamu hanya mencabut lalu menunggu 7 hari, HYPE-nya masih di akun staking. Antreannya belum pernah dimulai. Itulah yang terjadi pada Ani di awal halaman.
+
+</details>
+
+<details>
+<summary>Cek hasil: misi 2, baru menambah</summary>
+
+8 hari. Menambah 10 HYPE ke A mengunci ulang seluruh delegasi di A, termasuk 100 yang lama. Jadi 1 hari kunci, lalu 7 hari antrean.
+
+Perilaku ini terlihat dari API, tidak tertulis di docs. API hanya menyimpan satu waktu kunci untuk setiap validator.
+
+Sekarang tekan "Ulangi", lalu delegasikan 10 itu ke B. Yang terkunci hanya B. HYPE di A tetap bisa sampai dalam 7 hari.
+
+</details>
+
+<details>
+<summary>Cek hasil: misi 3, ganti validator</summary>
+
+Langsung. Cabut dari A, lalu delegasikan ke B. HYPE-nya tidak menuju spot, jadi antrean tarik tidak dilewati.
+
+</details>
+
+**Coba rusakkan.** Pilih misi 4, "Menyusul empat penarikan". Tarik 10, lalu 50, dan selesaikan sampai target tercapai. Setelah itu tekan "Ulangi" dan cari cara yang lebih cepat.
+
+<details>
+<summary>Cek hasil</summary>
+
+Penarikan kedua ditolak, karena antrean sudah berisi lima. Tempat kosong pertama muncul pukul 20:00 di hari 1, jadi semuanya baru sampai setelah 7 hari 20 jam.
+
+Menarik 60 sekaligus selesai dalam 7 hari. Batasnya menghitung jumlah penarikan, bukan jumlah HYPE. Aplikasi yang menarik sedikit-sedikit untuk banyak user perlu menggabungkannya.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Bot-mu memindahkan delegasi ke validator dengan uptime terbaik setiap jam. Pemindahan pertama berhasil, yang kedua ditolak. Kenapa?', pilihan: [
+    { teks: 'HYPE-nya sedang di antrean tarik 7 hari', alasan: 'Pindah validator tidak melewati antrean tarik.' },
+    { teks: 'Delegasi di validator baru terkunci 1 hari', benar: true, alasan: 'Delegasi baru memulai kunci baru, jadi pencabutan satu jam kemudian ditolak.' },
+    { teks: 'Satu alamat hanya boleh punya satu validator', alasan: 'Delegasi bisa dibagi ke banyak validator.' },
+    { teks: 'Batas lima penarikan sudah tercapai', alasan: 'Batas itu untuk penarikan dari akun staking ke spot.' },
+  ] },
+]} />
+
+## Kamu tulis: baca riwayat asli
+
+Riwayat staking setiap alamat bisa dibaca siapa saja. Alamat di bawah ini pernah menarik sekitar 509 ribu HYPE.
+
+Simpan kode ini sebagai `riwayat.py`, lalu jalankan `python riwayat.py` di terminal, dari folder yang sama. Tidak ada pustaka yang perlu dipasang.
+
+```python
+import json
+from datetime import datetime, timezone
+from urllib.request import Request, urlopen
+
+def info(isi):
+    req = Request("https://api.hyperliquid.xyz/info", json.dumps(isi).encode(),
+                  {"content-type": "application/json"})
+    return json.load(urlopen(req, timeout=10))
+
+ALAMAT = "0x53e655101ea361537124ef814ad4e654b54d0637"
+BATAS = datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000  # milidetik
+
+semua = info({"type": "delegatorHistory", "user": ALAMAT})
+riwayat = sorted((e for e in semua if e["time"] < BATAS), key=lambda e: e["time"])
+
+for e in riwayat:
+    waktu = datetime.fromtimestamp(e["time"] / 1000, timezone.utc)
+    print(f"{waktu:%Y-%m-%d %H:%M:%S}", e["delta"])
+```
+
+`BATAS` membuang kejadian yang lebih baru, supaya hasilmu sama dengan yang di sini. Kamu akan melihat 11 baris. Begini cara membacanya:
+
+| Di API | Artinya |
+|---|---|
+| `cDeposit` | Setor |
+| `delegate` dengan `isUndelegate: False` | Delegasikan |
+| `delegate` dengan `isUndelegate: True` | Cabut |
+| `withdrawal` dengan `phase: initiated` | Tarik dikirim, antrean dimulai |
+| `withdrawal` dengan `phase: finalized` | Sampai di spot |
+
+**Tugasmu.** Tambahkan kode yang mencetak dua angka dalam hari:
+
+1. Dari **pencabutan** terbesar sampai **penarikan** terbesar dikirim.
+2. Dari penarikan itu dikirim sampai selesai.
+
+Tebak dulu angka pertama. `amount` berupa teks, jadi ubah dengan `float()` sebelum mencari yang terbesar. Satu hari adalah 86.400.000 milidetik.
+
+<details>
+<summary>Cek hasil</summary>
+
+`6.32 7.0`. Salah satu caranya:
+
+```python
+def waktu_terbesar(jenis, **syarat):
+    cocok = [e for e in riwayat
+             if jenis in e["delta"] and all(e["delta"][jenis][k] == v for k, v in syarat.items())]
+    return max(cocok, key=lambda e: float(e["delta"][jenis]["amount"]))["time"]
+
+HARI = 86_400_000  # milidetik
+cabut = waktu_terbesar("delegate", isUndelegate=True)
+kirim = waktu_terbesar("withdrawal", phase="initiated")
+selesai = waktu_terbesar("withdrawal", phase="finalized")
+print(round((kirim - cabut) / HARI, 2), round((selesai - kirim) / HARI, 2))
+```
+
+Selama 6,32 hari itu, HYPE-nya diam di akun staking: tidak mendapat reward, dan belum mengantre. Kita tidak tahu alasannya, jadi ini belum tentu kesalahan. Yang jelas, dua langkah itu tidak tersambung otomatis.
+
+Perhatikan juga urutannya. Pemiliknya mencoba dengan 1 HYPE sebelum memindahkan sisanya.
+
+</details>
+
+`float` cukup untuk mencari yang terbesar. Untuk menghitung uang, pakai `Decimal`.
+
+## Siapa yang membayar reward
+
+Reward staking tidak berasal dari fee trading. Sumbernya **emisi**, yaitu HYPE cadangan yang dilepas sedikit demi sedikit. Jadi jumlah HYPE yang beredar bertambah.
+
+Contoh dengan angka buatan: ada 1.000 HYPE beredar, dan 400 di antaranya di-stake dengan reward 2% setahun. Ani dan Budi masing-masing punya 100 HYPE. Ani men-stake semuanya, Budi tidak.
+
+**Tebak dulu.** Setahun kemudian, Budi tetap punya 100 HYPE. Apakah ia menanggung sesuatu?
+
+<details>
+<summary>Cek hasil</summary>
+
+| | HYPE | Porsi awal | Porsi akhir |
+|---|---|---|---|
+| Ani | 102 | 10% | 10,12% |
+| Budi | 100 | 10% | 9,92% |
+
+HYPE yang beredar menjadi 1.008. Jumlah milik Budi tetap, tetapi porsinya mengecil. Reward Ani sebagian ditanggung oleh orang yang tidak men-stake.
+
+Sumber HYPE lain dan pembakaran token diabaikan di sini.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Semua pemegang HYPE mendelegasikan seluruh HYPE-nya, dan validator tidak memungut biaya. Setahun kemudian, siapa yang porsinya bertambah?', pilihan: [
+    { teks: 'Semua orang, karena jumlah HYPE mereka naik', alasan: 'Jumlahnya naik, tetapi total HYPE naik dengan persentase yang sama.' },
+    { teks: 'Pemegang terbesar, karena reward-nya paling banyak', alasan: 'Reward-nya sebanding dengan stake, jadi porsinya tidak berubah.' },
+    { teks: 'Validator, karena ia yang membuat blok', alasan: 'Tanpa biaya, validator hanya mendapat reward dari stake-nya sendiri.' },
+    { teks: 'Tidak ada', benar: true, alasan: 'Semua bertambah dengan persentase yang sama. Reward dari emisi hanya menggeser porsi kalau ada yang tidak ikut.' },
+  ] },
+]} />
+
+### Menghitungnya
+
+Tingkat reward setahun, sebelum dimajemukkan, disebut **APR**. Validator boleh mengambil sebagian reward sebagai **komisi**. Komisi dipotong dari reward, bukan dari HYPE yang kamu delegasikan.
+
+```python
+def apr(total_stake, komisi):
+    # Terukur 26 Desember 2026: 2.24% pada total stake 438.153.278 HYPE
+    return 0.022402735 * (438_153_278 / total_stake) ** 0.5 * (1 - komisi)
+```
+
+APR berbanding terbalik dengan akar total stake. Makin banyak yang ikut, makin kecil tingkatnya.
+
+| Kasus | Hasil |
+|---|---|
+| 10.000 HYPE, komisi 3% | 217,31 HYPE setahun, atau sekitar 0,6 per hari |
+| 10.000 HYPE, komisi 0% | 224,03 HYPE setahun |
+| Total stake menjadi 4 kali lipat, komisi 0% | APR turun menjadi 1,12%, setengahnya |
+
+Ini hitungan mekanisme, bukan perkiraan hasil. Tingkatnya berubah mengikuti total stake, dan harga HYPE bisa turun lebih besar daripada reward-nya.
+
+## Tiga cara ikut, tiga risiko
+
+Validator yang terlalu lambat atau sering tidak menjawab bisa di-**jail**. Validator lain memberi suara, lalu ia dikeluarkan dari konsensus sampai masalahnya diperbaiki.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: validator pilihan Ani di-jail selama tiga hari karena servernya sering terputus. Apa akibatnya untuk 100 HYPE yang ia delegasikan?', pilihan: [
+    { teks: 'Sebagian dipotong', alasan: 'Jail bukan slashing. Stake tidak dipotong.' },
+    { teks: 'Jumlahnya tetap, tetapi tidak ada reward selama di-jail', benar: true, alasan: 'Validator itu tidak ikut konsensus, jadi tidak menghasilkan reward bagi delegatornya.' },
+    { teks: 'Otomatis pindah ke validator lain', alasan: 'Ani harus memindahkannya sendiri.' },
+    { teks: 'Langsung masuk antrean tarik', alasan: 'Antrean tarik hanya dimulai oleh pemiliknya.' },
+  ] },
+]} />
+
+Delegasi bukan satu-satunya cara ikut:
+
+| Cara | Yang kamu lakukan | Yang kamu tanggung |
+|---|---|---|
+| **Delegasi** | Memilih validator | Reward bergantung pada kinerja validator itu. Harga HYPE bisa bergerak selama kamu mengantre keluar |
+| **Menjalankan validator** | Menjalankan node, dan men-stake 10.000 HYPE milikmu sendiri selama minimal satu tahun | Server dan private key harus kamu jaga. Hanya 27 validator dengan stake terbesar yang aktif |
+| **Liquid staking** | Menyetor HYPE ke smart contract, lalu memegang token penggantinya | Bug di kontrak, aturan penerbitnya, dan harga token pengganti di pasar |
+
+### Liquid staking tidak menghapus antrean
+
+HYPE yang didelegasikan tidak bisa dijual. **Token liquid staking** mengakalinya: kontrak mendelegasikan HYPE banyak orang, lalu memberi setiap penyetor token yang bisa dipindah.
+
+Nilainya memakai **rasio tukar**. Misalnya 100 HYPE disetor dan 100 token dibuat. Setelah reward 2 HYPE masuk, 1 token bernilai 1,02 HYPE. Contoh yang ada di HyperEVM adalah kHYPE.
+
+Ada dua cara keluar. Menukar lewat penerbitnya tetap menunggu kunci dan antrean tarik. Menjual tokennya di pasar bisa langsung, tetapi harganya mengikuti pembeli. Orang yang ingin cepat menjual gilirannya kepada orang lain.
+
+HLP di modul 2 juga punya masa tunggu, yaitu 4 hari setelah setoran terakhir. Namun itu bukan staking. Hasil HLP berasal dari trading dan likuidasi, jadi bisa rugi.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sebuah aplikasi pinjaman menerima token liquid staking sebagai collateral, yaitu aset yang ditahan selama kamu meminjam. Nilainya dihitung dari rasio tukar penerbit, 1,02 HYPE. Hari ini banyak orang ingin keluar, dan di pasar token itu hanya laku 0,95 HYPE. Apa risikonya?', pilihan: [
+    { teks: 'Aplikasi menilai collateral lebih tinggi daripada hasil menjualnya sekarang', benar: true, alasan: 'Kalau collateral harus segera dijual, selisihnya menjadi kerugian. Cara memilih harga dibahas di modul 10.' },
+    { teks: 'Tidak ada, karena rasio tukar bisa dicairkan saat itu juga', alasan: 'Pencairan lewat penerbit tetap menunggu antrean.' },
+    { teks: 'Token itu berhenti mendapat reward', alasan: 'Harga pasar tidak memengaruhi reward dari delegasinya.' },
+    { teks: 'Validatornya akan di-jail', alasan: 'Jail soal kinerja validator, bukan harga token.' },
+  ] },
+]} />
+
+## HIP: pintu untuk orang luar
+
+**HIP**, singkatan dari Hyperliquid Improvement Proposal, adalah aturan tambahan untuk protokol. Docs mencantumkan empat. Benang merahnya: orang luar bisa menambah sesuatu ke HyperCore tanpa meminta izin tim inti, asalkan memenuhi syaratnya.
+
+| | Yang bisa ditambahkan | Penyaringnya |
+|---|---|---|
+| **HIP-1** | Token, lengkap dengan order book spot | Biaya lelang, paling murah 500 HYPE |
+| **HIP-2** | Order jual dan beli otomatis untuk token HIP-1 | Rumus tetap yang dijalankan protokol |
+| **HIP-3** | Pasar perp | Stake 500.000 HYPE yang bisa dipotong |
+| **HIP-4** | **Kontrak hasil**: token yang akhirnya bernilai antara 0 dan 1, misalnya Ya atau Tidak | Stake, dan templat yang disetujui suara validator |
+
+Keempatnya aktif di mainnet saat dicek pada 26 Desember 2026. Docs untuk HIP-4 masih menulis pembuatan pasarnya "testnet-only", tetapi API menunjukkan lima pembuka pasar di mainnet.
+
+**Lelang HIP-1** adalah lelang turun. Harga mulai dari dua kali harga lelang sebelumnya, lalu turun lurus ke 500 HYPE selama 31 jam. Kalau lelang sebelumnya tidak laku, harganya tetap 500. Kamu membeli saat harganya cocok, atau keduluan orang lain.
+
+**HIP-2** mengisi book yang masih sepi. Misalnya protokol memegang 250 token, dengan ukuran order 100 dan harga awal 1. Ia memasang tiga order jual: 100 token di harga 1, lalu 100 di harga 1,003, dan sisanya 50 di harga 1,00601. Setelah satu order habis dibeli, uangnya dipakai memasang order beli di harga itu. Tidak ada bot yang harus hidup, tetapi rumus ini juga tidak tahu harga wajar.
+
+### HIP-3 dari sisi backend
+
+Pembuka pasar HIP-3 kita sebut **operator**. Docs menyebutnya deployer. Ia mendapat kelompok pasar sendiri, disebut **dex**, dengan order book dan margin yang terpisah. Pada 26 Desember 2026 ada 211 pasar yang berjalan di empat dex.
+
+Matching, margin, dan likuidasi sudah dikerjakan HyperCore. Tugas utama operator adalah **harga oracle**:
+
+- Ia diharapkan mengirim harga lewat aksi `setOracle` setiap 3 detik, walaupun harganya tidak berubah.
+- Setelah 10 detik tanpa kiriman, mark price mengikuti harga di book dex itu sendiri. Kalau book-nya tipis, harga itu mudah digeser.
+- Satu kiriman hanya bisa menggeser mark price paling banyak 1%.
+
+Jadi operator menjalankan layanan harga yang tidak boleh mati. Batas 1% menahan lonjakan, tetapi tidak menjamin sumber harganya benar.
+
+Imbalannya bagian dari fee. Contoh: fee dasar 0,045% dan bagian operator 100%. User membayar 0,09%, dan setengahnya untuk operator.
+
+## Percobaan 2: stake operator dipotong
+
+Operator punya kuasa atas harga, jadi stake-nya menjadi pegangan. Kalau inputnya mengganggu jaringan, validator bisa memotong stake itu lewat pemungutan suara. Pedoman di docs mengikuti dampaknya:
+
+| Dampak ke jaringan | Potongan, paling banyak |
+|---|---|
+| State tidak valid, atau jaringan berhenti lama | 100% |
+| Jaringan berhenti sebentar | 50% |
+| Jaringan melambat | 20% |
+
+Hasil akhirnya **median berbobot stake**. Urutkan suara dari potongan terkecil, lalu jumlahkan stake pemilihnya. Berhenti begitu jumlahnya lewat setengah dari total. Suara di titik itulah hasilnya. Yang dipotong lalu **dibakar**, artinya dihapus selamanya.
+
+Contoh dengan tiga validator: stake 10 memilih 0%, stake 50 memilih 20%, stake 30 memilih 100%. Totalnya 90, setengahnya 45. Setelah suara pertama jumlahnya 10, setelah suara kedua 60. Hasilnya 20%.
+
+Sekarang Citra yang menjadi operator. Pilih kasus, jawab tebakannya, lalu tekan "Hitung suara".
+
+<PotongStake client:only="react" />
+
+<details>
+<summary>Cek hasil: kasus 1, satu validator besar</summary>
+
+Tidak ada yang dibakar. A meminta 100%, tetapi stake-nya hanya 30 dari 90. Saat jumlahnya lewat 45, suaranya masih 0%.
+
+</details>
+
+<details>
+<summary>Cek hasil: kasus 2, pendapat terbelah</summary>
+
+250.000 HYPE, atau 50%. Urutannya 0% dengan stake 20, lalu 20% sehingga jumlahnya 40, lalu 50% sehingga jumlahnya 60. Rata-ratanya 48,89%, tetapi rata-rata tidak dipakai.
+
+</details>
+
+<details>
+<summary>Cek hasil: kasus 3, Citra buru-buru menarik</summary>
+
+Masih kena. Stake di antrean tarik tetap bisa dipotong. Geser ke hari 7 dan hitung lagi: penarikannya sudah selesai, jadi yang dibakar 0. Di sinilah antrean 7 hari terasa gunanya.
+
+</details>
+
+<details>
+<summary>Cek hasil: kasus 4, stake patungan</summary>
+
+Pemegang token liquid staking rugi 80.000 HYPE, dan Citra 20.000. Rasio tukar token turun dari 1,00 menjadi 0,80. Mereka tidak menjalankan pasarnya, tetapi tetap menanggung akibatnya.
+
+Trader menerima 0 di semua kasus. Yang dipotong dibakar, jadi slashing bukan ganti rugi.
+
+</details>
+
+**Coba rusakkan.** Pilih kasus 2, atau tekan "Ulangi" kalau kamu sudah di sana. Ubah satu suara saja supaya seluruh stake dibakar. Lalu tekan "Ulangi" lagi, dan ubah satu suara saja supaya tidak ada yang dibakar.
+
+<details>
+<summary>Cek hasil</summary>
+
+Untuk membakar semuanya, ubah B atau C menjadi 100%. Untuk membatalkan potongan, hanya A yang bisa, dengan memilih 0%. D dan E terlalu kecil untuk mengubah hasilnya ke salah satu ujung.
+
+</details>
+
+Docs memperkirakan slashing HIP-3 kemungkinan besar tidak pernah terjadi di mainnet. Simulasi ini menunjukkan aturannya, bukan seberapa sering dipakai.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Server Citra dibobol. Penyerang memakai private key-nya untuk mengirim input yang tidak wajar, dan jaringan berhenti sebentar. Citra bisa membuktikan bukan ia pelakunya. Menurut pedoman docs, apa yang bisa terjadi?', pilihan: [
+    { teks: 'Tidak ada, karena Citra adalah korban', alasan: 'Yang dinilai dampaknya ke protokol, bukan niat pelakunya.' },
+    { teks: 'Stake-nya dipotong untuk mengganti kerugian trader', alasan: 'Yang dipotong dibakar, tidak dibagikan.' },
+    { teks: 'Stake-nya tetap bisa dipotong, lalu dibakar', benar: true, alasan: 'Docs menyebut private key yang dicuri tidak dikecualikan. Jadi keamanan server ikut menentukan nasib stake itu.' },
+    { teks: 'Protokol otomatis memotong 100%', alasan: 'Besarnya ditentukan suara validator. Untuk gangguan singkat, pedomannya sampai 50%.' },
+  ] },
+]} />
+
+## Pilih pintunya
+
+Tabel HIP tidak perlu dihafal. Yang sering ditanyakan di pekerjaan adalah mana yang cocok.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sebuah tim ingin menjual produk seharga 0,30 USDC. Pembeli menerima 1 USDC kalau BTC di atas 80.000 pada 1 Maret, dan 0 kalau tidak. Pembeli tidak boleh rugi lebih dari yang ia bayar. Aturan mana yang paling cocok?', pilihan: [
+    { teks: 'HIP-1', alasan: 'HIP-1 membuat token biasa, tanpa penyelesaian pada tanggal tertentu.' },
+    { teks: 'HIP-2', alasan: 'Itu aturan memasang order otomatis untuk token HIP-1.' },
+    { teks: 'HIP-3', alasan: 'Temanya memang harga BTC. Namun hasil perp mengikuti jarak harganya, dan posisinya bisa dilikuidasi sebelum 1 Maret.' },
+    { teks: 'HIP-4', benar: true, alasan: 'Hasilnya 0 atau 1 pada waktu tertentu, dan dananya sudah dijamin penuh. Tim itu tetap butuh templat yang disetujui validator dan stake.' },
+  ] },
+  { tanya: 'Tim kecilmu membuat aplikasi trading yang lebih nyaman untuk pasar HYPE dan BTC yang sudah ada. Pendapatannya dari order user. Apa yang kamu butuhkan?', pilihan: [
+    { teks: 'Builder code', benar: true, alasan: 'User menyetujui batas fee, lalu aplikasi menerima fee dari order yang dikirimnya. Caranya di modul 14.' },
+    { teks: 'Dex HIP-3 dengan stake 500.000 HYPE', alasan: 'Itu untuk membuka pasar baru, bukan memakai pasar yang sudah ada.' },
+    { teks: 'Token HIP-1 untuk aplikasi', alasan: 'Token tidak membuat aplikasi menerima fee dari order.' },
+    { teks: 'Menjadi validator', alasan: 'Validator mendapat reward dari stake, bukan dari order di aplikasimu.' },
+  ] },
+]} />
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="03-staking-dan-hip:1" tanya="Slashing otomatis belum ada di Hyperliquid. Lalu kenapa penarikan stake tetap menunggu 7 hari?" poin={[
+  'Stake adalah bobot suara. Kalau bisa langsung keluar, pelaku bisa pergi sebelum serangannya diketahui.',
+  'Selama antrean, masih ada waktu untuk slashing atau tindakan komunitas.',
+  'Untuk operator HIP-3, aturan slashing lewat suara validator sudah ada, dan stake di antrean tetap terjangkau.',
+  'Biayanya ditanggung pemilik stake: tanpa reward, dan harga HYPE bisa bergerak selama menunggu.',
+]} />
+
+<Wawancara client:only="react" id="03-staking-dan-hip:2" tanya="Kamu membuat tombol &quot;Keluar dari staking&quot; di sebuah aplikasi. Apa yang kamu tampilkan, dan kegagalan apa yang kamu tangani?" poin={[
+  'Pisahkan dua langkah: cabut delegasi, lalu tarik ke spot. Hitungan 7 hari baru muncul setelah langkah kedua dikirim.',
+  'Tampilkan lokasi HYPE, akhir kunci setiap validator, dan waktu selesai setiap penarikan.',
+  'Tangani delegasi yang masih terkunci, antrean yang sudah berisi lima, dan langkah kedua yang gagal setelah langkah pertama berhasil.',
+  'Ambil status dari API, bukan dari timer di browser.',
+  'Peringatkan bahwa menambah delegasi memulai ulang kunci di validator itu.',
+]} />
+
+<Wawancara client:only="react" id="03-staking-dan-hip:3" tanya="Seorang klien ingin membuka pasar perp baru di Hyperliquid. Apa yang kamu jelaskan sebelum menulis kode?" poin={[
+  'Syaratnya stake 500.000 HYPE selama minimal 183 hari, dan stake itu bisa dipotong.',
+  'Oracle adalah tanggung jawab operator: sumber harga, kiriman tiap beberapa detik, pemantauan, dan rencana saat sumbernya mati.',
+  'Private key yang dicuri tetap menjadi risiko operator. Pisahkan private key per tugas, dan batasi izinnya.',
+  'Kalau stake-nya dari pemegang token liquid staking, mereka ikut menanggung pemotongan dan harus diberi tahu.',
+  'Tanyakan apakah pasar baru memang perlu. Untuk pasar yang sudah ada, builder code jauh lebih ringan.',
+]} />
