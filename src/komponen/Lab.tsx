@@ -1,8 +1,8 @@
 import { solidity } from '@replit/codemirror-lang-solidity';
 import { basicSetup, EditorView } from 'codemirror';
 import { useEffect, useRef, useState } from 'react';
-import { jalankanLab, type HasilLab } from '../mesin/lab';
-import { solcBrowser } from '../mesin/solc-browser';
+import type { HasilLab } from '../mesin/lab';
+import { typescript } from './sorot-ts';
 import './Lab.css';
 
 interface Props {
@@ -12,11 +12,20 @@ interface Props {
   tes: string;
   /** Isi petunjuk.md: daftar bernomor, satu petunjuk per baris, dari umum ke spesifik. */
   petunjuk: string;
+  /** Lab TypeScript memakai tes.ts dan kode pelajar tersedia sebagai './lab'. */
+  bahasa?: 'solidity' | 'ts';
 }
 
 type Status = { jenis: 'diam' } | { jenis: 'jalan' } | { jenis: 'hasil'; hasil: HasilLab } | { jenis: 'gagal'; pesan: string };
 
-export default function Lab({ id, awal, tes, petunjuk }: Props) {
+// Mesinnya besar, jadi hanya yang dipakai yang dimuat.
+async function uji(bahasa: Props['bahasa'], kode: string, tes: string): Promise<HasilLab> {
+  if (bahasa === 'ts') return (await import('../mesin/lab-ts-browser')).jalankanLabTsBrowser(kode, tes);
+  const [{ jalankanLab }, { solcBrowser }] = await Promise.all([import('../mesin/lab'), import('../mesin/solc-browser')]);
+  return jalankanLab(solcBrowser, kode, tes);
+}
+
+export default function Lab({ id, awal, tes, petunjuk, bahasa = 'solidity' }: Props) {
   const wadah = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView>(null);
   const petunjukRef = useRef<HTMLOListElement>(null);
@@ -31,9 +40,9 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
       parent: wadah.current!,
       extensions: [
         basicSetup,
-        solidity,
+        bahasa === 'ts' ? typescript : solidity,
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ 'aria-label': 'Editor kode Solidity' }),
+        EditorView.contentAttributes.of({ 'aria-label': `Editor kode ${bahasa === 'ts' ? 'TypeScript' : 'Solidity'}` }),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) localStorage.setItem(kunci, u.state.doc.toString());
         }),
@@ -41,13 +50,13 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
     });
     editor.current = view;
     return () => view.destroy();
-  }, [kunci, awal]);
+  }, [kunci, awal, bahasa]);
 
   async function jalankan() {
     if (status.jenis === 'jalan') return;
     setStatus({ jenis: 'jalan' });
     try {
-      const hasil = await jalankanLab(solcBrowser, editor.current!.state.doc.toString(), tes);
+      const hasil = await uji(bahasa, editor.current!.state.doc.toString(), tes);
       setStatus({ jenis: 'hasil', hasil });
     } catch (e) {
       setStatus({ jenis: 'gagal', pesan: e instanceof Error ? e.message : String(e) });
@@ -77,7 +86,7 @@ export default function Lab({ id, awal, tes, petunjuk }: Props) {
           <button onClick={ulangi}>Kembalikan kode awal</button>
         </div>
         <div role="status">
-          {status.jenis === 'diam' && <p>Lengkapi kontraknya, lalu jalankan tes.</p>}
+          {status.jenis === 'diam' && <p>Lengkapi {bahasa === 'ts' ? 'kodenya' : 'kontraknya'}, lalu jalankan tes.</p>}
           {status.jenis === 'gagal' && <p className="salah">{status.pesan}</p>}
           {status.jenis === 'hasil' && <Hasil {...status.hasil} />}
         </div>
@@ -104,7 +113,7 @@ function Hasil({ terkompilasi, galat, tes, lulus }: HasilLab) {
   return (
     <>
       <p className={lulus ? 'benar' : 'salah'}>
-        {terkompilasi ? `${lulusan} dari ${tes.length} tes lulus` : 'Kode belum bisa di-compile'}
+        {terkompilasi ? `${lulusan} dari ${tes.length} tes lulus` : 'Kode belum bisa di-compile. Tes belum dijalankan'}
       </p>
       <ul>
         {tes.map((t) => (

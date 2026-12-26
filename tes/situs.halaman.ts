@@ -36,8 +36,8 @@ for (const m of modul) {
 test('lab: kode awal gagal, solusi lulus, kode tersimpan', async ({ page }) => {
   const solusi = readFileSync('src/modules/00-uji-mesin/lab/solusi.sol', 'utf8');
   await page.goto('/modul/00-uji-mesin/');
-  const status = page.getByRole('region', { name: 'Lab kode' }).getByRole('status');
-  const tombol = page.getByRole('button', { name: 'Jalankan tes' });
+  const status = page.getByRole('region', { name: 'Lab kode' }).first().getByRole('status');
+  const tombol = page.getByRole('button', { name: 'Jalankan tes' }).first();
   await tombol.press('Enter');
   await expect(status).toContainText('0 dari 3 tes lulus');
   await expect(tombol).toBeFocused();
@@ -57,6 +57,24 @@ test('lab: kode awal gagal, solusi lulus, kode tersimpan', async ({ page }) => {
   await editor.fill('contract {');
   await tombol.click();
   await expect(status).toContainText('Kode belum bisa di-compile');
+});
+
+test('lab TypeScript: gagal, galat tipe, lulus, dan loop tanpa akhir dihentikan', async ({ page }) => {
+  await page.goto('/modul/00-uji-mesin/');
+  const lab = page.getByRole('region', { name: 'Lab kode' }).nth(1);
+  const [status, tombol] = [lab.getByRole('status'), lab.getByRole('button', { name: 'Jalankan tes' })];
+  const editor = lab.getByRole('textbox', { name: 'Editor kode TypeScript' });
+  await tombol.click();
+  await expect(status).toContainText('0 dari 1 tes lulus', { timeout: 15_000 });
+  await editor.fill('export function notional(px: string, sz: string): number { return px; }');
+  await tombol.click();
+  await expect(status).toContainText("Type 'string' is not assignable to type 'number'");
+  await editor.fill('export function notional(px: string, sz: string): number { for (;;); }');
+  await tombol.click();
+  await expect(status).toContainText('Dihentikan sesudah 10 detik di test_notional', { timeout: 15_000 });
+  await editor.fill(readFileSync('src/modules/00-uji-mesin/lab/ts/solusi.ts', 'utf8'));
+  await tombol.click();
+  await expect(status).toContainText('1 dari 1 tes lulus', { timeout: 15_000 });
 });
 
 test('penjelajah: state, saldo, event, dan revert terlihat', async ({ page }) => {

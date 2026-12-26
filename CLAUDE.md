@@ -11,7 +11,7 @@ Baca `STATUS.md` di awal sesi. Kurikulum: `rencana-belajar-hyperliquid.md`. Cara
 
 ## Struktur
 
-- `src/mesin/`: compiler (solc di web worker), EVM dengan HyperCore tiruan, penjalan tes. Hanya lead yang mengubah.
+- `src/mesin/`: compiler (solc di web worker), EVM dengan HyperCore tiruan, penjalan tes, dan lab TypeScript. Hanya lead yang mengubah.
 - `src/komponen/`, `src/gaya/token.css`, `src/tata-letak/`: bagian bersama. Hanya lead yang mengubah.
 - `src/modules/NN-nama/`: satu folder per modul. Contoh bentuknya `00-uji-mesin`.
 
@@ -19,7 +19,7 @@ Baca `STATUS.md` di awal sesi. Kurikulum: `rencana-belajar-hyperliquid.md`. Cara
 
 Impor dari `../../komponen/`. Selalu pakai `client:only="react"`, karena klik sebelum hidrasi akan hilang. Contoh pemakaian semuanya ada di `src/modules/00-uji-mesin/pelajaran.mdx`.
 
-- `<Lab id awal tes petunjuk />`: editor dan tes. File `.sol` dan `petunjuk.md` diimpor dengan `?raw`. `id` harus unik, misalnya `04-solidity-untuk-python:1`.
+- `<Lab id awal tes petunjuk />`: editor dan tes. File `.sol` dan `petunjuk.md` diimpor dengan `?raw`. `id` harus unik, misalnya `04-solidity-untuk-python:1`. Lab TypeScript memakai `bahasa="ts"`, dengan `.ts` sebagai ganti `.sol`.
 - `<Penjelajah kode kontrak args? tampilkanSlot? utama? berisiJawaban? potret? />`: deploy kontrak contoh, panggil fungsinya sebagai Ani, Budi, atau Citra, lihat storage, saldo, dan event. Isian angka menerima `2 ether` dan `7 days`. Tombol kirim HYPE langsung muncul kalau ada `receive()`, dan tombol majukan waktu kalau kode memakai `block.timestamp`. `utama={['setor']}` menampilkan fungsi itu saja dan melipat sisanya. `berisiJawaban` melipat kode yang memuat jawaban lab. `potret` membuat precompile menjawab dengan rekaman mainnet.
 - `<Penelusur kode kontrak panggilan={[{ fungsi, args?, dari?, tebak? }]} siapkan? args? abiDari? tanpaSumber? ringkas? />`: jalankan panggilan opcode demi opcode, dengan kode, stack, memory, storage, dan gas. Optimizer-nya menyala (`runs` 200), sedangkan Lab dan Penjelajah tidak. `tebak` menahan tombol maju sebelum kartu yang disebut di `sebelum`. `ringkas` melipat pencocokan selector.
 - `<Kuis soal={[{ tanya, pilihan: [{ teks, benar?, alasan }] }]} />`: pilihan ganda. Juga dipakai untuk "tebak dulu".
@@ -28,6 +28,10 @@ Impor dari `../../komponen/`. Selalu pakai `client:only="react"`, karena klik se
 - Kotak "sudah paham" dan tautan modul berikutnya ditambahkan otomatis.
 
 Lab bisa satu (`lab/tes.sol`) atau bertahap (`lab/1-nama/tes.sol`). Setiap folder lab berisi `awal.sol`, `solusi.sol`, `tes.sol`, `petunjuk.md`, dan minimal satu `salah-*.sol`.
+
+## Mesin untuk `tes.ts`
+
+Lab TypeScript selalu di subfolder (`lab/1-nama/tes.ts`) dengan isi yang sama, berakhiran `.ts`. `tes.ts` mengimpor kode pelajar dari `'./lab'` dan mengekspor `test_...()`, sinkron atau async, yang melempar `Error`. Kode diperiksa tipenya (`strict`), dimuat ulang untuk tiap tes, dan dihentikan sesudah 10 detik. Yang bisa diimpor hanya bagian `viem` dan `viem/accounts` yang tertulis di `src/mesin/viem-mini.txt`. Tidak ada `fetch` atau `WebSocket`, jadi `tes.ts` membuat tiruannya. Contohnya di `src/modules/00-uji-mesin/lab/ts/`.
 
 ## Mesin untuk `tes.sol`
 
@@ -38,7 +42,7 @@ Cheatcode Foundry yang tersedia: `vm.warp`, `vm.recordLogs`, `vm.getRecordedLogs
 Setiap giliran membaca ulang seluruh konteks, jadi isi yang besar dibayar berkali-kali.
 
 - Cari dengan `grep -n`, lalu baca bagian yang perlu saja. Jangan membaca ulang file yang masih ada di konteks.
-- Saat mengerjakan satu modul, jalankan tes modul itu saja: `npx vitest run tes/lab- -t "NN-nama"` untuk lab, `npx vitest run src/modules/NN-nama` untuk visual. `npm run cek` cukup sekali di akhir.
+- Saat mengerjakan satu modul, jalankan tes modul itu saja: `npx vitest run tes/lab- -t "NN-nama"` untuk lab (Solidity dan TypeScript), `npx vitest run src/modules/NN-nama` untuk visual. `npm run cek` cukup sekali di akhir.
 - Keluaran panjang disimpan ke file di scratchpad, lalu ambil bagian yang gagal.
 - Gabungkan perintah yang tidak saling bergantung dalam satu giliran.
 - Lead memeriksa laporan dan `git diff --stat` dulu, bukan membaca ulang semua hasil subagent.

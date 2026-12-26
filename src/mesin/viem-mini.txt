@@ -1,0 +1,38 @@
+// Tipe untuk lab TypeScript. Disalin seperlunya dari viem, karena memuat semua tipe viem di browser terlalu berat.
+// Fungsi yang ditambah di sini harus ditambah juga di MODUL pada lab-ts.ts.
+declare module 'viem' {
+  export type Hex = `0x${string}`;
+  export type Address = `0x${string}`;
+  export type ByteArray = Uint8Array;
+  export function keccak256(value: Hex | ByteArray): Hex;
+  export function toHex(value: string | number | bigint | boolean | ByteArray, opts?: { size?: number }): Hex;
+  export function toBytes(value: string | number | bigint | boolean | Hex, opts?: { size?: number }): ByteArray;
+  export function hexToBytes(hex: Hex, opts?: { size?: number }): ByteArray;
+  export function bytesToHex(bytes: ByteArray, opts?: { size?: number }): Hex;
+  export function concat<T extends Hex | ByteArray>(values: readonly T[]): T extends Hex ? Hex : ByteArray;
+  export interface TypedData {
+    domain: { name?: string; version?: string; chainId?: number | bigint; verifyingContract?: Address; salt?: Hex };
+    types: Record<string, readonly { name: string; type: string }[]>;
+    primaryType: string;
+    message: Record<string, unknown>;
+  }
+  export function hashTypedData(data: TypedData): Hex;
+  export function recoverTypedDataAddress(data: TypedData & { signature: Hex }): Promise<Address>;
+  export function parseSignature(signature: Hex): { r: Hex; s: Hex; v?: bigint; yParity: number };
+}
+declare module 'viem/accounts' {
+  import type { Address, Hex, TypedData } from 'viem';
+  export interface LocalAccount {
+    address: Address;
+    signTypedData(data: TypedData): Promise<Hex>;
+  }
+  export function privateKeyToAccount(key: Hex): LocalAccount;
+}
+
+// Bagian dari lingkungan browser dan Node yang boleh dipakai di lab.
+declare const console: { log(...args: unknown[]): void; warn(...args: unknown[]): void; error(...args: unknown[]): void };
+declare function setTimeout(fn: () => void, ms?: number): number;
+declare function clearTimeout(id: number | undefined): void;
+declare function queueMicrotask(fn: () => void): void;
+declare class TextEncoder { encode(text?: string): Uint8Array<ArrayBuffer>; }
+declare class TextDecoder { decode(bytes?: Uint8Array): string; }

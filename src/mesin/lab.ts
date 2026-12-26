@@ -8,7 +8,8 @@ export interface HasilTes {
   nama: string;
   lulus: boolean;
   sebab?: string;
-  gas: bigint;
+  /** Hanya untuk lab Solidity. */
+  gas?: bigint;
 }
 
 export interface HasilLab {
