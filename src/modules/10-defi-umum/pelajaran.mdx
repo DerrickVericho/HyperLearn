@@ -1,0 +1,1029 @@
+---
+judul: DeFi umum
+ringkasan: Membuat AMM kecil, membedah pasar pinjaman dan oracle, lalu menulis portofolio pertamamu dengan tes yang terbukti bisa gagal.
+tahap: 2
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Penjelajah from '../../komponen/Penjelajah.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import KurvaPool from './visual/KurvaPool';
+import LpVsSimpan from './visual/LpVsSimpan';
+import PosisiPinjaman from './visual/PosisiPinjaman';
+import twapPool from './contoh/TwapPool.sol?raw';
+import awal1 from './lab/1-swap/awal.sol?raw';
+import tes1 from './lab/1-swap/tes.sol?raw';
+import petunjuk1 from './lab/1-swap/petunjuk.md?raw';
+import awal2 from './lab/2-likuiditas/awal.sol?raw';
+import tes2 from './lab/2-likuiditas/tes.sol?raw';
+import petunjuk2 from './lab/2-likuiditas/petunjuk.md?raw';
+
+Toko di modul 9 memegang 1.000 HYPE dan 40.000 CLUB, jadi 1 HYPE = 40 CLUB. Ani menjual 10.000 CLUB ke toko itu.
+
+**Tebak dulu: berapa HYPE yang ia terima?** Tulis angkanya, lalu buka.
+
+<details>
+<summary>Cek hasil</summary>
+
+200 HYPE, bukan 250. Tidak ada biaya dan tidak ada yang curang. Harganya bergeser selagi Ani menjual.
+
+</details>
+
+Di modul 9 kamu menyerang toko itu. Sekarang kamu membangunnya, lalu membedah pasar pinjaman dan oracle.
+
+Modul ini panjang, dan wajar kalau memakan beberapa hari:
+
+| Bagian | Isi |
+|---|---|
+| 1 sampai 8 | AMM: menukar token dan mengisi pool. Dua lab |
+| 9 sampai 15 | Oracle, pinjaman, likuidasi, dan asal imbal hasil |
+| 16 dan 17 | CI dan Portofolio 1, di laptopmu |
+
+Ini bukan saran berdagang atau berinvestasi. Kita membahas cara mesinnya bekerja, dan siapa yang rugi saat ia gagal.
+
+## 1. Toko itu bernama pool
+
+**Pool** adalah kontrak yang memegang dua token dan menukar satu dengan yang lain. Toko di modul 9 adalah pool.
+
+Di order book (modul 2), harga berasal dari order orang. Pool tidak punya order. Isinya dua token dan satu aturan:
+
+```
+x * y = k
+```
+
+`x` dan `y` adalah jumlah kedua token, dan `k` hasil kalinya. Tanpa biaya, `k` harus sama sebelum dan sesudah penukaran. Kontrak yang menentukan harga dari rumus seperti ini disebut **AMM**, singkatan dari *automated market maker*. Uniswap v2 memakai aturan ini.
+
+Penjualan Ani:
+
+| | CLUB | HYPE | Hasil kali |
+|---|---|---|---|
+| Sebelum | 40.000 | 1.000 | 40.000.000 |
+| Sesudah | 50.000 | 800 | 40.000.000 |
+
+Harga pool adalah perbandingan isinya: 40.000 / 1.000 = 40 CLUB per HYPE.
+
+Pool mencatat isinya sendiri di variabel yang disebut **cadangan** (*reserve*). Catatan itu bisa berbeda dari `balanceOf`, karena siapa pun bisa mengirim token langsung ke alamat pool. Uniswap v2 memakai catatannya, bukan saldonya, supaya kiriman seperti itu tidak menggeser harga.
+
+## 2. Harga yang kamu lihat bukan harga yang kamu dapat
+
+Harga 40 hanya berlaku untuk jumlah yang sangat kecil. Setiap CLUB yang masuk membuat HYPE yang tersisa lebih mahal, juga di tengah pesananmu sendiri.
+
+Dengan fee mati, geser dari 1.000 ke 10.000 CLUB dan perhatikan harga rata-ratanya. Lalu jawab tebakannya.
+
+<KurvaPool client:only="react" />
+
+<details>
+<summary>Cek hasil</summary>
+
+| CLUB dijual | HYPE keluar | Harga rata-rata | Harga sesudahnya | Dampak harga |
+|---|---|---|---|---|
+| 1.000 | 24,3902 | 41 | 42,025 | 2,439% |
+| 10.000 | 200 | 50 | 62,5 | 20% |
+| 20.000 | 333,3333 | 60 | 90 | 33,333% |
+| 40.000 | 500 | 80 | 160 | 50% |
+
+Menjual CLUB sebanyak isi pool hanya mengeluarkan setengah HYPE-nya. Sebesar apa pun pesanannya, pool tidak pernah kosong.
+
+</details>
+
+Selisih karena pesananmu sendiri disebut **dampak harga** (*price impact*). Besarnya bergantung pada pesanan dibanding isi pool, dan bisa dihitung sebelum transaksi dikirim.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Pool berisi 500 HYPE dan 10.000 USDC, tanpa fee. Kamu menjual 500 HYPE. Berapa USDC yang kamu terima?', pilihan: [
+    { teks: '10.000, karena harganya 20 USDC per HYPE', alasan: 'Itu memakai harga awal untuk seluruh pesanan, dan akan mengosongkan pool.' },
+    { teks: '5.000', benar: true, alasan: 'HYPE di pool menjadi dua kali lipat, jadi USDC-nya tinggal setengah. Harganya jatuh dari 20 ke 5.' },
+    { teks: '2.500, karena harga sesudahnya 5 USDC per HYPE', alasan: 'Itu memakai harga akhir untuk seluruh pesanan. HYPE pertama terjual hampir di harga 20.' },
+  ] },
+]} />
+
+## 3. Fee
+
+Nyalakan "Pakai fee 0,3%" di visual tadi dan lihat `k` sesudahnya. Dengan 10.000 CLUB, hasilnya turun dari 200 ke 199,5197 HYPE, dan `k` naik dari 40.000.000 ke 40.024.014.
+
+Fee dipotong dari token yang **masuk**, dan tetap tinggal di pool. Hitungan harganya hanya memakai 99,7% dari token masuk, tetapi pool menyimpan semuanya. Karena itu `k` naik di setiap penukaran.
+
+**Coba turunkan rumusnya di kertas**, sebelum membuka jawabannya. Mulai dari sini, dengan `x` cadangan token yang masuk dan `y` cadangan token yang keluar:
+
+```
+(x + masuk) * (y - keluar) = x * y
+```
+
+1. Cari `keluar`.
+2. Ganti `masuk` dengan `masuk x 0,997`.
+3. Solidity tidak punya pecahan. Hilangkan 0,997 dengan mengalikan pembilang dan penyebut.
+
+<details>
+<summary>Cek hasil, dalam Python</summary>
+
+```python
+def quote(amount_in, reserve_in, reserve_out):
+    after_fee = amount_in * 997
+    return after_fee * reserve_out // (reserve_in * 1000 + after_fee)
+
+quote(10_000 * 10**18, 40_000 * 10**18, 1_000 * 10**18)
+# 199519711827096257754
+```
+
+Semua perkalian selesai sebelum satu-satunya pembagian, seperti di modul 9. Sisa pembagiannya menjadi milik pool.
+
+`//` di Python dan `/` untuk `uint256` di Solidity sama-sama membulatkan ke bawah di sini. Bedanya, angka Python tidak punya batas. Di Solidity, hasil kali di atas `2**256 - 1` membuat transaksi batal.
+
+</details>
+
+Simpan fungsi ini. Kamu memakainya lagi sebentar lagi.
+
+## 4. Batas hasil dan batas waktu
+
+Budi ingin menjual 100 HYPE. Aplikasinya menghitung perkiraan hasil sebelum transaksi dikirim, yaitu **kutipan** (*quote*): 3.626,4436 CLUB.
+
+Sebelum transaksi Budi masuk blok, Citra menjual 100 HYPE lebih dulu. **Tebak: Budi mendapat lebih banyak, sama, atau lebih sedikit?** Buktikan dengan `quote` di Python. Ingat, sesudah Citra isi poolnya sudah berubah.
+
+<details>
+<summary>Cek hasil</summary>
+
+Lebih sedikit: sekitar 3.022,79 CLUB. Sesudah Citra, pool berisi 1.100 HYPE dan sekitar 36.373,56 CLUB, dan Budi menjual di sana.
+
+</details>
+
+Selisih antara kutipan dan hasil nyata, karena keadaan berubah sebelum transaksimu jalan, disebut **slippage**.
+
+| | Dampak harga | Slippage |
+|---|---|---|
+| Penyebab | Pesananmu sendiri | Perubahan sebelum transaksimu berjalan |
+| Diketahui sebelum kirim? | Ya, sudah termasuk di kutipan | Tidak |
+| Yang bisa kamu lakukan | Mengecilkan pesanan, atau mencari pool yang lebih dalam | Memasang batas |
+
+**Kata ini dipakai berbeda di modul 2.** Di sana, harga rata-rata yang bergeser saat IOC besar memakan book disebut slippage. Dengan istilah modul ini, itu dampak harga. Banyak orang memakai kata "slippage" untuk keduanya, jadi tanyakan yang mana.
+
+### Dua batas
+
+- **`minAmountOut`**: hasil paling sedikit yang kamu terima. Kalau kurang, transaksi batal. Ini `maxPrice` dari modul 9, dilihat dari sisi hasil.
+- **`deadline`**: waktu terakhir transaksi masih boleh berjalan. Tanpa ini, transaksi yang tertahan bisa berjalan jauh sesudah kamu melupakannya.
+
+Budi menerima kutipan 3.626,4436 dan mau menoleransi 0,5%. Batasnya 3.608,3114 CLUB. Angka itu dihitung **di luar kontrak**, lalu dikirim bersama transaksi. Di kejadian tadi transaksi Budi batal, dan ia hanya membayar gas.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrak lain memanggil swap di pool ini. Untuk minAmountOut, ia mengisi hasil getAmountOut yang dihitung di transaksi yang sama. Apakah penggunanya terlindungi?', pilihan: [
+    { teks: 'Ya, karena batasnya selalu memakai harga terbaru', alasan: 'Justru itu masalahnya. Kalau harga sudah digeser, batas yang dihitung sekarang ikut turun dan selalu lolos.' },
+    { teks: 'Ya, asalkan deadline juga dipasang', alasan: 'Deadline membatasi waktu, bukan harga. Harga bisa digeser satu transaksi sebelumnya.' },
+    { teks: 'Tidak. Batasnya ikut turun bersama harga', benar: true, alasan: 'Batas harus berasal dari kutipan yang dilihat pengguna, sebelum transaksinya dikirim.' },
+  ] },
+]} />
+
+### Lab 1: tulis swap
+
+Pool sudah punya dua token, dua cadangan, dan `open` untuk mengisinya sekali. HYPE di sini versi ERC-20. Kamu menulis `getAmountOut` dan `swap`.
+
+1. **Rumus.** `getAmountOut` memakai `x*y=k` dengan fee 0,3% yang dipotong dari token masuk. Hasilnya dibulatkan ke bawah.
+2. **Tukar.** `swap` menerima HYPE atau CLUB. Token lain gagal dengan `UnknownToken(tokenIn)`. Ubah kedua cadangan sebelum token apa pun berpindah, masuk maupun keluar, dan tambahkan `amountIn` penuh, termasuk fee.
+3. **Batas hasil.** Hasil di bawah `minAmountOut` gagal dengan `TooLittleOut(amountOut, minAmountOut)`. Hasil yang tepat sama diterima.
+4. **Batas waktu.** Sesudah `deadline`, swap gagal dengan `Expired(deadline)`. Tepat pada detik `deadline` masih diterima.
+
+| Dijual | Diterima | Dalam wei |
+|---|---|---|
+| 10.000 CLUB | 199,5197 HYPE | `199519711827096257754` |
+| 100 HYPE | 3.626,4436 CLUB | `3626443575520596526325` |
+
+Dua variabel bertipe `IERC20` bisa dibandingkan dengan `==`. Yang dibandingkan adalah alamat kontraknya.
+
+Kerjakan berurutan. Tes berikutnya menunggu sampai aturan 1 benar.
+
+<Lab client:only="react" id="10-defi-umum:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Sekarang rusak.** Sesudah semua tes lulus, coba dua perubahan, satu per satu. Tebak dulu tes mana yang gagal:
+
+1. Tambahkan ke cadangan hanya jumlah sesudah fee, bukan `amountIn` penuh.
+2. Pindahkan pengubahan cadangan ke paling bawah, sesudah kedua transfer.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Tujuh tes gagal. Tiga menunjukkan kesalahannya: 2a, 2b, dan 2f. Empat lainnya hanya menunggu aturan 2. Fee-nya ada di saldo, tetapi tidak di catatan, jadi tidak menjadi milik siapa pun.
+2. `test_2e_catatan_diubah_sebelum_token_keluar` gagal. Saat token berpindah, catatan pool masih angka lama. Ini celah reentrancy dari modul 9.
+
+Kembalikan kodenya sesudah selesai.
+
+</details>
+
+## 5. Siapa yang mengisi pool
+
+Isi pool disebut **likuiditas**, dan orang yang mengisinya disebut **LP** (*liquidity provider*). LP menyetor kedua token dan mendapat bagian dari pool. Fee yang tinggal di pool menambah isinya, sedangkan jumlah bagian tetap, jadi fee itu milik para LP.
+
+Bagian itu dicatat sebagai share ERC-20, seperti vault di modul 6. `contract ClubPool is ERC20(...)` berarti pool ini sekaligus token share-nya sendiri.
+
+**Setoran pertama.** Belum ada harga share, jadi jumlahnya ditentukan rumus. Uniswap v2 memakai akar dari hasil kali kedua setoran. Untuk 1.000 HYPE dan 40.000 CLUB: akar dari 40.000.000 = 6.324,5553 share.
+
+**Share terkunci.** Dari jumlah itu, 1.000 satuan terkecil dikirim ke alamat tanpa pemilik, selamanya. Ini penangkal serangan inflasi dari modul 6. Di sana kamu memakai share virtual. Di sini share-nya sungguhan, tetapi tidak ada yang bisa menariknya.
+
+**Setoran berikutnya.** LP baru harus menyetor kedua token sesuai perbandingan isi pool. Budi menambah 100 HYPE, yaitu sepersepuluh isi pool. Ia membayar 4.000 CLUB dan mendapat 632,4555 share.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Pool berisi 100 HYPE dan 4.000 CLUB. Budi menyetor 10 HYPE dengan maxClubIn 1.000. Berapa CLUB yang diambil darinya?', pilihan: [
+    { teks: '1.000, sesuai angka yang ia kirim', alasan: 'maxClubIn adalah batas, bukan jumlah bayar. Kelebihannya akan menjadi hadiah untuk LP lain.' },
+    { teks: '400', benar: true, alasan: 'Ia menambah 10% HYPE, jadi harus menambah 10% CLUB juga.' },
+    { teks: '0, karena setorannya gagal', alasan: 'Setoran gagal hanya kalau CLUB yang dibutuhkan melebihi batasnya.' },
+  ] },
+]} />
+
+### Lab 2: setor dan tarik likuiditas
+
+**Kode lab ini memuat jawaban lab 1**, jadi selesaikan lab 1 dulu.
+
+1. **Setoran pertama**, yaitu saat `totalSupply() == 0`, memakai seluruh `maxClubIn`. Share untuk penyetor adalah `Math.sqrt(hypeIn * clubIn) - LOCKED_SHARES`, dan `LOCKED_SHARES` dicetak ke `LOCK`. Kedua cadangan naik dan kedua token ditarik. `minShares` juga berlaku.
+2. **Setoran berikutnya.** CLUB yang dibayar sebanding dengan isi pool, dibulatkan ke **atas**. Kalau lebih dari `maxClubIn`, gagal dengan `TooMuchClub(clubIn, maxClubIn)`. Share-nya `hypeIn * totalSupply() / hypeReserve`. Kalau kurang dari `minShares`, gagal dengan `TooFewShares(shares, minShares)`. Nilai yang tepat di batas diterima.
+3. **Penarikan** memberi porsi kedua cadangan, dibulatkan ke bawah, dan membakar share-nya. Kalau hasilnya kurang dari batas, gagal dengan `TooLittleOut(hasil, batas)`. Periksa HYPE dulu, lalu CLUB.
+
+Di ketiga aturan, cadangan dan share diubah sebelum token berpindah, dan porsi dihitung dari cadangan, bukan `balanceOf`.
+
+Kenapa perlu dua batas saat menyetor? Harga bisa bergeser ke dua arah:
+
+| Sebelum setoranmu, orang lain menjual | Akibatnya | Yang menahan |
+|---|---|---|
+| CLUB | CLUB yang harus kamu bayar naik | `maxClubIn` |
+| HYPE | `hypeReserve` naik, share-mu turun | `minShares` |
+
+Alat baru dari OpenZeppelin:
+
+| Tulisan | Hasil |
+|---|---|
+| `Math.sqrt(a)` | Akar, dibulatkan ke bawah |
+| `Math.mulDiv(a, b, c)` | `a * b / c`, tanpa meluap di tengah hitungan |
+| `Math.mulDiv(a, b, c, Math.Rounding.Ceil)` | Sama, tetapi dibulatkan ke atas |
+
+`LOCK` adalah `address(0xdead)`. Uniswap v2 mengirim share terkuncinya ke alamat nol, tetapi `_mint` milik OpenZeppelin menolak alamat nol.
+
+Angka untuk memeriksa: akar setoran pertama `6324555320336758663997`, dan Ani menerima angka itu dikurangi 1000. Sesudah ada penjualan 10.000 CLUB, setoran 1 wei HYPE bernilai 62,46 wei CLUB, dan harus menjadi 63.
+
+<Lab client:only="react" id="10-defi-umum:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Sekarang rusak.** Di setoran berikutnya, bulatkan CLUB ke bawah. Tebak: siapa yang rugi, dan tes mana yang tahu?
+
+<details>
+<summary>Cek hasil</summary>
+
+`test_2c_club_dibulatkan_ke_atas` gagal. Penyetor membayar kurang 1 wei, dan LP lama yang menanggungnya. Satu wei kecil, tetapi di modul 9 selisih kecil bisa diulang.
+
+</details>
+
+## 6. Slippage saat menyetor ke vault
+
+Vault di modul 6 punya masalah yang sama: harga share bisa berubah sebelum setoranmu berjalan.
+
+Misalkan vault berisi 40.000 aset dan 40.000 share. Kamu menyetor 1.000 aset, dan kutipannya 1.000 share. Sebelum setoranmu berjalan, 10.000 aset masuk sebagai hasil. **Hitung: berapa share-mu sekarang, dan apakah kamu rugi?**
+
+<details>
+<summary>Cek hasil</summary>
+
+800 share, karena sekarang ada 50.000 aset untuk 40.000 share. Nilainya tetap 1.000 aset, jadi ini belum tentu rugi. Tiap share memang lebih mahal.
+
+Kamu rugi kalau harga share digeser lalu dikembalikan sesudah kamu masuk, atau kalau pembulatan menelan setoranmu seperti di modul 6.
+
+</details>
+
+Jadi pengguna butuh hak untuk menolak. `deposit` di standar ERC-4626 tidak punya parameter batas. Standarnya menyarankan fungsi tambahan kalau pengguna biasa memanggil vault langsung. Ada usulan bernama ERC-5143 yang menambahkan `minShares`, tetapi statusnya *Stagnant* (dicek 2026-12-26), jadi jangan menganggap semua vault memilikinya.
+
+## 7. Impermanent loss
+
+LP mendapat fee dari setiap penukaran. Lalu apa ruginya?
+
+Visual ini memakai USDC supaya nilainya mudah dibaca. Pembandingnya orang yang memegang token yang sama tanpa mengisi pool. Kunci tebakanmu sebelum membaca lebih jauh.
+
+<LpVsSimpan client:only="react" />
+
+Sesudah menebak, coba 0,5x dan 2x. **Tebak dulu: kerugian mana yang lebih besar?**
+
+<details>
+<summary>Cek hasil</summary>
+
+| Harga | HYPE | USDC | Nilai LP | Kalau disimpan | Selisih |
+|---|---|---|---|---|---|
+| 0,5x | 1.414,21 | 28.284,27 | 56.568,54 | 60.000 | -5,719% |
+| 1x | 1.000 | 40.000 | 80.000 | 80.000 | 0% |
+| 2x | 707,11 | 56.568,54 | 113.137,08 | 120.000 | -5,719% |
+| 5x | 447,21 | 89.442,72 | 178.885,44 | 240.000 | -25,464% |
+
+Persentasenya sama untuk 0,5x dan 2x. Yang penting jaraknya, bukan arahnya.
+
+</details>
+
+Lihat isi posisinya. Saat HYPE naik, HYPE milik LP berkurang. Selama harga pool lebih murah dari pasar, orang membelinya di pool untuk dijual di tempat lain (**arbitrase**). Untung mereka datang dari LP.
+
+Selisih nilai posisi LP dengan menyimpan kedua token disebut **impermanent loss**. Dua hal yang sering tertukar:
+
+- **Pembandingnya menyimpan, bukan modal awal.** Di 2x, LP untung dari 80.000 ke 113.137, tetapi penyimpan mendapat 120.000.
+- **Fee belum dihitung.** Di 2x, LP butuh fee 6.862,92 USDC supaya impas. Kalau fee yang terkumpul lebih besar, menjadi LP lebih baik daripada menyimpan.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Harga naik 3 kali, lalu kembali tepat ke harga awal. Tanpa fee, bagaimana posisi LP dibanding orang yang menyimpan?', pilihan: [
+    { teks: 'Rugi 13,4%', alasan: 'Itu angka saat harga masih 3 kali. Sesudah harga kembali, isi pool juga kembali.' },
+    { teks: 'Untung, karena pool menjual mahal lalu membeli murah', alasan: 'Harga jual dan harga belinya mengikuti kurva yang sama. Tanpa fee, tidak ada yang tersisa.' },
+    { teks: 'Sama', benar: true, alasan: 'Selisihnya hilang kalau harga kembali. Dari sini kata impermanent berasal. Kalau LP menarik sebelum itu, ruginya nyata.' },
+  ] },
+]} />
+
+## 8. Likuiditas terkonsentrasi
+
+Pool `x*y=k` menyediakan likuiditas untuk semua harga, dari hampir nol sampai tak terhingga, padahal penukaran terjadi di sekitar harga sekarang.
+
+Di Uniswap v3, LP memilih **rentang harga**, misalnya 35 sampai 45. Modalnya hanya bekerja di rentang itu. Dengan modal yang sama, dampak harga di sekitar harga sekarang menjadi lebih kecil.
+
+**Tebak: apa yang terjadi pada posisi LP kalau harga naik ke 50?**
+
+<details>
+<summary>Cek hasil</summary>
+
+Seluruh HYPE-nya sudah terjual di sepanjang rentang. Posisinya tinggal CLUB, dan tidak mendapat fee sampai harga kembali ke dalam rentang.
+
+</details>
+
+Setiap posisi punya rentang sendiri, jadi dua posisi tidak bisa ditukar begitu saja. Karena itu posisi v3 bukan ERC-20.
+
+---
+
+**Tempat yang bagus untuk berhenti.** Bagian 1 sampai 8 membahas AMM. Di hari berikutnya, mulai dengan menjelaskan tanpa membaca: beda dampak harga dan slippage, dan mengapa LP bisa tertinggal dari penyimpan.
+
+---
+
+## 9. Harga dari mana
+
+Pasar pinjaman harus tahu harga jaminan. Ada tiga sumber:
+
+- **Harga stok** (*spot*): dibaca dari isi pool sekarang.
+- **TWAP** (*time-weighted average price*): rata-rata harga, ditimbang dengan lamanya.
+- **Harga dari luar**: dikirim ke chain oleh pihak lain, misalnya Chainlink. Kontrak yang menyediakan harga disebut oracle, seperti di modul 9.
+
+Di modul 9, harga stok bisa digeser dalam satu transaksi. Lihat apakah TWAP lebih tahan. Contoh ini tanpa fee. Harganya punya 18 desimal, jadi `40000000000000000000` berarti 40.
+
+1. Deploy, lalu majukan waktu `1 hours`. Baca `spotPrice` dan `averagePrice`.
+2. **Tebak dulu: kalau seseorang menjual 40.000 CLUB sekarang, apakah rata-ratanya ikut melonjak?** Panggil `sellClub` dengan `40000 ether`, dan baca keduanya lagi.
+3. Majukan `1 minutes`, lalu `1 hours`, lalu `1 days`. Baca `averagePrice` setiap kali.
+4. Panggil `sellHype` dengan `500 ether`, dan baca keduanya untuk terakhir kali.
+
+<Penjelajah client:only="react" kode={twapPool} kontrak="TwapPool" utama={['sellClub', 'sellHype', 'save', 'spotPrice', 'averagePrice']} />
+
+<details>
+<summary>Cek hasil</summary>
+
+| Sesudah | `spotPrice` | `averagePrice` |
+|---|---|---|
+| Maju `1 hours` | 40 | 40 |
+| `sellClub`, menerima 500 HYPE | 160 | 40 |
+| Maju `1 minutes` | 160 | 41,967213 |
+| Maju `1 hours` | 160 | 100,495867 |
+| Maju `1 days` | 160 | 155,387572 |
+| `sellHype`, menerima 40.000 CLUB | 40 | 155,387572 |
+
+Rata-ratanya bergerak hanya kalau harga baru itu bertahan.
+
+**Harga mana yang benar di baris terakhir?** 40. TWAP masih mengatakan 155. Ia juga bisa salah, karena terlambat.
+
+</details>
+
+<details>
+<summary>Kalau berbeda</summary>
+
+`averagePrice` gagal kalau dipanggil tepat sesudah deploy atau `save()`, karena rentangnya 0 detik dan pembaginya nol. Majukan waktu dulu. Kalau angkanya berbeda, tekan "Deploy ulang dari nol" dan ulangi berurutan.
+
+</details>
+
+Untuk TWAP 30 menit, menahan harga di 160 selama 12 detik hanya mengubah rata-ratanya menjadi 40,8. Menahannya 10 menit mengubahnya menjadi 80. Rentang yang lebih panjang lebih mahal digeser, tetapi lebih terlambat saat harga memang berubah.
+
+### Harga dari luar juga bisa basi
+
+Feed Chainlink memperbarui harga karena salah satu dari dua hal: harganya bergeser melewati ambang, atau jeda maksimumnya habis. Jeda maksimum itu disebut **heartbeat**.
+
+Di modul 9 kamu menolak harga yang terlalu tua. Sekarang batas umurnya punya dasar: heartbeat feed itu, ditambah sedikit kelonggaran. Periksa juga harga nol, dan jumlah desimalnya. Feed ETH/USD di Ethereum, misalnya, memakai 8 desimal, bukan 18 (dicek 2026-12-26).
+
+| Sumber | Yang masih bisa salah |
+|---|---|
+| Harga stok | Digeser dalam satu transaksi, termasuk dengan modal flash loan |
+| TWAP | Terlambat, dan bisa digeser oleh orang yang sanggup menahan harganya |
+| Harga dari luar | Basi, berhenti, atau pengirimnya diretas |
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sebuah feed memperbarui harga kalau bergeser 0,5% atau setelah 1 jam. Kontrakmu menolak harga yang berumur lebih dari 10 menit. Apa akibatnya?', pilihan: [
+    { teks: 'Kontrak sering berhenti saat pasar tenang, padahal feed-nya sehat', benar: true, alasan: 'Saat harga diam, feed yang sehat pun bisa berumur hampir satu jam. Batasnya harus mengikuti heartbeat.' },
+    { teks: 'Lebih aman, tanpa kerugian apa pun', alasan: 'Ada kerugiannya: pengguna tidak bisa bertindak selama harga ditolak.' },
+    { teks: 'Harga basi lebih mudah lolos', alasan: 'Sebaliknya. Batas yang ketat menolak lebih banyak harga, termasuk yang masih benar.' },
+  ] },
+]} />
+
+## 10. Pinjam dengan jaminan
+
+Pasar pinjaman mempertemukan dua orang:
+
+- **Penyetor** menaruh USDC dan menerima bunga.
+- **Peminjam** mengambil USDC itu, sesudah menaruh **jaminan** (*collateral*), misalnya HYPE. Jaminan ditahan pasar selama ia berutang.
+
+**Tebak dulu: kenapa jaminannya harus lebih besar dari utangnya?** Kartu kredit tidak butuh jaminan sama sekali.
+
+<details>
+<summary>Cek jawaban</summary>
+
+Kontrak hanya mengenal alamat. Ia tidak bisa menagih atau menggugat siapa pun. Kalau jaminan lebih murah dari utang, peminjam lebih untung pergi. Kelebihannya juga menjadi bantalan saat harga jaminan turun.
+
+</details>
+
+Lalu untuk apa meminjam? Salah satunya untuk mendapat USDC tanpa menjual HYPE-nya.
+
+Setiap pasar menetapkan dua angka:
+
+- **Batas pinjam**, biasa ditulis **LTV** (*loan-to-value*): utang paling besar **saat meminjam**, dibanding nilai jaminan.
+- **Batas likuidasi**: di atas angka ini, posisi boleh dilikuidasi. Artinya, orang lain boleh melunasi utangnya dan mengambil jaminannya.
+
+Batas likuidasi biasanya lebih tinggi, dan jaraknya adalah ruang napas. Di Aave v3 di Ethereum, WETH punya LTV 81% dan batas likuidasi 84% (dicek 2026-12-26). Angka ini bisa berubah.
+
+Kesehatan posisi diringkas menjadi satu angka, **health factor**:
+
+```
+health factor = nilai jaminan x batas likuidasi / utang
+```
+
+Di bawah 1, posisi boleh dilikuidasi. Tepat 1 masih sehat.
+
+Contoh: jaminan 100 HYPE di harga 40, utang 2.400 USDC, batas likuidasi 75%. Health factor-nya 4.000 x 0,75 / 2.400 = 1,25. Kalau harganya turun ke 36, menjadi 1,125.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Jaminan 50 HYPE di harga 40, utang 1.200 USDC, batas likuidasi 80%. Mulai harga berapa posisi ini bisa dilikuidasi?', pilihan: [
+    { teks: 'Di bawah 24', alasan: 'Di 24, nilai jaminan sama dengan utang. Itu melupakan batas 80%, jadi likuidasinya terlambat.' },
+    { teks: 'Di bawah 32', alasan: 'Itu 80% dari harga awal. Batasnya berlaku untuk nilai jaminan dibanding utang, bukan untuk harga awal.' },
+    { teks: 'Di bawah 30', benar: true, alasan: 'Cari harga yang membuat health factor tepat 1: 1.200 / (50 x 0,8) = 30.' },
+  ] },
+]} />
+
+## 11. Dari mana bunga berasal
+
+**Pemakaian** (*utilization*) adalah bagian dari dana penyetor yang sedang dipinjam:
+
+```
+pemakaian = dipinjam / (sisa kas + dipinjam)
+```
+
+Bunga ditentukan rumus dari pemakaian, tanpa rapat dan tanpa petugas. Contoh buatan kita, bukan dari protokol mana pun: 4% saat pemakaian 80%, lalu naik 60 poin persentase sampai pemakaian 100%. Protokol mengambil 10% dari bunga.
+
+**Tebak dulu: saat pemakaian 90%, bunga peminjamnya sekitar 5%, 14%, atau 34%?**
+
+<details>
+<summary>Cek hasil</summary>
+
+| Pemakaian | Bunga peminjam | Bunga penyetor |
+|---|---|---|
+| 0% | 0% | 0% |
+| 50% | 2,5% | 1,125% |
+| 80% | 4% | 2,88% |
+| 90% | 34% | 27,54% |
+| 100% | 64% | 57,6% |
+
+Bunga penyetor = bunga peminjam x pemakaian x 90%. Penyetor mendapat lebih sedikit, karena bunga hanya dibayar untuk uang yang dipinjam.
+
+</details>
+
+Titik ketika bunga mulai naik curam disebut **kink**, di sini 80%. Kenapa curam? Di pemakaian 100%, tidak ada kas untuk ditarik. Bunga tinggi mendorong peminjam melunasi dan orang lain menyetor.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Pemakaian 100%. Apa yang terjadi pada penyetor yang ingin menarik uangnya?', pilihan: [
+    { teks: 'Uangnya hilang', alasan: 'Belum tentu. Uangnya sedang dipinjam, dan utang itu masih berjaminan.' },
+    { teks: 'Ia menerima jaminan peminjam sebagai gantinya', alasan: 'Jaminan milik peminjam, dan hanya berpindah lewat likuidasi.' },
+    { teks: 'Ia menunggu ada yang melunasi atau menyetor', benar: true, alasan: 'Penarikan butuh kas. Karena itu bunganya dibuat sangat mahal di titik ini.' },
+  ] },
+]} />
+
+### Satu angka untuk semua peminjam
+
+Mengubah seribu catatan setiap kali bunga bertambah terlalu mahal. Jalan keluarnya satu pengali yang terus tumbuh, disebut **indeks bunga**. Setiap peminjam menyimpan `utang / indeks saat meminjam`. Utangnya sekarang adalah catatan itu dikali indeks sekarang.
+
+Ani meminjam 100 saat indeks 1,00. Indeks naik 5%, lalu Budi meminjam 100. Indeks naik 5% lagi. **Hitung dulu utang keduanya**, lalu jalankan:
+
+```python
+index = 1.0
+ani = 100 / index
+index *= 1.05
+budi = 100 / index
+index *= 1.05
+round(ani * index, 2), round(budi * index, 2)
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+`(110.25, 105.0)`. Ani terkena dua kali kenaikan, dan Budi sekali. Kontrak hanya mengubah satu angka, dan catatan keduanya tidak disentuh.
+
+Caranya sama dengan harga share di modul 6. Di Solidity tidak ada `float`, jadi arah pembulatannya harus kamu pilih.
+
+</details>
+
+## 12. Likuidasi
+
+Saat health factor di bawah 1, siapa pun boleh menjadi **likuidator**: melunasi utang orang lain, dan menerima jaminannya senilai utang itu ditambah **bonus**. Bonus itu upahnya.
+
+Kontrak tidak pernah bangun sendiri. Harus ada yang memanggil likuidasi, dan biasanya itu bot.
+
+Pakai cara di kuis tadi untuk menjawab tebakan pertama. Batas dan bonusnya tertulis di visual. Kunci kedua tebakanmu sebelum membaca lebih jauh.
+
+<PosisiPinjaman client:only="react" />
+
+Lalu coba harga 31, 26, 25, dan 22. Perhatikan kapan HYPE yang kembali ke peminjam habis, dan kapan utang macet muncul.
+
+<details>
+<summary>Cek hasil</summary>
+
+| Harga | Health factor | Dibayar likuidator | HYPE diambil | HYPE kembali | Utang macet |
+|---|---|---|---|---|---|
+| 32 | 1, sehat | | | | |
+| 31 | 0,96875 | 2.400 | 83,6129 | 16,3871 | 0 |
+| 26 | 0,8125 | 2.400 | 99,6923 | 0,3077 | 0 |
+| 25,92 | 0,81 | 2.400 | 100 | 0 | 0 |
+| 25 | 0,78125 | 2.314,8148 | 100 | 0 | 85,1852 |
+| 22 | 0,6875 | 2.037,0370 | 100 | 0 | 362,9630 |
+
+Di harga 31, likuidator menerima HYPE senilai 2.400 x 1,08 = 2.592 USDC, yaitu 83,6129 HYPE. Untungnya 192.
+
+</details>
+
+### Utang macet
+
+Utang yang tersisa sesudah jaminannya habis disebut **utang macet** (*bad debt*). Peminjam tidak punya alasan untuk melunasinya, jadi penyetor yang rugi, kecuali ada dana cadangan.
+
+Di harga 25, jaminan 100 HYPE bernilai 2.500, lebih dari utang 2.400. **Kenapa sudah ada utang macet?**
+
+<details>
+<summary>Cek jawaban</summary>
+
+Jaminan harus cukup untuk utang **dan** bonus: 2.400 x 1,08 = 2.592 USDC. Itu harga 25,92. Di bawahnya, likuidator mengambil semua jaminan dan membayar nilainya dibagi 1,08.
+
+Bonus besar menarik likuidator, tetapi juga membuat utang macet muncul lebih awal.
+
+</details>
+
+Aave v3 membatasi satu likuidasi sampai 50% utang dalam banyak kasus. Visual dan portofoliomu memakai likuidasi penuh, supaya lebih sederhana.
+
+### Bandingkan dengan perps
+
+**Coba isi kolom kanan di kepalamu dulu**, lalu buka.
+
+| | Perps di Hyperliquid (modul 2) |
+|---|---|
+| Pemicu | Ekuitas di bawah maintenance margin |
+| Harga | Mark price |
+| Yang bertindak | Sistem mengirim market order. Di bawah dua pertiga maintenance margin, vault likuidator mengambil alih |
+| Upah | Tidak ada biaya likuidasi di market order. Vault menyimpan margin yang diambil alih |
+| Kalau tetap kurang | ADL menutup posisi lawan yang untung |
+
+<details>
+<summary>Cek jawaban untuk pasar pinjaman</summary>
+
+| | Pasar pinjaman |
+|---|---|
+| Pemicu | Health factor di bawah 1 |
+| Harga | Oracle pilihan pasar itu |
+| Yang bertindak | Siapa pun yang mau melunasi |
+| Upah | Bonus dari jaminan |
+| Kalau tetap kurang | Utang macet: penyetor yang rugi, atau dana cadangan protokol |
+
+</details>
+
+## 13. Flash loan sebagai produk
+
+Di modul 9, flash loan adalah alat penyerang: pinjaman tanpa jaminan yang harus kembali di transaksi yang sama. Di sini ia alat likuidator, yang tidak perlu punya 2.400 USDC sendiri. Dalam satu transaksi ia:
+
+1. meminjam 2.400 USDC. Biaya di Aave v3 Ethereum 0,05% (dicek 2026-12-26), jadi ia mengembalikan 2.401,20,
+2. melikuidasi posisi tadi di harga 31, dan menerima 83,6129 HYPE,
+3. menjual HYPE itu di pool dengan fee 0,3%,
+4. mengembalikan pinjaman, dan menyimpan sisanya.
+
+Di atas kertas bonusnya 192 USDC. **Tebak: apakah ia tetap untung kalau pool-nya hanya berisi 1.000 HYPE dan 31.000 USDC?**
+
+<details>
+<summary>Cek hasil</summary>
+
+| Isi pool | Hasil jual | Untung |
+|---|---|---|
+| 1.000 HYPE, 31.000 USDC | 2.385,37 | -15,83, jadi transaksi batal |
+| 3.000 HYPE, 93.000 USDC | 2.514,36 | 113,16 |
+| 10.000 HYPE, 310.000 USDC | 2.562,86 | 161,66 |
+
+Gas belum dihitung. Dampak harga dari bagian 2 memakan bonusnya.
+
+</details>
+
+Jaminan yang sulit dijual juga sulit dilikuidasi, dan penyetor yang menanggungnya.
+
+## 14. LST sebagai jaminan
+
+Modul 3 menjanjikan cara memilih harga untuk token liquid staking (**LST**). Token ini punya dua harga:
+
+- **Rasio tukar**, sering disebut kurs tukar: berapa HYPE yang akan diberikan penerbit untuk satu LST. Misalnya 1,02.
+- **Harga pasar**: berapa yang dibayar pembeli sekarang. Misalnya 0,95.
+
+Jaminan 100 LST, HYPE 40 dolar, utang 2.900, batas likuidasi 75%. **Hitung health factor dengan kedua harga.** Apakah posisinya sehat?
+
+<details>
+<summary>Cek hasil</summary>
+
+| Nilai 1 LST | Nilai jaminan | Health factor |
+|---|---|---|
+| 1,02 HYPE, rasio tukar | 4.080 | 1,0552 |
+| 1 HYPE, dianggap sama | 4.000 | 1,0345 |
+| 0,95 HYPE, harga pasar | 3.800 | 0,9828 |
+
+Posisi yang sama bisa sehat atau bisa dilikuidasi. Yang menentukan adalah pilihan oracle-nya.
+
+</details>
+
+Tidak ada pilihan yang selalu benar:
+
+| Pilihan | Kelebihan | Risikonya |
+|---|---|---|
+| Harga pasar | Menunjukkan hasil yang didapat likuidator hari ini | Bisa digeser atau turun sesaat, lalu melikuidasi orang yang sebenarnya aman |
+| Rasio tukar | Stabil | Menutupi harga pasar yang jatuh (*depeg*). Likuidator menerima token yang tidak laku seharga itu, dan keluar lewat penerbit kHYPE butuh sekitar 8 sampai 9 hari (dicek 2026-12-26) |
+
+Untuk wstETH di Ethereum, Aave memakai rasio tukar yang kecepatan naiknya dibatasi. Itu mencegah rasio melonjak palsu, **bukan** mencegah depeg. Peredam depeg ada di tempat lain: batas likuidasi yang lebih rendah, dan plafon jumlah pinjaman.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Jaminan 200 LST, HYPE 30 dolar, utang 4.400, batas likuidasi 75%. Rasio tukarnya 1,02 dan harga pasarnya 0,95. Apa yang terjadi?', pilihan: [
+    { teks: 'Sehat menurut keduanya', alasan: 'Hitung lagi yang harga pasar: 200 x 0,95 x 30 x 0,75 / 4.400 = 0,972.' },
+    { teks: 'Bisa dilikuidasi menurut harga pasar saja', benar: true, alasan: 'Health factor 1,043 dengan rasio tukar, dan 0,972 dengan harga pasar.' },
+    { teks: 'Bisa dilikuidasi menurut keduanya', alasan: 'Hitung lagi yang rasio tukar: 200 x 1,02 x 30 x 0,75 / 4.400 = 1,043.' },
+  ] },
+]} />
+
+## 15. Siapa yang membayar imbal hasilmu
+
+Modul 6 berjanji membahas dari mana vault mendapat hasil. **Untuk setiap sumber ini, sebut dulu siapa yang membayar:** fee swap, bunga pinjaman, staking, insentif token, dan funding.
+
+<details>
+<summary>Cek jawaban</summary>
+
+| Sumber | Yang membayar | Yang bisa salah |
+|---|---|---|
+| Fee swap | Pedagang | Impermanent loss lebih besar dari fee |
+| Bunga pinjaman | Peminjam | Utang macet, dan penarikan tertahan saat pemakaian 100% |
+| Staking | Jaringan | Stake dipotong (slashing, modul 3), antrean keluar, dan harga LST di pasar turun |
+| Insentif token | Pemegang token proyek itu, lewat pencetakan token baru | Harga token turun, dan programnya berakhir |
+| Funding | Trader di sisi yang ramai | Arahnya berbalik |
+
+</details>
+
+Kalau kamu belum bisa menyebut siapa yang membayar, kamu belum menemukan sumbernya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sebuah vault menulis imbal hasil 40%: 3% dari bunga peminjam, dan 37% berupa token proyek. Apa yang paling perlu ditanyakan?', pilihan: [
+    { teks: 'Apakah kontraknya sudah diaudit', alasan: 'Perlu, tetapi tidak menjawab dari mana 37% itu berasal dan berapa lama bertahan.' },
+    { teks: 'Sampai kapan token itu dibagikan, dan laku berapa', benar: true, alasan: 'Sebagian besar hasilnya bergantung pada dua hal itu.' },
+    { teks: 'Tidak ada, karena dua sumber selalu lebih aman daripada satu', alasan: 'Keduanya punya risiko, dan di sini hampir semuanya berasal dari satu sumber.' },
+  ] },
+]} />
+
+## 16. CI: tes berjalan di komputer orang lain
+
+"Di laptop saya lulus" tidak meyakinkan pewawancara. **CI** (*continuous integration*) menjalankan tesmu di komputer GitHub setiap kali kamu push, dan hasilnya bisa dilihat siapa pun. Sama seperti GitHub Actions untuk pytest.
+
+Pasang dulu di proyek kosong. Isinya kamu tulis di bagian 17.
+
+### Buat proyeknya
+
+Buka jendela PowerShell baru:
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3 | Out-Null
+Set-Location C:\web3
+forge init isolated-lending
+Set-Location isolated-lending
+```
+
+**Mulai sekarang semua perintah dijalankan di `C:\web3\isolated-lending`.**
+
+Di `foundry.toml`, tambahkan ini tepat di bawah baris `libs`. Isinya sama dengan HypeJar di modul 8, kecuali `depth`:
+
+```toml
+solc = "0.8.39"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+
+[fuzz]
+runs = 256
+
+[invariant]
+runs = 256
+depth = 50
+fail_on_revert = true
+```
+
+Lalu rapikan akhir baris, dan simpan:
+
+```powershell
+Set-Content .gitattributes '* text=auto eol=lf'
+forge fmt
+git add .
+git commit -m "Start isolated lending"
+```
+
+`.gitattributes` diperlukan di Windows. Tanpa itu, file yang diambil Git memakai akhir baris Windows, dan `forge fmt --check` menganggapnya belum rapi walaupun isinya sama.
+
+Sekarang jalankan tiga perintah yang nanti dijalankan GitHub:
+
+```powershell
+forge fmt --check
+forge build --sizes
+forge test -vvv
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+`forge fmt --check` tidak menampilkan apa pun. `forge build --sizes` menampilkan tabel ukuran. Dua tes `Counter` bawaan lulus.
+
+</details>
+
+### Baca workflow-nya
+
+**Workflow** adalah daftar perintah untuk komputer GitHub. `forge init` sudah membuatnya. Buka `.github\workflows\test.yml`:
+
+| Baris | Artinya |
+|---|---|
+| `on: push, pull_request, workflow_dispatch` | Kapan ia berjalan. Yang terakhir berarti lewat tombol |
+| `permissions: contents: read` | Ia hanya boleh membaca repo |
+| `uses: actions/checkout@9c09...` | **Action**, yaitu langkah siap pakai buatan orang lain. Kode panjangnya nomor commit, jadi isinya tidak bisa diganti diam-diam |
+| `submodules: recursive` | Mengambil isi `lib`, seperti `git clone --recurse-submodules` |
+| `run: forge fmt --check` | Gagal kalau formatnya belum rapi |
+
+Satu perubahan yang disarankan: kunci versi Foundry, supaya sama dengan laptopmu. Di langkah "Install Foundry":
+
+```yaml
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+```
+
+### Kirim ke GitHub
+
+**Workflow ini belum pernah dijalankan di GitHub oleh pembuat modul ini**, termasuk tambahan `version`. Perintah `forge` di atas sudah diuji di laptop ini, kecuali unduhan pustakanya.
+
+**Repo publik bisa dilihat semua orang, termasuk seluruh riwayatnya.** File yang dihapus tetap ada di riwayat. Sebelum push, lihat setiap file yang pernah di-commit, dan nama serta email yang ikut tercatat:
+
+```powershell
+git status
+git log --all --name-only --format= | Sort-Object -Unique
+git log --all --format='%an %ae' | Sort-Object -Unique
+```
+
+Tidak boleh ada `.env`, private key, seed phrase, atau alamat wallet pribadi. Kalau email itu tidak ingin kamu tampilkan, ganti dengan `git config user.email` sebelum lanjut, dan minta bantuan Claude untuk commit yang sudah ada.
+
+Buat repo kosong bernama `isolated-lending` di situs GitHub, tanpa README. Ganti `NAMAMU`, lalu:
+
+```powershell
+git add .
+git commit -m "Pin Foundry version in CI"
+git remote add origin https://github.com/NAMAMU/isolated-lending.git
+git push -u origin HEAD
+```
+
+Buka tab Actions di repo itu dan tunggu tanda hijau.
+
+### Rusak
+
+CI yang belum pernah merah belum terbukti. Buat cabang baru:
+
+```powershell
+git switch -c break-ci
+```
+
+Di `test\Counter.t.sol`, ubah angka `1` di `assertEq(counter.number(), 1)` menjadi `2`. Lalu:
+
+```powershell
+git add .
+git commit -m "Break a test on purpose"
+git push -u origin HEAD
+```
+
+**Tebak: langkah mana yang merah?** Lihat di tab Actions. Lalu kembalikan angkanya, commit, push, dan pastikan hijau lagi. Kembali ke cabang utama dengan `git switch -`.
+
+<details>
+<summary>Kalau gagal di tempat lain</summary>
+
+| Yang merah | Penyebab dan jalan keluar |
+|---|---|
+| Run Forge fmt | Jalankan `forge fmt`, commit, push |
+| Run Forge build, `forge-std` tidak ditemukan | `.gitmodules` belum di-commit |
+| Install Foundry | Periksa spasi di depan `with:`. YAML peka terhadap indentasi, seperti Python |
+
+Langkah yang seharusnya merah adalah "Run Forge tests".
+
+</details>
+
+## 17. Portofolio 1: pasar pinjaman terisolasi
+
+**Kamu menulis semua kodenya sendiri.** Tidak ada kunci jawaban, di halaman ini maupun di repo HyperLearn. Pewawancara bisa menunjuk satu baris dan bertanya kenapa baris itu ada.
+
+Claude boleh bertanya, memberi petunjuk, dan me-review, tetapi tidak menuliskan kontrak, handler, atau tesnya.
+
+AMM dari lab tidak dipakai karena jawabannya ada di web ini.
+
+### Yang dibuat
+
+Satu kontrak dengan satu token jaminan, satu token pinjaman, dan satu oracle. Angka risikonya tetap sejak deploy. Tanpa admin, tanpa proxy, dan tanpa frontend. Terisolasi berarti kerugiannya tidak menjalar ke pasar lain.
+
+| Tindakan | Perilaku yang diminta |
+|---|---|
+| `supply`, `withdraw` | Penyetor menerima dan menukar share. Penarikan hanya sampai kas yang tersedia |
+| `depositCollateral`, `withdrawCollateral` | Jaminan dicatat per orang dan tidak dipinjamkan ke orang lain. Penarikan tidak boleh membuat posisi tidak sehat |
+| `borrow`, `repay` | Utang dicatat sebagai share utang, yaitu catatan per peminjam yang dikali satu angka bersama (bagian 11). Meminjam hanya kalau posisi sehat sesudahnya dan kas cukup. Pelunasan boleh sebagian |
+| Bunga | Angkanya kamu pilih saat deploy, dan boleh 0. Tetap per detik, dan sederhana (bukan bunga berbunga) di antara dua pencatatan. Utang naik, dan nilai penyetor naik sebesar itu juga |
+| `liquidate(borrower)` | Hanya kalau tidak sehat, dan selalu penuh: melunasi seluruh utang, mengambil jaminan senilai utang x bonus. Kalau jaminan kurang, likuidator mengambil semuanya dan membayar nilainya dibagi bonus. Sisa utang dihapus sebagai kerugian penyetor |
+| Oracle | Mengembalikan harga dan waktunya. Harga nol, atau lebih tua dari batas, ditolak |
+
+| Angka tetap | Nilai |
+|---|---|
+| Batas likuidasi, sekaligus batas pinjam | 75% |
+| Pengali bonus | 1,08 |
+| Umur harga maksimum | 1 jam |
+| Desimal kedua token dan harga | 18 |
+
+USDC asli memakai 6 desimal. Tulis batasan 18 desimal ini di README.
+
+Kalau kamu memakai OpenZeppelin, pasang dengan `forge install OpenZeppelin/openzeppelin-contracts@v5.6.1`, seperti di modul 9. Hapus ketiga file `Counter` sesudah file pertamamu ada. Hati-hati: `forge test` di proyek tanpa tes juga berakhir tanpa error, dan itu hijau yang kosong.
+
+### Tahap pengerjaan
+
+| Tahap | Isi | Sifat yang diuji |
+|---|---|---|
+| 1. Inti | Setor, tarik, jaminan, pinjam, lunas. Bunga 0 | P1 sampai P5 |
+| 2. Bunga | | P7 dan P8 |
+| 3. Likuidasi | Saat jaminan cukup | P6 |
+| 4. Utang macet | Saat jaminan kurang | P10, dan perbaiki P7 |
+| 5. Oracle basi | | P9 |
+| 6. Bukti | Keterjangkauan, mutasi, CI, README | |
+
+Tutup setiap tahap dengan `forge test` hijau dan satu commit.
+
+Tambahan yang tidak wajib: bunga dari pemakaian, likuidasi sebagian, jarak LTV, utang minimum, dan token dengan desimal berbeda.
+
+### Sifat yang harus dijaga
+
+Tulis tesnya bersama kontraknya, bukan di akhir. Handler dan ghost variable, yaitu catatan handler tentang hal yang tidak disimpan kontrak, sudah kamu pakai di modul 8.
+
+| # | Sifat | Jenis tes yang cocok |
+|---|---|---|
+| P1 | Token pinjaman di kontrak paling sedikit sebesar milik penyetor dikurangi yang dipinjam | Invariant |
+| P2 | Jumlah jaminan semua orang sama dengan totalnya, dan tidak lebih dari saldo kontrak | Invariant |
+| P3 | Share semua orang kalau dijumlah sama dengan total share. Berlaku untuk share penyetor, dan untuk share utang | Invariant |
+| P4 | Total pinjaman tidak pernah melebihi total milik penyetor | Invariant |
+| P5 | Sesudah `borrow` atau `withdrawCollateral` yang berhasil, posisinya sehat | Handler atau fuzz |
+| P6 | Posisi sehat tidak bisa dilikuidasi | Fuzz, dengan `vm.expectRevert` |
+| P7 | Harga share penyetor tidak pernah turun, kecuali saat utang macet dihapus | Handler, dengan ghost variable |
+| P8 | Setor lalu tarik, atau pinjam lalu lunasi, di detik yang sama tidak pernah menguntungkan | Fuzz |
+| P9 | Saat harga basi, orang tetap bisa melunasi, menambah jaminan, dan menarik jaminan kalau tidak punya utang. Meminjam ditolak | Unit |
+| P10 | Tidak ada akun dengan jaminan nol dan utang lebih dari nol | Invariant |
+
+Jangan menambahkan "utang per share tidak pernah turun". Pembulatan saat melunasi bisa menurunkannya sedikit sekali.
+
+### Angka penerimaan
+
+Jaminan 100 HYPE, dana penyetor 10.000, utang 2.400, bunga 0, dan pinjaman dibuat di harga 40. Beri toleransi `1e12` wei untuk pembulatan.
+
+| Harga saat likuidasi | Dibayar | HYPE diambil | HYPE tersisa | Milik penyetor sesudahnya |
+|---|---|---|---|---|
+| 32 | Ditolak, health factor tepat 1 | | | 10.000 |
+| 31 | 2.400 | 83,6129 | 16,3871 | 10.000 |
+| 24 | 2.222,2222 | 100 | 0 | 9.822,2222 |
+| 22 | 2.037,0370 | 100 | 0 | 9.637,0370 |
+
+Di harga 32, utang yang dibulatkan ke atas 1 wei sudah cukup untuk membuat posisi bisa dilikuidasi. Kalau itu terjadi, cari asalnya, lalu putuskan apakah itu disengaja.
+
+Bunga dan pembulatan tidak diuji tabel ini. Itu tugas P1 sampai P10.
+
+### Pertanyaan pemandu
+
+Sengaja tidak dijawab di sini. Jawabanmu masuk ke README.
+
+- Setiap konversi aset dan share menyisakan pembagian. Siapa yang sebaiknya mendapat sisanya, di masing-masing fungsi? Apa yang terjadi kalau arahnya dibalik?
+- Fungsi mana yang harus mencatat bunga dulu, dan mana yang tidak?
+- Fungsi mana yang benar-benar butuh harga? Bagaimana kalau `repay` juga membutuhkannya?
+- Peminjam terakhir melunasi semuanya. Apakah hasil pembulatan bisa lebih besar dari total pinjaman yang tercatat?
+- Penyetor pertama menyetor sangat sedikit. Bagian mana dari modul 6 yang berlaku di sini?
+- Siapa yang menanggung utang macet? Apa yang akan dilakukan penyetor kalau ia melihatnya datang lebih dulu?
+- Kalau bonus lebih besar, siapa yang untung dan siapa yang rugi? Di harga berapa utang macet mulai muncul?
+- Token apa yang tidak boleh dipakai sebagai jaminan di kontrakmu?
+
+### Buktikan tesmu bisa gagal
+
+**1. Keterjangkauan.** Invariant yang hijau tidak berarti apa-apa kalau fuzzer tidak pernah sampai ke likuidasi. Tulis sementara dua invariant yang sengaja salah, dengan penghitung di handler: "likuidasi tidak pernah terjadi" dan "utang macet tidak pernah terjadi". **Keduanya harus gagal**, seperti `invariant_NobodyEverWithdraws` di modul 8. Simpan urutan panggilan yang dilaporkan Foundry di README, lalu hapus keduanya.
+
+Kalau tetap hijau, handler-mu belum pernah membuat keadaan itu. Biasanya harga kurang jauh turun, atau pinjamannya selalu kecil.
+
+**2. Mutasi.** **Mutasi** adalah satu kerusakan kecil yang disengaja, untuk menguji tes. Kamu merusak satu baris, dan skrip `mutate.ps1` memastikan ada tes yang menangkapnya. Kerusakannya kamu yang memilih: hapus satu pemeriksaan, balik satu arah pembulatan, tukar urutan dua baris, atau pakai angka lama.
+
+Salin skripnya sekali:
+
+```powershell
+Copy-Item "C:\1. MLDL Project\HyperLearn\src\modules\10-defi-umum\proyek\mutate.ps1" .
+mkdir mutants
+```
+
+**Commit semua pekerjaanmu dulu**, karena `git restore src` membuang semua perubahan di `src` yang belum di-commit. Lalu ubah satu baris di `src`, simpan, dan jalankan:
+
+```powershell
+git diff --output=mutants\01-nama.patch
+git restore src
+.\mutate.ps1
+```
+
+Kontrakmu kembali utuh, dan kerusakannya hanya ada di file patch. Ganti nama file untuk mutasi berikutnya.
+
+| Keluaran | Artinya |
+|---|---|
+| `TERTANGKAP 01-nama.patch: test_...` | Ada tes yang gagal, dan ini namanya |
+| `LOLOS 02-nama.patch` | Semua tes tetap hijau. Ada yang belum diuji |
+| `TIDAK DI-COMPILE 03-nama.patch` | Tidak membuktikan apa pun. Perbaiki patch-nya |
+| `TIDAK TERPASANG 04-nama.patch` | Kode di sekitarnya sudah berubah. Buat ulang patch-nya |
+
+<details>
+<summary>Coba dulu di Counter</summary>
+
+Di `Counter` bawaan, `number++` yang diganti menjadi `number += 2` tertangkap oleh `test_Increment`. Kalau diganti menjadi `number += 1`, hasilnya `LOLOS`, dan itu wajar: perilakunya memang tidak berubah.
+
+</details>
+
+Catat hasilnya di `MUTATIONS.md`: sifat, baris yang dirusak, dan tes yang menangkapnya. Setiap sifat butuh paling sedikit satu mutasi yang tertangkap. Untuk mutasi yang lolos, tambah tesnya, atau tulis mengapa perilakunya tidak berubah.
+
+Penyebab umum mutasi lolos: handler hanya mencoba tindakan yang diizinkan. Uji tindakan terlarang secara terpisah dengan `vm.expectRevert`.
+
+### Kapan selesai
+
+1. `git clone --recurse-submodules` ke folder kosong, lalu `forge test`, lulus tanpa langkah lain. Ini belum dicoba di laptop ini. Kalau muncul `Filename too long`, lihat bagian pemasangan di modul 9.
+2. CI hijau di GitHub: format, build, dan tes. `mutate.ps1` tidak dijalankan di sana.
+3. Fuzz dan invariant memakai paling sedikit 256 run, dan invariant dengan depth paling sedikit 50. Dengan `fail_on_revert = true`, tidak ada revert.
+4. Setiap sifat punya tes yang namanya bisa ditelusuri ke nomornya.
+5. Bukti keterjangkauan dan `MUTATIONS.md` ada.
+6. README menjawab: apa ini, cara menjalankannya, sifat yang dijaga, keputusanmu dan alasannya, keterbatasannya, serta kalimat "belum diaudit, jangan dipakai dengan uang sungguhan". README bawaan `forge init` diganti seluruhnya.
+7. Kamu bisa menjelaskan setiap sifat tanpa membaca: apa yang rusak kalau dilanggar, dan siapa yang rugi.
+
+### Tinjau sebelum menyebutnya selesai
+
+Periksa sendiri dulu, lalu minta Claude me-review dengan daftar yang sama.
+
+- Apakah setiap perubahan catatan terjadi sebelum transfer?
+- Apakah setiap pembagian punya arah pembulatan yang disengaja, dan bisa dijelaskan?
+- Apakah semua fungsi yang memakai total sudah mencatat bunga?
+- Apakah harga diperiksa umur dan nilainya di satu tempat saja?
+- Apakah ada jalan keluar bagi pengguna saat oracle mati?
+- Apakah ada fungsi yang membaca `balanceOf` untuk menghitung harga share?
+- Apakah pesan error memuat angka yang membantu?
+- Apakah README menyebut batasannya, tanpa kata "aman" atau "teruji penuh"?
+- Apakah ada rahasia, `.env`, atau alamat pribadi di riwayat Git? Periksa lagi sebelum setiap push.
+
+Kalau macet, tulis dulu kasusnya dengan angka: siapa menyetor dan meminjam berapa, dan berapa seharusnya hasilnya. Lalu bawa ke Claude.
+
+## Tiga hal yang perlu diingat
+
+- Pesananmu sendiri menggeser harga pool, dan orang lain bisa menggesernya lebih dulu. Yang pertama dihitung, yang kedua dibatasi.
+- Setiap oracle punya cara gagalnya sendiri. Tulis cara gagal yang kamu terima.
+- Di setiap mesin DeFi, tanyakan siapa yang membayar dan siapa yang rugi saat ia gagal.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya. Pertanyaan terakhir menunggu portofoliomu.
+
+<Wawancara client:only="react" id="10-defi-umum:1" tanya="Jelaskan cara AMM menentukan harga, dan mengapa pesanan besar mendapat harga lebih buruk." poin={[
+  'Hasil kali kedua cadangan dijaga: x*y=k. Harga adalah perbandingan cadangannya.',
+  'Pesanan menggeser cadangan, jadi bagian akhirnya lebih mahal.',
+  'Yang menentukan: besar pesanan dibanding isi pool.',
+]} />
+
+<Wawancara client:only="react" id="10-defi-umum:2" tanya="Apa beda dampak harga dan slippage? Bagaimana kamu melindungi pengguna?" poin={[
+  'Dampak harga berasal dari pesanan sendiri. Slippage dari perubahan sebelum transaksi berjalan.',
+  'Pasang minAmountOut yang dihitung di luar chain, ditambah deadline.',
+  'Menghitung batas itu di transaksi yang sama tidak melindungi, karena batasnya ikut turun.',
+]} />
+
+<Wawancara client:only="react" id="10-defi-umum:3" tanya="Kapan menjadi LP lebih buruk daripada menyimpan tokennya?" poin={[
+  'Saat harga menjauh ke arah mana pun, dan fee tidak menutup selisihnya.',
+  'Beri angka: di 2x, selisihnya 5,7% sebelum fee.',
+]} />
+
+<Wawancara client:only="react" id="10-defi-umum:4" tanya="Kamu butuh harga untuk pasar pinjaman. Apa yang kamu pilih, dan apa yang masih bisa salah?" poin={[
+  'Harga stok bisa digeser, TWAP terlambat, dan feed dari luar bisa basi.',
+  'Periksa umur sesuai heartbeat, nilai nol, dan jumlah desimal.',
+  'Tetap izinkan pelunasan saat harganya mati.',
+]} />
+
+<Wawancara client:only="react" id="10-defi-umum:5" tanya="Bagaimana utang macet bisa terjadi, padahal jaminan selalu lebih besar dari utang saat meminjam?" poin={[
+  'Harga turun cepat, oracle terlambat, atau likuidator terlambat.',
+  'Likuidasi tidak untung, misalnya karena pool-nya dangkal.',
+  'Utang macet mulai sebelum nilai jaminan sama dengan utang, karena ada bonus.',
+  'Yang menanggung adalah penyetor, atau dana cadangan.',
+]} />
+
+<Wawancara client:only="react" id="10-defi-umum:6" tanya="Sebuah LST jatuh ke 0,95 di pasar, tetapi penerbitnya tetap menukar 1,02. Bagaimana kamu menilainya sebagai jaminan?" poin={[
+  'Harga pasar bisa melikuidasi orang yang sebenarnya aman. Rasio tukar menutupi depeg.',
+  'Bahas antrean keluar, dan siapa yang mau membeli saat likuidasi.',
+  'Peredamnya batas likuidasi yang lebih rendah dan plafon pinjaman.',
+]} />
+
+<Wawancara client:only="react" id="10-defi-umum:7" tanya="Sebutkan satu invariant dari Portofolio 1. Bagaimana kamu tahu tesnya bisa gagal?" poin={[
+  'Sebut sifatnya dalam satu kalimat, dan siapa yang rugi kalau dilanggar.',
+  'Sebut mutasi yang ditangkap tes itu.',
+  'Tunjukkan bukti bahwa fuzzer pernah mencapai keadaan berbahaya.',
+]} />

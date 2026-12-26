@@ -1,0 +1,82 @@
+/* Visual modul 10. */
+.v10-akar { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.4; }
+/* Kelas ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman. */
+.v10-akar.v10-akar :is(p, ul, ol, h3, figure, dl, dd) { max-width: none; margin: 0; }
+/* nth-child, supaya jaraknya menang atas reset margin di atas. */
+.v10-akar.v10-akar > :nth-child(n + 2) { margin-top: var(--j2); }
+.v10-akar.v10-akar.v10-akar > h3 + * { margin-top: var(--j1); }
+.v10-akar h3 { font-size: 1rem; }
+.v10-akar small { font-size: 0.875rem; color: var(--tinta-pudar); }
+
+.v10-atur { display: flex; flex-direction: column; gap: 0.5rem; }
+.v10-atur label { font: 600 1rem/1.35 var(--huruf-judul); }
+.v10-atur input[type='range'] { width: 100%; min-height: 2.75rem; margin: 0; accent-color: var(--tinta); }
+.v10-akar .v10-cek { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
+.v10-cek input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+.v10-cepat { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.v10-akar button { min-height: 2.75rem; min-width: 3.5rem; padding: 0.3rem 0.7rem; font-size: 1rem; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); cursor: pointer; touch-action: manipulation; }
+.v10-akar button[aria-pressed='true'] { color: var(--permukaan); background: var(--tinta); font-weight: 700; text-decoration: underline; }
+.v10-akar button:is(:disabled, [aria-disabled='true']) { color: var(--tinta-pudar); border: 1px dashed var(--tinta-pudar); cursor: not-allowed; }
+
+.v10-akar fieldset.v10-tebak { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; min-width: 0; margin-inline: 0; padding: 0.5rem 0.75rem; background: var(--latar); border: 0; border-left: 4px solid var(--sorot); }
+/* legend tidak ikut flex, jadi diapungkan supaya tetap di dalam kotak. */
+.v10-tebak legend { float: left; width: 100%; padding: 0; font: 600 1rem/1.35 var(--huruf-judul); }
+.v10-tebak label { display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; cursor: pointer; }
+.v10-tebak input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+
+.v10-kabar p { padding-left: 0.6rem; border-left: 4px solid var(--beli); }
+.v10-akar.v10-akar .v10-kabar p + p { margin-top: var(--j1); }
+.v10-akar.v10-akar > .v10-kabar:empty { margin: 0; }
+
+.v10-angka { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 0 var(--j2); }
+.v10-angka div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; padding: 0.3rem 0; border-bottom: 1px solid var(--garis); }
+.v10-angka dt { font-size: 0.9375rem; }
+.v10-angka dd { font: 700 1rem var(--huruf-kode); text-align: right; white-space: nowrap; }
+
+/* Grafik kurva: garis di SVG yang diregangkan, huruf dan titik di HTML supaya ukurannya tetap. */
+.v10-grafik { font: 0.875rem/1.2 var(--huruf-judul); }
+.v10-judul-x { display: block; text-align: right; }
+.v10-bidang { position: relative; height: 17rem; margin: 0.9rem 0.75rem 2rem 3rem; border-left: 1px solid var(--tinta-pudar); border-bottom: 1px solid var(--tinta-pudar); }
+.v10-bidang svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.v10-bidang :is(polyline, line) { fill: none; vector-effect: non-scaling-stroke; }
+.v10-kurva { stroke: var(--tinta); stroke-width: 2; }
+.v10-masuk { stroke: var(--jual); stroke-width: 2; stroke-dasharray: 6 4; }
+.v10-keluar { stroke: var(--beli); stroke-width: 5; }
+.v10-y { position: absolute; right: calc(100% + 0.4rem); transform: translateY(-50%); white-space: nowrap; }
+.v10-x { position: absolute; top: calc(100% + 0.4rem); transform: translateX(-50%); white-space: nowrap; }
+.v10-x:last-of-type { transform: translateX(-80%); }
+.v10-titik { display: inline-block; width: 0.9rem; height: 0.9rem; border: 3px solid var(--tinta); }
+.v10-lama { border-radius: 50%; background: var(--permukaan); }
+.v10-baru { background: var(--sorot); }
+.v10-bidang .v10-titik { position: absolute; transform: translate(-50%, -50%); transition: left 0.3s, top 0.3s; }
+
+.v10-akar ul.v10-legenda { display: flex; flex-wrap: wrap; gap: 0.3rem 1.25rem; padding: 0; list-style: none; font-size: 0.9375rem; }
+.v10-legenda li { display: flex; align-items: center; gap: 0.4rem; margin: 0; }
+.v10-legenda i { flex: none; }
+.v10-garis { width: 1.5rem; }
+.v10-g-masuk { border-top: 2px dashed var(--jual); }
+.v10-g-keluar { border-top: 5px solid var(--beli); }
+.v10-g-batas { border-top: 3px dashed var(--tinta); }
+
+.v10-batang span { font-size: 0.9375rem; }
+.v10-batang b { float: right; font-family: var(--huruf-kode); }
+.v10-batang div { clear: both; height: 1.25rem; background: var(--latar); border: 1px solid var(--garis); }
+.v10-akar.v10-akar > .v10-batang + .v10-batang { margin-top: var(--j1); }
+.v10-batang i { display: block; height: 100%; max-width: 100%; background: var(--beli); transition: width 0.4s ease-in-out; }
+.v10-batang i.v10-arsir { background: repeating-linear-gradient(45deg, var(--tinta) 0 4px, var(--tinta-pudar) 4px 8px); }
+
+.v10-jaminan { position: relative; display: flex; height: 2.5rem; background: var(--latar); border: 1px solid var(--garis); }
+.v10-jaminan i { height: 100%; transition: width 0.4s ease-in-out; }
+.v10-jaminan u { position: absolute; top: -0.35rem; bottom: -0.35rem; border-left: 3px dashed var(--tinta); }
+/* Tiga bagian dibedakan juga dengan pola: polos, titik, dan arsir. */
+.v10-likuidator { background: var(--tinta); }
+.v10-peminjam { background: radial-gradient(var(--permukaan) 1.5px, transparent 2px) 0 0 / 8px 8px, var(--beli); }
+.v10-macet { background: repeating-linear-gradient(45deg, var(--jual) 0 4px, var(--permukaan) 4px 8px); }
+.v10-kotak { width: 1rem; height: 1rem; }
+
+.v10-sederhana { padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+
+@media (max-width: 26rem) { .v10-akar { padding: 0.6rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .v10-bidang .v10-titik, .v10-batang i, .v10-jaminan i { transition: none; }
+}
