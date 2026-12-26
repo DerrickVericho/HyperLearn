@@ -190,3 +190,14 @@ contract T {
   const salah = await compile(solcNode, { 'A.sol': 'import "@openzeppelin/contracts/TidakAda.sol"; contract A {}' });
   expect(salah.galat.map((g) => g.pesan).join()).toContain('not found');
 });
+
+test('gas SSTORE dihitung ulang di setiap transaksi', async () => {
+  const h = await compile(solcNode, { 'G.sol': 'contract G { uint256 public a; function set(uint256 b) external { a = b; } }' });
+  const k = h.kontrak['G.sol:G'];
+  const sim = await Simulator.buat(CORE_BAWAAN);
+  const g = await sim.deploy(k);
+  const gas: number[] = [];
+  for (const n of [1n, 2n, 2n, 0n, 5n]) gas.push(Number((await sim.panggil(g, k.abi, 'set', [n])).gas));
+  // EIP-2200 dan EIP-2929: isi baru 22.100, ubah atau kosongkan 5.000, nilai sama 2.200. Sisanya 414 gas kode fungsi.
+  expect(gas).toEqual([22_100, 5_000, 2_200, 5_000, 22_100].map((n) => n + 414));
+});

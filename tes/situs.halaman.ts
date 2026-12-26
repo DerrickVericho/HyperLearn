@@ -216,3 +216,31 @@ test('perjalanan aksi: lompat, tertahan, lalu Ulangi menyalakan validator', asyn
   await s.getByRole('button', { name: 'Lompat ke L1' }).click();
   await expect(s.getByRole('heading', { name: /Langkah 5 dari 7/ })).toBeVisible();
 });
+
+test('penelusur: tebakan menahan maju, kartu dan storage ikut bergerak', async ({ page }) => {
+  await page.goto('/modul/00-uji-mesin/');
+  const p = page.getByRole('region', { name: 'Penelusur Loket' });
+  const maju = p.getByRole('button', { name: 'Maju', exact: true });
+  await p.getByRole('button', { name: 'Jalankan tambah' }).first().click();
+  await expect(maju).toBeFocused();
+  await p.getByRole('button', { name: 'Ke akhir' }).click(); // berhenti di depan tebakan
+  await expect(p.getByText('8 dari 12: Baca argumen')).toBeVisible();
+  await expect(maju).toHaveAttribute('aria-disabled', 'true');
+  await p.getByRole('radio', { name: '0', exact: true }).check();
+  await p.getByRole('button', { name: 'Periksa tebakan' }).click();
+  await expect(p.getByText('Belum pernah ada yang menulis di sana.')).toBeVisible();
+  await maju.press('ArrowRight');
+  await expect(p.getByText('9 dari 12: SLOAD')).toBeVisible();
+  await expect(p.locator('mark')).toHaveText('total += jumlah');
+  await p.getByRole('button', { name: 'Ke akhir' }).click();
+  await expect(p.getByText('Total 22.419 gas')).toBeVisible();
+
+  // Panggilan kedua memakai storage yang sama, dan argumennya boleh diganti.
+  await p.getByRole('textbox').nth(1).fill('10');
+  await p.getByRole('button', { name: 'Jalankan tambah' }).nth(1).click();
+  await expect(p.getByText('Ani memanggil tambah(10).')).toBeVisible();
+  await p.getByRole('button', { name: 'Ke akhir' }).click();
+  await expect(p.getByText('0x11 (17)')).toBeVisible();
+  await p.getByRole('checkbox', { name: 'Semua langkah' }).check();
+  await expect(p.getByText('94 dari 94: STOP')).toBeVisible();
+});

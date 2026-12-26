@@ -318,7 +318,7 @@ function bacaAngka(nama: string, teks: string, contoh = '2 ether atau 7 days'): 
   throw new Error(`Isi ${nama} dengan bilangan bulat, misalnya 5, atau dengan satuan, misalnya ${contoh}.`);
 }
 
-function ubahIsian(p: AbiParameter, teks: string): unknown {
+export function ubahIsian(p: AbiParameter, teks: string): unknown {
   const nama = p.name || p.type;
   if (p.type === 'address') return AKUN_CONTOH[teks];
   if (p.type === 'bool') return teks === 'true';
@@ -344,9 +344,10 @@ function dalamEther(s: string): string {
 
 const pendek = (s: string) => (/^0x[0-9a-f]{20,}$/i.test(s) ? `${s.slice(0, 6)}...${s.slice(-4)}` : s);
 
-function tulis(v: unknown, akun: Record<string, Address>): string {
+export function tulis(v: unknown, akun: Record<string, Address>): string {
   if (Array.isArray(v)) return `(${v.map((x) => tulis(x, akun)).join(', ')})`;
   if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `${k}: ${tulis(x, akun)}`).join(', ')}}`;
   if (typeof v === 'bigint') return `${v}${dalamEther(String(v))}`;
-  return pendek(namaAkun(String(v), akun));
+  const teks = namaAkun(String(v), akun);
+  return teks.length === 42 ? pendek(teks) : teks; // alamat dipendekkan, isi bytes32 ditampilkan utuh
 }

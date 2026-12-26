@@ -1,6 +1,6 @@
 // EVM di dalam browser dengan HyperCore tiruan.
 import { createCustomCommon, Hardfork, Mainnet } from '@ethereumjs/common';
-import { createEVM, EVMError, type EVM, type ExecResult, type PrecompileInput } from '@ethereumjs/evm';
+import { createEVM, EVMError, type EVM, type ExecResult, type InterpreterStep, type PrecompileInput } from '@ethereumjs/evm';
 import { bytesToHex, createAccount, createAddressFromString, hexToBytes } from '@ethereumjs/util';
 import { KODE_WHYPE } from './whype';
 import {
@@ -36,6 +36,23 @@ export interface HasilPanggilan {
   /** Gas eksekusi saja, tanpa biaya dasar transaksi. */
   gas: bigint;
   event: { nama: string; args: Record<string, unknown> }[];
+}
+
+/** Satu opcode, dicatat tepat sebelum berjalan. Isi stack paling atas ada di akhir daftar. */
+export interface LangkahMentah {
+  pc: number;
+  op: string;
+  /** Nilai yang ditulis sesudah PUSH. */
+  imm?: Hex;
+  gas: number;
+  dalam: number;
+  /** Pemilik storage, dan pemilik kode. Berbeda saat delegatecall. Huruf kecil. */
+  alamat: Address;
+  alamatKode: Address;
+  stack: bigint[];
+  memori: Uint8Array;
+  /** Untuk SLOAD dan SSTORE: isi slot sebelum opcode ini. */
+  lama?: bigint;
 }
 
 export const AKUN: Address = '0x00000000000000000000000000000000000a11ce';
@@ -212,6 +229,33 @@ export class Simulator {
     };
   }
 
+  /** Sama dengan panggil(), ditambah catatan setiap opcode. */
+  async telusuri(...panggilan: Parameters<Simulator['panggil']>): Promise<{ hasil: HasilPanggilan; langkah: LangkahMentah[] }> {
+    const langkah: LangkahMentah[] = [];
+    const catat = async (e: InterpreterStep, lanjut?: () => void) => {
+      const op = e.opcode.name;
+      const slot = op === 'SLOAD' || op === 'SSTORE' ? e.stack.at(-1) : undefined;
+      langkah.push({
+        pc: e.pc, op,
+        imm: e.immediate?.length ? bytesToHex(e.immediate) : undefined,
+        gas: Number(e.opcode.dynamicFee ?? e.opcode.fee), // dynamicFee sudah termasuk biaya dasar
+        dalam: e.depth,
+        alamat: e.address.toString().toLowerCase() as Address,
+        alamatKode: e.codeAddress.toString().toLowerCase() as Address,
+        stack: [...e.stack],
+        memori: e.memory.slice(),
+        lama: slot === undefined ? undefined : hexToBigInt(await this.slot(e.address.toString() as Address, numberToHex(slot, { size: 32 }))),
+      });
+      lanjut?.();
+    };
+    this.evm.events.on('step', catat);
+    try {
+      return { hasil: await this.panggil(...panggilan), langkah };
+    } finally {
+      this.evm.events.off('step', catat);
+    }
+  }
+
   private async jalankan(o: { ke?: Address; data: Hex; nilai?: bigint; dari?: Address; gas?: bigint }) {
     // Precompile dan pihak transaksi selalu "hangat" (akses 100 gas, bukan 2600).
     // cleanup() menghapus daftar ini, jadi dipasang ulang untuk setiap transaksi.
@@ -225,8 +269,9 @@ export class Simulator {
       gasLimit: o.gas ?? GAS_BLOK_KECIL,
       block: this.blok as never,
     });
-    // Setiap panggilan dianggap satu transaksi: alamat "hangat" dan transient storage direset.
+    // Setiap panggilan dianggap satu transaksi: alamat "hangat", nilai awal slot, dan transient storage direset.
     await this.evm.journal.cleanup();
+    this.evm.stateManager.originalStorageCache.clear(); // cleanup() tidak mengosongkannya, dan SSTORE menjadi terlalu murah
     this.evm.transientStorage.clear();
     return hasil;
   }

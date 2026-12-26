@@ -12,6 +12,16 @@ export interface Kontrak {
   abi: Abi;
   bytecode: Hex;
   tataLetak: TataLetak;
+  /** Hanya ada kalau di-compile dengan pilihan `jejak`. */
+  jejak?: {
+    kode: Hex;
+    peta: string;
+    /** Nomor berkas kontrak ini, dan nomor berkas kode bantu buatan compiler. */
+    berkas: number;
+    bantu: number[];
+    /** Letak masuk setiap fungsi buatan compiler: pc ke nama. */
+    masuk: Record<number, string>;
+  };
 }
 
 export interface HasilCompile {
@@ -24,14 +34,16 @@ export interface HasilCompile {
 /** Mengirim standard JSON ke solc dan mengembalikan standard JSON hasilnya. */
 export type Solc = (input: string) => Promise<string>;
 
-export async function compile(solc: Solc, sumber: Record<string, string>): Promise<HasilCompile> {
+/** `jejak`: optimizer menyala, dan keluarannya memuat peta opcode ke kode sumber untuk Penelusur. */
+export async function compile(solc: Solc, sumber: Record<string, string>, jejak = false): Promise<HasilCompile> {
   const input = {
     language: 'Solidity',
     sources: Object.fromEntries(Object.entries(await lengkapi(sumber)).map(([nama, content]) => [nama, { content }])),
     settings: {
       evmVersion: 'cancun', // HyperEVM memakai Cancun
+      optimizer: { enabled: jejak, runs: 200 },
       // Pustaka hanya dibaca. Yang menghasilkan bytecode cukup file milik kita.
-      outputSelection: Object.fromEntries(Object.keys(sumber).map((f) => [f, { '*': ['abi', 'evm.bytecode.object', 'storageLayout'] }])),
+      outputSelection: Object.fromEntries(Object.keys(sumber).map((f) => [f, { '*': ['abi', 'evm.bytecode.object', 'storageLayout', ...(jejak ? ['evm.deployedBytecode'] : [])] }])),
     },
   };
   const output = JSON.parse(await solc(JSON.stringify(input)));
@@ -45,6 +57,14 @@ export async function compile(solc: Solc, sumber: Record<string, string>): Promi
     for (const [nama, k] of Object.entries<any>(isi)) {
       if (!k.evm) continue; // error tahap akhir, misalnya "Stack too deep": kontrak ada tanpa bytecode
       kontrak[`${file}:${nama}`] = { abi: k.abi, bytecode: `0x${k.evm.bytecode.object}`, tataLetak: k.storageLayout };
+      const d = jejak && k.evm.deployedBytecode;
+      if (d) {
+        kontrak[`${file}:${nama}`].jejak = {
+          kode: `0x${d.object}`, peta: d.sourceMap, berkas: output.sources[file].id,
+          bantu: (d.generatedSources ?? []).map((g: any) => g.id),
+          masuk: Object.fromEntries(Object.entries<any>(d.functionDebugData ?? {}).filter(([, f]) => f.entryPoint).map(([n, f]) => [f.entryPoint, n])),
+        };
+      }
     }
   }
   return { berhasil: !galat.some((g) => g.tingkat === 'error'), galat, kontrak };

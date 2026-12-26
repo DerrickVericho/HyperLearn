@@ -5,6 +5,7 @@ tahap: 0
 ---
 import Lab from '../../komponen/Lab.tsx';
 import Kuis from '../../komponen/Kuis.tsx';
+import Penelusur from '../../komponen/Penelusur';
 import Penjelajah from '../../komponen/Penjelajah.tsx';
 import Wawancara from '../../komponen/Wawancara.tsx';
 import contoh from './contoh.sol?raw';
@@ -34,3 +35,20 @@ Deploy kontrak ini, lalu panggil `tambah` sebagai akun yang berbeda.
 ]} />
 
 <Wawancara client:only="react" id="00-uji-mesin:1" tanya="Kenapa hasil staticcall harus diperiksa?" poin={['Panggilan tingkat rendah tidak otomatis revert saat gagal.', 'Data kosong bisa terbaca sebagai angka yang salah.']} />
+
+## Penelusur opcode
+
+<Penelusur client:only="react" kontrak="Loket" kode={`contract Loket {
+    uint256 public total;
+
+    function tambah(uint256 jumlah) external {
+        total += jumlah;
+    }
+}`} panggilan={[
+  { fungsi: 'tambah', args: ['7'], tebak: [{ sebelum: 'SLOAD', tanya: 'Berapa isi slot 0?', pilihan: [
+    { teks: '0', benar: true, alasan: 'Belum pernah ada yang menulis di sana.' },
+    { teks: '7', alasan: 'Angka 7 baru ada di stack.' },
+  ] }] },
+  { fungsi: 'tambah', args: ['5'] },
+  { fungsi: 'total' },
+]} />

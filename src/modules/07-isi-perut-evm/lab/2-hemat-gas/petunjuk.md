@@ -1,0 +1,9 @@
+1. Mulai dari angka terbesar. `buka` memakai lebih dari 68.000 gas karena mengisi beberapa slot yang tadinya 0. Hitung berapa slot yang dipakai `Akun` sekarang, dan berapa yang perlu.
+2. Pilih tipe dari nilai terbesar yang mungkin, bukan dari nilai yang biasa. `uint64` cukup untuk waktu. Untuk saldo, tes mencoba `type(uint128).max`, jadi `uint64` tidak cukup. Jumlah byte satu struct harus paling banyak 32.
+3. `uint128(angka)` tidak memeriksa apa pun: bit yang tidak muat dibuang diam-diam. Periksa dulu dengan `if (angka > type(uint128).max) revert TerlaluBesar();`. Di `bagikan`, yang perlu diperiksa adalah saldo sesudah ditambah.
+4. Angka yang tidak pernah berubah bisa ditulis `constant`. Nilainya masuk ke kode, bukan ke storage. Fungsi bacanya tetap ada kalau tertulis `public`.
+5. Di dalam `for`, cari baris yang hasilnya sama di setiap putaran. Pemeriksaan jumlah orang cukup sekali sebelum putaran. `totalSimpanan` cukup ditambah sekali sesudah putaran, sebanyak `jumlah * penerima.length`.
+6. Jangan memakai `unchecked` di sini. `jumlah` datang dari pemanggil, dan tes mencoba angka yang meluap.
+7. `calldata` untuk `penerima` mengurangi kerja menyalin. Di lab ini pengaruhnya kecil, dan tanpa optimizer hasilnya bisa sedikit lebih mahal. Ukur, jangan menebak.
+8. Jawaban penuh struct: `uint128 saldo; uint64 bukaPada; bool aktif;`. Isi `buka` sesudah kedua pemeriksaan: `_akun[msg.sender] = Akun({saldo: uint128(saldoAwal), bukaPada: uint64(block.timestamp + lama), aktif: true});` `totalSimpanan += saldoAwal;`.
+9. Jawaban penuh isi putaran di `bagikan`: `Akun storage a = _akun[penerima[i]];` `if (!a.aktif) revert BelumAktif(penerima[i]);` `uint256 baru = a.saldo + jumlah;` `if (baru > type(uint128).max) revert TerlaluBesar();` `a.saldo = uint128(baru);`. Sesudah putaran: `totalSimpanan += jumlah * penerima.length;`.
