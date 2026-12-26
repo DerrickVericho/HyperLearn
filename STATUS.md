@@ -1,8 +1,8 @@
 # Status
 
-**Fase sekarang:** Fase 4 pembangunan, yaitu Tahap 3 di kurikulum (modul 11-14). Fase 3 selesai dibangun.
+**Fase sekarang:** Fase 4 selesai dibangun, yaitu Tahap 3 di kurikulum (modul 11-14).
 
-**Berikutnya:** modul 13 dan 14, sesudah pengguna memintanya. Lalu Fase 5, yaitu Tahap 4 (modul 15-17). `siap-dicoba` tidak menahan fase berikutnya.
+**Berikutnya:** Fase 5, yaitu Tahap 4 (modul 15-17), sesudah pengguna memintanya. `siap-dicoba` tidak menahan fase berikutnya.
 
 ## Modul
 
@@ -23,7 +23,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 11 | HyperEVM | 4 | siap-dicoba |
 | 12 | Baca HyperCore | 4 | siap-dicoba |
 | 13 | Tulis ke HyperCore | 4 | siap-dicoba |
-| 14 | API dan bot | 4 | dibuat |
+| 14 | API dan bot | 4 | siap-dicoba |
 | 15 | Frontend dApp | 5 | antre |
 | 16 | Proyek akhir | 5 | antre |
 | 17 | Masuk industri | 5 | antre |
@@ -39,18 +39,21 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 2026-12-26 | Dependency baru: `@openzeppelin/contracts` 5.6.1 | Modul 6 mengajarkan membaca dan memperluas kode standar industri. Menyalinnya manual membuat versinya tidak terlacak |
 | 2026-12-26 | Foundry dikunci di 1.11.0 | Angka gas, pengecilan masukan, dan dukungan precompile berbeda antarversi |
 | 2026-12-26 | Satu sesi per modul, `penulis-modul` dipecah jadi `periset-modul` dan `penulis-pelajaran`, tiga agent lain memakai Sonnet, tiga plugin dimatikan di project ini, connector claude.ai hanya mati di sesi terminal | Pemakaian token terlalu besar. Aplikasi desktop mengabaikan setelan connector dari project. Mutu penguji dengan Sonnet dinilai di modul pertama yang memakainya |
+| 2026-12-27 | Lab TypeScript jalan di browser tanpa dependency baru: `typescript` dan `viem` sudah terpasang, dan penyorot sintaksnya ditulis sendiri | Modul 14 dan 15 memerlukan lab TypeScript |
+| 2026-12-27 | Pesanan testnet di modul 14 opsional. Portofolio 2 bisa dibuktikan dengan data mainnet yang hanya dibaca | Dana testnet memerlukan akun yang sudah pernah deposit di mainnet |
 
 ## Belum beres
 
-- `npm audit` melaporkan 9 kerentanan di paket turunan (alat baris perintah solc dan alat build). Perbaikan otomatisnya menurunkan solc ke 0.8.36. Web hanya jalan lokal, jadi dibiarkan dan dicek lagi tiap fase.
+- `npm audit` melaporkan 9 kerentanan di paket turunan (alat baris perintah solc dan alat build). Perbaikan otomatisnya menurunkan solc ke 0.8.36. Web hanya jalan lokal, jadi dibiarkan dan dicek lagi tiap fase. Terakhir dicek 2026-12-27, masih sama.
 - Mesin lab meniru semua read precompile (`0x800` sampai `0x814`) dan memasang CoreWriter asli. Aksi CoreWriter hanya menerbitkan event, tidak mengubah saldo.
 
-## Titik lanjut (2026-12-26)
+## Titik lanjut (2026-12-27)
 
-- **Berhenti sesudah modul 12** (permintaan pengguna, 2026-12-27). Jangan mulai modul 13 sebelum diminta.
+- **Berhenti sesudah modul 14** (permintaan pengguna, 2026-12-27). Jangan mulai modul 15 sebelum diminta.
 - **Modul 11:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: langkah testnet (ditandai opsional), `forge install`, browser selain Edge, dan pembaca layar.
 - **Modul 12:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: `forge install`, browser selain Edge, dan pembaca layar.
-- **Modul 13:** risetnya sudah selesai dan belum ditinjau lead. Brief, dua draf lab, dan draf tes fork sudah ada di `src/modules/13-tulis-ke-hypercore/`. Langkah berikutnya: lead meninjau `brief.md`. Tiga tautan developers.circle.com tidak bisa dibuka dari komputer ini pada 2026-12-27, jadi periksa lagi.
+- **Modul 13:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: langkah testnet, browser selain Edge, dan pembaca layar. Tiga tautan developers.circle.com tidak bisa dibuka dari komputer ini, jadi pelajarannya menulis "menurut docs Circle".
+- **Modul 14:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Contoh SDK Python di bagian 11 belum pernah dijalankan, karena paketnya perlu diunduh. Belum dicoba juga: langkah testnet, `npm install` di folder Portofolio 2, browser selain Edge, dan pembaca layar. Portofolio 2 adalah `hl-gateway`, dan kodenya ditulis pengguna. Jangan menaruh solusinya di repo. Bukti Tahap 3 menunggu repo itu.
 - **Modul 1:** siap dicoba. Temuan penguji sudah diperbaiki. Modul 13 nanti memuat bagian singkat CCTP.
 - **Modul 5:** siap dicoba. Satu temuan kecil dibiarkan: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
 - **Modul 6:** siap dicoba. Temuan penguji sudah diperbaiki.

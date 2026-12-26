@@ -36,8 +36,9 @@ for (const m of modul) {
 test('lab: kode awal gagal, solusi lulus, kode tersimpan', async ({ page }) => {
   const solusi = readFileSync('src/modules/00-uji-mesin/lab/solusi.sol', 'utf8');
   await page.goto('/modul/00-uji-mesin/');
-  const status = page.getByRole('region', { name: 'Lab kode' }).first().getByRole('status');
-  const tombol = page.getByRole('button', { name: 'Jalankan tes' }).first();
+  // Halaman ini punya dua lab, dan urutan munculnya berubah-ubah, jadi jangan memakai first().
+  const lab = page.getByRole('region', { name: 'Lab kode' }).filter({ has: page.getByRole('textbox', { name: 'Editor kode Solidity' }) });
+  const [status, tombol] = [lab.getByRole('status'), lab.getByRole('button', { name: 'Jalankan tes' })];
   await tombol.press('Enter');
   await expect(status).toContainText('0 dari 3 tes lulus');
   await expect(tombol).toBeFocused();
