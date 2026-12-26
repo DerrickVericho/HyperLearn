@@ -76,7 +76,7 @@ const BANTU: [RegExp, string][] = [
 const PEMBANTU = 'Kode bantu compiler';
 
 /** Melipat langkah menjadi kartu. Aturannya umum, tanpa pengecualian per contoh. */
-export function lipat(L: Langkah[], nama: Record<string, string>, tanpaSumber = false): Kartu[] {
+export function lipat(L: Langkah[], nama: Record<string, string>, tanpaSumber = false, ringkas = false): Kartu[] {
   const kartu: Kartu[] = [];
   let dari = 0;
   const tutup = (judul: string, sampai: number) => {
@@ -92,6 +92,12 @@ export function lipat(L: Langkah[], nama: Record<string, string>, tanpaSumber = 
       while (L[j + 1] && L[j + 1].op !== 'CALLDATALOAD' && L[j + 1].bingkai === x.bingkai && !L[j + 1].sumber && !L[j + 1].bantu) j++;
       if (L[j].op === 'PUSH0') j--; // offset milik CALLDATALOAD
       tutup('Persiapan', j);
+      // Selector yang cocok: EQ yang hasilnya 1, sampai lompatannya.
+      const cocok = ringkas ? L.findIndex((y, n) => n > j && y.bingkai === x.bingkai && y.op === 'EQ' && y.stack.at(-1) === y.stack.at(-2)) : -1;
+      if (cocok > 0) {
+        while (L[j].op !== 'JUMPI' || j < cocok) j++;
+        tutup('Pilih fungsi', j);
+      }
     } else if (!tanpaSumber && x.bantu) {
       const fungsi = x.masuk;
       if (fungsi) while (L[j + 1] && !(L[j].keluar && !L[j + 1].bantu)) j++;
@@ -143,11 +149,12 @@ function artiKartu(judul: string, L: Langkah[], i: number, nama: Record<string, 
   const milik = nama[alamat] ? ` milik ${nama[alamat]}` : '';
   switch (judul) {
     case 'Persiapan': return 'Pembuka buatan compiler: menyiapkan memory. Kalau perlu, HYPE yang tidak diharapkan dan calldata yang terlalu pendek ditolak di sini.';
+    case 'Pilih fungsi': return 'Cocokkan selector satu per satu, lalu lompat ke fungsi yang cocok.';
     case 'Baca argumen': return `Periksa panjang calldata, lalu taruh argumennya di stack. Paling atas sekarang ${hasil}.`;
     case 'Susun jawaban': return 'Tulis nilai kembali ke memory, dalam susunan 32 byte.';
     case 'Tambah, lalu periksa luapan':
     case 'Kurangi, lalu periksa luapan':
-    case 'Hitung, lalu periksa luapan': return `Hasilnya ${hasil}. Kalau tidak muat di tipenya, panggilan ditolak.`;
+    case 'Hitung, lalu periksa luapan': return L[i + 1] === undefined ? 'Pemeriksaannya gagal, jadi panggilan ditolak.' : `Hasilnya ${hasil}. Kalau tidak muat di tipenya, panggilan ditolak.`;
     case PEMBANTU: return 'Potongan kode yang ditambahkan compiler.';
     case 'Selesai': return 'Langkah terakhir.';
   }

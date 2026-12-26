@@ -22,11 +22,11 @@ const { judul } = Astro.props as { judul: string };
   /* Teks dibatasi supaya nyaman dibaca; lab dan visual boleh selebar halaman. */
   main :global(:is(p, ul, ol, h1, h2, h3)) { max-width: 68ch; }
   /* Tabel dan blok kode dari Markdown. */
-  main :global(> table) { margin: var(--j2) 0; max-width: 56rem; border-collapse: collapse; font-size: 1rem; }
-  main :global(> table :is(th, td)) { padding: 0.5rem var(--j2) 0.5rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--garis); }
+  :global(:is(main, details) > table) { margin: var(--j2) 0; max-width: 56rem; border-collapse: collapse; font-size: 1rem; }
+  :global(:is(main, details) > table :is(th, td)) { padding: 0.5rem var(--j2) 0.5rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--garis); }
   /* Di layar sempit tabel bisa digeser. Bayangan di tepi menandakan masih ada isi di sisi itu. */
   @media (max-width: 48rem) {
-    main :global(> table) {
+    :global(:is(main, details) > table) {
       display: block; overflow-x: auto;
       background:
         linear-gradient(to right, var(--latar) 40%, transparent) left / 3rem 100% no-repeat local,

@@ -43,10 +43,10 @@ async function siap(kode: string, nama: string, bantuan?: string) {
   const alamat = await sim.deploy(k, alamatB ? [alamatB] : []);
   const kontrak = { [alamat.toLowerCase()]: k, ...(b && { [alamatB!.toLowerCase()]: b }) };
   const sebutan = Object.fromEntries([...Object.entries(AKUN_CONTOH), [nama, alamat], ...(bantuan ? [[bantuan, alamatB!]] : [])].map(([n, a]) => [a.toLowerCase(), n]));
-  return async (fungsi: string, args: unknown[] = [], tanpaSumber = false) => {
+  return async (fungsi: string, args: unknown[] = [], tanpaSumber = false, ringkas = false) => {
     const { hasil, langkah } = await sim.telusuri(alamat as Address, (b ?? k).abi, fungsi, args);
     const L = susunLangkah(langkah, kontrak, kode);
-    const kartu = lipat(L, sebutan, tanpaSumber);
+    const kartu = lipat(L, sebutan, tanpaSumber, ringkas);
     // Berlaku untuk setiap jejak: semua langkah masuk tepat satu kartu, dan jumlah gasnya sama dengan gas panggilan.
     expect(kartu.map((x) => x.dari)).toEqual([0, ...kartu.slice(0, -1).map((x) => x.sampai + 1)]);
     expect(kartu.at(-1)!.sampai).toBe(L.length - 1);
@@ -71,6 +71,10 @@ test('Loket: kartu, gas, dan arti', async () => {
   expect(dua.kartu[10].gas).toBe(2907);
   expect(dua.kartu[10].arti).toContain('7 menjadi 0xc (12)');
   expect((await jalan('total')).hasil.nilai).toBe(12n);
+
+  const meluap = await jalan('tambah', [2n ** 256n - 1n], false, true);
+  expect(meluap.judul).toEqual(['Persiapan', 'Pilih fungsi', 'Baca argumen', 'SLOAD', 'Tambah, lalu periksa luapan']);
+  expect(meluap.kartu.at(-1)!.arti).toBe('Pemeriksaannya gagal, jadi panggilan ditolak.');
 });
 
 test('proxy: kode milik Pencatat, storage milik ProxyMini', async () => {
@@ -83,6 +87,8 @@ test('proxy: kode milik Pencatat, storage milik ProxyMini', async () => {
   expect(tulis.arti).toBe('Tulis slot 0 milik ProxyMini: 0 menjadi 9. Slotnya dingin, karena baru pertama disentuh.');
   expect(kartu[judul.indexOf('DELEGATECALL')].arti).toContain('Pinjam kode Pencatat');
   expect((await jalan('angka')).hasil.nilai).toBe(9n);
+  // Proxy tidak mencocokkan selector, jadi hanya bagian milik Pencatat yang dilipat.
+  expect((await jalan('isi', [9n], false, true)).judul.filter((j) => j === 'Pilih fungsi')).toHaveLength(1);
 });
 
 test('panggilan yang ditolak dan tanpa sumber tetap lengkap', async () => {

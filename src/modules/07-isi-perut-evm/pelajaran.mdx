@@ -29,7 +29,7 @@ import petunjuk3 from './lab/3-proxy/petunjuk.md?raw';
 
 Pewawancara menunjuk satu baris dari celenganmu, `saldo[msg.sender] += msg.value`, lalu bertanya: "Apa yang terjadi di bawah baris ini?"
 
-EVM tidak mengenal `saldo`, `msg.sender`, atau `+=`. Di akhir modul ini kamu bisa menjawab sampai ke nomor slot dan gasnya. Kamu juga akan membaca data kontrak yang semua variabelnya `private`, dan mengganti kode kontrak tanpa kehilangan datanya.
+EVM tidak mengenal nama seperti `saldo` atau tanda `+=`. Di akhir modul ini kamu bisa menjawab sampai ke nomor slot dan gasnya. Kamu juga akan membaca data kontrak yang semua variabelnya `private`, dan mengganti kode kontrak tanpa kehilangan datanya.
 
 ## 1. Panggilan adalah deretan byte
 
@@ -41,7 +41,7 @@ import dis
 def tambah(total, jumlah):
     return total + jumlah
 
-dis.dis(tambah)
+dis.dis(tambah)      # keluarannya, diringkas:
 # LOAD_FAST  total
 # LOAD_FAST  jumlah
 # BINARY_OP  +
@@ -102,7 +102,7 @@ Opcode mengambil bahan dari puncak stack, lalu menaruh hasilnya di puncak. Ini y
 
 Penelusur menjalankan kontrak sungguhan, lalu memutarnya selangkah demi selangkah. Setiap kartu adalah satu opcode penting. Kartu seperti "Persiapan" dan "Baca argumen" melipat puluhan opcode rutin, dan bisa kamu lihat isinya dengan mencentang "Semua langkah".
 
-Kartu menyebut slot **dingin** kalau slot itu baru pertama disentuh dalam transaksi ini, dan **hangat** kalau sudah. Harganya dibahas di bagian 4.
+Kartu menyebut slot **dingin** kalau slot itu baru pertama disentuh dalam transaksi ini, dan **hangat** kalau sudah. Setiap kali kamu menekan "Jalankan", itu satu transaksi baru. Harganya dibahas di bagian 4.
 
 1. Jalankan `tambah(7)` dan maju kartu demi kartu. Jawab tebakannya saat muncul.
 2. Jalankan `tambah(5)`. Selain "Baca argumen", kartu mana yang isinya berubah?
@@ -131,9 +131,10 @@ Kartu menyebut slot **dingin** kalau slot itu baru pertama disentuh dalam transa
 
 </details>
 
-Dua hal yang terlihat di sana:
+Tiga hal yang terlihat di sana:
 
 - Penjumlahan biasa ternyata satu kartu lipatan. Isinya pemeriksaan luapan, yang kamu kenal sebagai Panic sejak modul 4.
+- Angka asing di stack, seperti `0x5c`, adalah alamat kembali: tempat kode melompat sesudah sebuah fungsi selesai.
 - Memory `0x40` selalu menyimpan alamat memory yang masih kosong. Compiler mengisinya dengan `0x80` di kartu "Persiapan".
 
 Opcode hanya bisa menjangkau 16 isi teratas stack. Fungsi dengan terlalu banyak variabel lokal gagal di-compile dengan pesan `Stack too deep`. Jalan keluarnya biasanya memecah fungsi itu.
@@ -203,11 +204,11 @@ Dari 120 urutan yang mungkin, 36 mencapai 3 slot.
 
 ### Coba: lihat hash mapping dihitung
 
-`BukuSaldo` menaruh `pembuat` di slot 0 dan `saldo` di slot 1. Tiga opcode baru muncul: `CALLER` menaruh alamat pemanggil di stack, `MSTORE` menyiapkan bahan hash di memory, dan `KECCAK256` menghitung hash dari sepotong memory.
+`BukuSaldo` menaruh `pembuat` di slot 0 dan `saldo` di slot 1. Pencocokan selector sudah kamu kenal, jadi mulai sekarang dilipat menjadi kartu "Pilih fungsi". Tiga opcode baru muncul: `CALLER` menaruh alamat pemanggil di stack, `MSTORE` menyiapkan bahan hash di memory, dan `KECCAK256` menghitung hash dari sepotong memory.
 
 Tidak ada alasan mempercayai tabel di atas begitu saja. Ikuti kartu dari `CALLER` sampai `SLOAD`, dan catat dua angka yang ditulis ke memory.
 
-<Penelusur client:only="react" kode={bukuSaldo} kontrak="BukuSaldo" panggilan={[
+<Penelusur client:only="react" kode={bukuSaldo} kontrak="BukuSaldo" ringkas panggilan={[
   { fungsi: 'catat', args: ['7'], tebak: [{ sebelum: 'KECCAK256', tanya: 'Hasil hash ini akan dipakai untuk apa?', pilihan: [
     { teks: 'Memeriksa bahwa Ani boleh memanggil fungsi ini', alasan: 'Tidak ada pemeriksaan hak di catat. Siapa pun boleh memanggilnya.' },
     { teks: 'Menjadi nomor slot yang dibaca SLOAD', benar: true, alasan: 'Bahannya alamat Ani dan nomor slot mapping, persis seperti di tabel.' },
@@ -221,8 +222,6 @@ Tidak ada alasan mempercayai tabel di atas begitu saja. Ikuti kartu dari `CALLER
 Alamat Ani ditulis di memory `0x00`, dan angka 1 di `0x20`. Hash dari 64 byte itu menjadi nomor slot. `SLOAD` dan `SSTORE` sesudahnya memakai nomor yang sama. Jumlahnya 22.469 gas, dan hash-nya hanya puluhan gas.
 
 </details>
-
-Sekarang kamu bisa menjawab pertanyaan di awal modul.
 
 ### Membaca storage tanpa izin
 
@@ -265,12 +264,14 @@ Dua versi ini memotong angka yang sama. `isi` berisi 32 byte tadi:
 ```python
 setoran = isi % 2**128
 dibuka_pada = (isi >> 128) % 2**64
+aktif = (isi >> 192) % 2**8 == 1
 ```
 
 ```solidity
 uint256 angka = uint256(isi);
 uint128 setoran = uint128(angka);
 uint64 dibukaPada = uint64(angka >> 128);
+bool aktif = uint8(angka >> 192) == 1;
 ```
 
 </div>
@@ -278,9 +279,10 @@ uint64 dibukaPada = uint64(angka >> 128);
 - **`bytes32`** adalah 32 byte mentah. `uint256(isi)` membacanya sebagai angka.
 - **`angka >> 128`** menggeser 128 bit ke kanan, sehingga `setoran` terbuang. Satu byte sama dengan 8 bit.
 - **`uint64(...)`** hanya menyisakan 64 bit paling kanan. Sisanya dibuang tanpa error. Di sini itu berguna. Di lab 2 itu berbahaya.
+- **`bool(angka)`** tidak ada. Ambil satu byte dengan `uint8(...)`, lalu bandingkan dengan 1.
 - Untuk alamat, tulis `address(uint160(angka))`, karena alamat panjangnya 160 bit.
 
-Hash dihitung dengan `keccak256(abi.encode(kunci, n))`. `abi.encode` menyusun nilainya masing-masing menjadi 32 byte, seperti yang kamu lihat di memory. Hasilnya `bytes32`, jadi ubah dulu ke `uint256` kalau perlu ditambah, lalu kembalikan dengan `bytes32(...)`.
+Hash untuk mapping dihitung dengan `keccak256(abi.encode(kunci, n))`, dan untuk array dengan `keccak256(abi.encode(n))`. `abi.encode` menyusun nilainya masing-masing menjadi 32 byte, seperti yang kamu lihat di memory. Hasilnya `bytes32`, jadi ubah dulu ke `uint256` kalau perlu ditambah, lalu kembalikan dengan `bytes32(...)`.
 
 Terakhir, fungsi `isiSlot` tadi memakai **assembly**, yaitu opcode yang ditulis langsung di dalam Solidity:
 
@@ -354,6 +356,8 @@ Harganya bergantung pada dua hal. Pertama, apakah slotnya dingin atau hangat. Ke
 
 Dari sinilah angka 22.100 per slot baru. Mainnet HyperEVM memakai harga yang sama, dicek 26 Desember 2026. Setiap transaksi mulai dengan slot dingin.
 
+Di Penelusur angkanya sedikit lebih besar, misalnya 2.126 untuk `SLOAD` dingin, karena satu kartu ikut menghitung opcode kecil tepat sebelumnya.
+
 Mengosongkan slot memberi pengembalian gas di akhir transaksi, paling banyak seperlima dari gas yang terpakai. Web ini tidak menghitungnya.
 
 <Kuis client:only="react" soal={[
@@ -370,6 +374,8 @@ Mengosongkan slot memberi pengembalian gas di akhir transaksi, paling banyak sep
   ] },
 ]} />
 
+Sekarang kamu bisa menjawab pertanyaan di awal modul. Satu bagian yang belum muncul adalah `msg.value`: opcode `CALLVALUE` menaruhnya di stack, seperti `CALLER` menaruh alamat pemanggil.
+
 ### Ukur, jangan percaya
 
 Internet penuh dengan saran hemat gas. Setiap baris di tabel ini membandingkan dua kontrak yang hanya berbeda satu hal. Untuk setiap baris, tebak dulu: besar, kecil, atau tidak ada bedanya?
@@ -384,17 +390,17 @@ Internet penuh dengan saran hemat gas. Setiap baris di tabel ini membandingkan d
 <details>
 <summary>Cek hasil</summary>
 
-| Yang dibandingkan | Tanpa optimizer | Dengan optimizer |
-|---|---|---|
-| Tiga slot, satu slot | 66.720, 23.176 | 66.505, 22.423 |
-| Tulis tiap putaran, sekali di akhir (10 putaran) | 9.899, 7.953 | 8.462, 6.490 |
-| State biasa, `constant` | 2.409, 310 | 2.244, 145 |
-| Array 10 isi `memory`, `calldata` | 6.333, 3.726 | 3.205, 2.223 |
-| Baca dua kali, variabel lokal | 2.756, 2.669 | 2.370, 2.372 |
-| `i++`, `++i` (10 putaran) | 3.091, 3.041 | 1.514, 1.514 |
-| Penghitung `uint8`, `uint256` (10 putaran) | 4.397, 3.091 | 2.390, 1.514 |
+| Dari → menjadi | Tanpa optimizer | Dengan optimizer | Hemat dengan optimizer |
+|---|---|---|---|
+| Tiga slot → satu slot | 66.720 → 23.176 | 66.505 → 22.423 | 44.082 |
+| State biasa → `constant` | 2.409 → 310 | 2.244 → 145 | 2.099 |
+| Tulis tiap putaran → sekali di akhir (10 putaran) | 9.899 → 7.953 | 8.462 → 6.490 | 1.972 |
+| Array 10 isi `memory` → `calldata` | 6.333 → 3.726 | 3.205 → 2.223 | 982 |
+| Penghitung `uint8` → `uint256` (10 putaran) | 4.397 → 3.091 | 2.390 → 1.514 | 876 |
+| `i++` → `++i` (10 putaran) | 3.091 → 3.041 | 1.514 → 1.514 | 0 |
+| Baca dua kali → variabel lokal | 2.756 → 2.669 | 2.370 → 2.372 | -2 |
 
-Yang besar semuanya tentang storage. Dua saran populer, variabel lokal dan `++i`, tidak menghemat apa pun di sini begitu optimizer menyala.
+Dengan optimizer, tiga penghematan terbesar semuanya tentang storage. Dua saran populer, variabel lokal dan `++i`, tidak menghemat apa pun di contoh ini. Kedua pembacaan di sini bertetangga. Kalau ada penulisan storage atau panggilan keluar di antaranya, ukur lagi.
 
 </details>
 
@@ -573,7 +579,7 @@ Sekarang gabungkan. **Proxy** adalah kontrak yang alamatnya dipakai pengguna. Ia
 Dua hal yang perlu kamu kenal di kodenya:
 
 - **`fallback()`** dijalankan kalau tidak ada fungsi yang selectornya cocok. Di proxy, itu hampir semua panggilan.
-- Alamat logika tidak boleh bertabrakan dengan variabel kontrak logika. Jadi ia disimpan di slot bernomor sangat besar yang ditetapkan standar **ERC-1967**. `sstore(slot, isi)` di dalam assembly menulisnya.
+- Alamat logika tidak boleh bertabrakan dengan variabel kontrak logika. Jadi ia disimpan di slot bernomor sangat besar yang ditetapkan standar **ERC-1967**. Nomor itu diturunkan dari hash sebuah nama, jadi praktis tidak mungkin sama dengan slot variabel lain. `sstore(slot, isi)` di dalam assembly menulisnya.
 
 Blok assembly di `fallback` terlihat asing, tetapi isinya empat langkah:
 
@@ -586,7 +592,7 @@ Blok assembly di `fallback` terlihat asing, tetapi isinya empat langkah:
 
 Telusuri `isi(9)`. Perhatikan baris "Kode milik ..., storage milik ..." sebelum dan sesudah kartu `DELEGATECALL`. Yang mana yang berganti? Sesudah itu, jalankan `angka()`.
 
-<Penelusur client:only="react" kode={proxyMini} kontrak="ProxyMini" siapkan="Pencatat" args={['@Pencatat']} abiDari="Pencatat" panggilan={[
+<Penelusur client:only="react" kode={proxyMini} kontrak="ProxyMini" ringkas siapkan="Pencatat" args={['@Pencatat']} abiDari="Pencatat" panggilan={[
   { fungsi: 'isi', args: ['9'], tebak: [{ sebelum: 'SSTORE', tanya: 'Kode yang sedang berjalan milik Pencatat. Slot 0 milik siapa yang akan ditulis?', pilihan: [
     { teks: 'ProxyMini', benar: true, alasan: 'delegatecall memakai storage pemanggil.' },
     { teks: 'Pencatat', alasan: 'Itu terjadi dengan call. Di sini Pencatat hanya meminjamkan kode.' },
@@ -603,6 +609,14 @@ Hanya kodenya yang berganti ke `Pencatat`. Storage tetap milik `ProxyMini`, dan 
 Tambahan biaya proxy terlihat di dua kartu: membaca alamat logika dari slot dingin, 2.100 gas, dan menyentuh alamat kontrak logika untuk pertama kali, 2.600 gas.
 
 </details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: sebuah kontrak logika menulis uint256 public batas = 100; di deklarasinya. Berapa jawaban batas() kalau dipanggil lewat proxy yang baru dibuat?', pilihan: [
+    { teks: '100', alasan: 'Nilai awal di deklarasi dijalankan bersama constructor, di storage kontrak logika.' },
+    { teks: '0', benar: true, alasan: 'Slot itu di proxy belum pernah ditulis. Nilai awalnya harus diisi lewat panggilan ke proxy.' },
+    { teks: 'Panggilannya revert', alasan: 'Membaca slot kosong itu sah.' },
+  ] },
+]} />
 
 Dua aturan sebelum kamu menulisnya sendiri:
 
@@ -668,11 +682,6 @@ Di pekerjaan nyata, pakai proxy dan alat pemeriksa dari OpenZeppelin. Kode lab i
     { teks: 'Upgrade ditolak proxy', alasan: 'Proxy tidak membandingkan kedua versi.' },
     { teks: 'Tidak ada yang berubah sama sekali', alasan: 'Variabel public membuat fungsi baca dengan nama yang sama. Nama itu ikut berubah.' },
   ] },
-  { tanya: 'Sebuah kontrak logika menulis uint256 public batas = 100; di deklarasinya. Berapa jawaban batas() kalau dipanggil lewat proxy yang baru dibuat?', pilihan: [
-    { teks: '100', alasan: 'Nilai awal di deklarasi dijalankan bersama constructor, di storage kontrak logika.' },
-    { teks: '0', benar: true, alasan: 'Slot itu di proxy belum pernah ditulis. Nilai awalnya harus diisi di initializer.' },
-    { teks: 'Panggilannya revert', alasan: 'Membaca slot kosong itu sah.' },
-  ] },
 ]} />
 
 ## Tantangan: tanpa kerangka
@@ -702,7 +711,8 @@ Selesai kalau 8 dari 8 tes lulus.
 Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
 
 <Wawancara client:only="react" id="07-isi-perut-evm:1" tanya="Apa yang terjadi di EVM saat saldo[msg.sender] += msg.value dijalankan?" poin={[
-  'Alamat pemanggil dan nomor slot mapping di-hash dengan keccak256. Hasilnya nomor slot saldo orang itu.',
+  'CALLER menaruh alamat pemanggil di stack, dan CALLVALUE menaruh HYPE yang dikirim.',
+  'Alamat itu dan nomor slot mapping di-hash dengan keccak256. Hasilnya nomor slot saldo orang itu.',
   'SLOAD membaca isinya, 2.100 gas kalau slotnya dingin.',
   'Hasil penjumlahan diperiksa supaya tidak meluap.',
   'SSTORE menulisnya: 20.000 gas kalau tadinya 0, atau 2.900 kalau sudah berisi.',

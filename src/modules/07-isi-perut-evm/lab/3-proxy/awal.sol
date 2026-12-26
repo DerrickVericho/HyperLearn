@@ -60,7 +60,7 @@ contract Proxy {
         if (!ok) revert MulaiGagal();
     }
 
-    // TODO 2: tulis fallback yang meneruskan panggilan ke kontrak logika.
+    // TODO 3: tulis fallback yang meneruskan panggilan ke kontrak logika.
 
     receive() external payable {
         _teruskan(_baca(SLOT_LOGIKA));
@@ -68,11 +68,11 @@ contract Proxy {
 
     /// Mengganti kontrak logika. Hanya untuk admin.
     function naikkan(address logikaBaru) external {
-        // TODO 3: tolak pemanggil selain admin dengan BukanAdmin, lalu pasang logikaBaru.
+        // TODO 4: tolak pemanggil selain admin dengan BukanAdmin, lalu pasang logikaBaru.
     }
 
     function _pasang(address logika) internal {
-        // TODO 3: tolak alamat tanpa kode dengan TanpaKode. Kalau ada kodenya, catat di SLOT_LOGIKA
+        // TODO 2: tolak alamat tanpa kode dengan TanpaKode. Kalau ada kodenya, catat di SLOT_LOGIKA
         // dan terbitkan Upgraded.
     }
 
@@ -98,7 +98,7 @@ contract Proxy {
 }
 
 /// Rancangan versi kedua dari temanmu. Pemilik bisa menjeda setoran dan membatasi besarnya.
-// TODO 4: fungsinya sudah benar, tetapi letak variabelnya merusak data lama. Perbaiki.
+// TODO 5: fungsinya sudah benar, tetapi letak variabelnya merusak data lama. Perbaiki.
 contract CelenganV2 {
     address public pemilik;
     uint256 public batasSetoran;

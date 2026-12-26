@@ -1,8 +1,8 @@
 # Status
 
-**Fase sekarang:** Fase 2.
+**Fase sekarang:** Fase 3.
 
-**Berikutnya:** Fase 3 sampai 5 berurutan. Pengguna meminta semuanya dieksekusi, jadi `siap-dicoba` tidak menahan fase berikutnya.
+**Berikutnya:** sisa Fase 3, lalu Fase 4 dan 5. Pengguna meminta semuanya dieksekusi, jadi `siap-dicoba` tidak menahan fase berikutnya.
 
 ## Modul
 
@@ -16,7 +16,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 4 | Solidity untuk orang Python | 1 | siap-dicoba |
 | 5 | HYPE masuk dan keluar | 2 | siap-dicoba |
 | 6 | Token dan komposisi | 2 | siap-dicoba |
-| 7 | Isi perut EVM | 3 | antre |
+| 7 | Isi perut EVM | 3 | siap-dicoba |
 | 8 | Pindah ke Foundry | 3 | antre |
 | 9 | Keamanan | 3 | antre |
 | 10 | DeFi umum | 3 | antre |
@@ -49,4 +49,5 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 - **Modul 5:** siap dicoba. Satu temuan kecil dibiarkan: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
 - **Modul 6:** siap dicoba. Temuan penguji sudah diperbaiki.
 - **Modul 3:** siap dicoba. Fase 2 selesai.
-- **Modul 7:** brief sedang ditulis. Penelusur opcode di `src/mesin/` dibangun lead setelah brief diterima.
+- **Modul 7:** siap dicoba. Temuan penguji sudah diperbaiki. Dibiarkan: bagian 3 memang paling panjang, dan beberapa blok kode perlu digeser di layar 375 piksel.
+- **Modul 8:** brief sedang ditulis. Foundry belum terpasang di laptop, dan izin mengunduhnya belum dijawab pengguna. Tanpa itu, lab modul 8 ke atas tidak bisa diuji.

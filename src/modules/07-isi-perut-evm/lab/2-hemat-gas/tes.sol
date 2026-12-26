@@ -77,7 +77,9 @@ contract BukuTabunganTest {
 
     /// Kalau saldo disimpan di tipe yang lebih kecil, angka yang tidak muat harus ditolak, bukan dipotong.
     function testAngkaBesarTidakDipotong() public {
-        dompet[5].buka(buku, MAKS, type(uint32).max);
+        try dompet[5].buka(buku, MAKS, type(uint32).max) {} catch {
+            revert("saldo awal type(uint128).max seharusnya diterima, ternyata ditolak. Apakah tipe saldo cukup besar?");
+        }
         _cekAkun(5, MAKS, block.timestamp + type(uint32).max, true);
         _utuhAtauDitolak(address(new Dompet()), abi.encodeCall(Dompet.buka, (buku, MAKS + 1, 0)), MAKS + 1);
         address[] memory p = new address[](1);
@@ -85,6 +87,14 @@ contract BukuTabunganTest {
         (bool ok, ) = address(buku).call(abi.encodeCall(buku.bagikan, (p, 1)));
         (uint256 s, , ) = buku.akunDari(p[0]);
         _sama("saldo sesudah bagikan 1 ke saldo terbesar", s, ok ? MAKS + 1 : MAKS);
+        // jumlah-nya sendiri tidak muat di uint128.
+        p[0] = address(dompet[0]);
+        for (uint256 lebih = 0; lebih < 6; lebih += 5) {
+            (ok, ) = address(buku).call(abi.encodeCall(buku.bagikan, (p, MAKS + 1 + lebih)));
+            (s, , ) = buku.akunDari(p[0]);
+            _sama("bagikan dengan jumlah di atas type(uint128).max harus ditolak, bukan dipotong. Saldo", s, ok ? 100 + MAKS + 1 + lebih : 100);
+            if (ok) break;
+        }
     }
 
     /// 100 + type(uint256).max meluap. Tanpa pemeriksaan, saldo Ani turun menjadi 99.
@@ -109,7 +119,7 @@ contract BukuTabunganTest {
         uint256 gas = gasleft();
         buku.bagikan(p, 10);
         gas -= gasleft();
-        _hemat("bagikan ke 50 alamat", gas, 127_000, "Apa yang dibaca atau ditulis berulang?");
+        _hemat("bagikan ke 50 alamat", gas, 127_000, "Baris mana di dalam for yang hasilnya sama di setiap putaran?");
     }
 
     function testGasBatasOrang() public view {

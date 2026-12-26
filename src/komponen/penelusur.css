@@ -9,7 +9,8 @@
 
 .pn-panggilan { display: flex; flex-wrap: wrap; gap: var(--j1) var(--j3); list-style: none; }
 .pn-panggilan form { display: flex; align-items: center; gap: 0.25rem; }
-.pn-panggilan input { width: 5.5rem; padding: 0.35rem; font: 1rem var(--huruf-kode); color: inherit; background: #fff; border: 1px solid var(--tinta-pudar); }
+.pn-panggilan code { white-space: nowrap; }
+.pn-panggilan input { width: 5.5rem; min-width: 0; padding: 0.35rem; font: 1rem var(--huruf-kode); color: inherit; background: #fff; border: 1px solid var(--tinta-pudar); }
 .pn-panggilan button { margin-left: var(--j1); }
 .pn-baris { display: flex; flex-wrap: wrap; align-items: center; gap: var(--j1); }
 .pn-panggilan + .pn-baris { margin-top: var(--j1); }

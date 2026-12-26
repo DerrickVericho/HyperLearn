@@ -65,7 +65,7 @@ abstract contract Dasar {
 
     function _setor(Dompet siapa, uint256 jumlah) internal {
         (bool ok, ) = siapa.panggil(address(proxy), jumlah, abi.encodeCall(jar.setor, ()));
-        require(ok, "setor lewat proxy gagal");
+        require(ok, "setoran lewat proxy ditolak. Periksa apakah fallback sudah ada dan bertanda payable.");
     }
 
     function _angka(string memory fungsi) internal view returns (uint256) {
@@ -78,7 +78,7 @@ abstract contract Dasar {
 
     function _baca(string memory fungsi, bytes memory data) internal view returns (uint256) {
         (bool ok, bytes memory isi) = address(proxy).staticcall(data);
-        require(ok && isi.length == 32, string.concat(fungsi, " lewat proxy tidak menjawab. Apakah fallback sudah meneruskan panggilan?"));
+        require(ok && isi.length == 32, string.concat(fungsi, " lewat proxy tidak ada jawabannya. Periksa: _pasang mencatat alamat logika, fallback memanggil _teruskan, dan naikkan memanggil _pasang."));
         return abi.decode(isi, (uint256));
     }
 

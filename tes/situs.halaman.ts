@@ -229,6 +229,7 @@ test('penelusur: tebakan menahan maju, kartu dan storage ikut bergerak', async (
   await p.getByRole('radio', { name: '0', exact: true }).check();
   await p.getByRole('button', { name: 'Periksa tebakan' }).click();
   await expect(p.getByText('Belum pernah ada yang menulis di sana.')).toBeVisible();
+  await expect(maju).toBeFocused();
   await maju.press('ArrowRight');
   await expect(p.getByText('9 dari 12: SLOAD')).toBeVisible();
   await expect(p.locator('mark')).toHaveText('total += jumlah');
@@ -243,4 +244,11 @@ test('penelusur: tebakan menahan maju, kartu dan storage ikut bergerak', async (
   await expect(p.getByText('0x11 (17)')).toBeVisible();
   await p.getByRole('checkbox', { name: 'Semua langkah' }).check();
   await expect(p.getByText('94 dari 94: STOP')).toBeVisible();
+
+  // Di luar urutan pelajaran, tebakan hilang dan alasannya tertulis. Mulai dari nol mengembalikan isian.
+  await p.getByRole('button', { name: 'Jalankan tambah' }).first().click();
+  await expect(p.getByText('Tebakan hanya muncul kalau')).toBeVisible();
+  await p.getByRole('button', { name: 'Mulai dari nol' }).click();
+  await expect(p.getByRole('textbox').nth(1)).toHaveValue('5');
+  await expect(p.getByRole('button', { name: 'Jalankan tambah' }).first()).toBeFocused();
 });

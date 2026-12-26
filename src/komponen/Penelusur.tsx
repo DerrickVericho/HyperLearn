@@ -31,13 +31,15 @@ interface Props {
   abiDari?: string;
   /** Sembunyikan kode Solidity-nya, supaya yang dibaca hanya opcode. */
   tanpaSumber?: boolean;
+  /** Lipat pencocokan selector menjadi satu kartu. */
+  ringkas?: boolean;
 }
 interface Rantai { sim: Simulator; alamat: Address; abi: Abi; kontrak: Record<string, Kontrak>; akun: Record<string, Address>; nama: Record<string, string> }
-interface Jejak { no: number; judul: string; data: Hex; L: Langkah[]; hasil: HasilPanggilan; tebak: (Soal & { sebelum: string })[] }
+interface Jejak { no: number; judul: string; data: Hex; L: Langkah[]; hasil: HasilPanggilan; tebak: (Soal & { sebelum: string })[]; tanpaTebak: boolean }
 
 const angka = (n: number) => n.toLocaleString('id-ID');
 
-export default function Penelusur({ kode, kontrak, panggilan, siapkan, args = [], abiDari = kontrak, tanpaSumber = false }: Props) {
+export default function Penelusur({ kode, kontrak, panggilan, siapkan, args = [], abiDari = kontrak, tanpaSumber = false, ringkas = false }: Props) {
   const [rantai, setRantai] = useState<Rantai>();
   const [jejak, setJejak] = useState<Jejak>();
   const [posisi, setPosisi] = useState(0);
@@ -48,9 +50,13 @@ export default function Penelusur({ kode, kontrak, panggilan, siapkan, args = []
   const [urutan, setUrutan] = useState(0);
   const [galat, setGalat] = useState('');
   const [sibuk, setSibuk] = useState(false);
+  /** Berganti setiap "Mulai dari nol", supaya isian kembali ke awal. */
+  const [putaran, setPutaran] = useState(0);
+  const daftar = useRef<HTMLOListElement>(null);
   const maju = useRef<HTMLButtonElement>(null);
   const noJejak = jejak?.no;
   useEffect(() => { if (noJejak) maju.current?.focus(); }, [noJejak]);
+  useEffect(() => { if (putaran) daftar.current?.querySelector('button')?.focus(); }, [putaran]);
 
   async function siap(): Promise<Rantai> {
     const h = await compile(solcBrowser, { 'Contoh.sol': kode }, true);
@@ -81,7 +87,7 @@ export default function Penelusur({ kode, kontrak, panggilan, siapkan, args = []
       const { hasil, langkah } = await r.sim.telusuri(r.alamat, r.abi, p.fungsi, nilai, { dari: AKUN_CONTOH[p.dari ?? 'Ani'] });
       const sesuai = i === urutan && isian.every((x, k) => x.trim() === p.args?.[k]);
       setUrutan(sesuai ? urutan + 1 : -1);
-      setJejak({ no: (jejak?.no ?? 0) + 1, judul: `${p.dari ?? 'Ani'} memanggil ${p.fungsi}(${isian.join(', ')})`, data: encodeFunctionData({ abi: r.abi, functionName: p.fungsi, args: nilai }), L: susunLangkah(langkah, r.kontrak, kode), hasil, tebak: sesuai ? p.tebak ?? [] : [] });
+      setJejak({ no: (jejak?.no ?? 0) + 1, judul: `${p.dari ?? 'Ani'} memanggil ${p.fungsi}(${isian.join(', ')})`, data: encodeFunctionData({ abi: r.abi, functionName: p.fungsi, args: nilai }), L: susunLangkah(langkah, r.kontrak, kode), hasil, tebak: sesuai ? p.tebak ?? [] : [], tanpaTebak: !sesuai && !!p.tebak });
       setPosisi(0);
       setTerjauh(0);
       setDijawab({});
@@ -97,10 +103,11 @@ export default function Penelusur({ kode, kontrak, panggilan, siapkan, args = []
     setRantai(undefined);
     setJejak(undefined);
     setUrutan(0);
+    setPutaran(putaran + 1);
     setGalat('');
   }
 
-  const kartu: Kartu[] = !jejak || !rantai ? [] : rinci ? semuaLangkah(jejak.L, rantai.nama) : lipat(jejak.L, rantai.nama, tanpaSumber);
+  const kartu: Kartu[] = !jejak || !rantai ? [] : rinci ? semuaLangkah(jejak.L, rantai.nama) : lipat(jejak.L, rantai.nama, tanpaSumber, ringkas);
   // Tebakan yang belum dijawab menahan langkah maju, supaya jawabannya tidak terlihat lebih dulu.
   const pagar = (jejak?.tebak ?? []).map((t) => ({ t, di: kartu.findIndex((k) => k.judul === t.sebelum) })).filter((x) => x.di > 0);
   const batas = Math.min(kartu.length - 1, ...pagar.filter(({ t }) => dijawab[t.tanya] === undefined).map((x) => x.di - 1));
@@ -113,7 +120,7 @@ export default function Penelusur({ kode, kontrak, panggilan, siapkan, args = []
   }
   function gantiRinci() {
     if (!jejak || !rantai) return setRinci(!rinci);
-    const baru = rinci ? lipat(jejak.L, rantai.nama, tanpaSumber) : semuaLangkah(jejak.L, rantai.nama);
+    const baru = rinci ? lipat(jejak.L, rantai.nama, tanpaSumber, ringkas) : semuaLangkah(jejak.L, rantai.nama);
     const cari = (n: number) => Math.max(0, baru.findIndex((k) => k.sampai >= kartu[n].sampai));
     setPosisi(cari(posisi));
     setTerjauh(cari(terjauh));
@@ -136,13 +143,13 @@ export default function Penelusur({ kode, kontrak, panggilan, siapkan, args = []
 
   return (
     <section className="penelusur" aria-label={`Penelusur ${kontrak}`} onKeyDown={tombolPanah}>
-      <ol className="pn-panggilan">
-        {panggilan.map((p, i) => <li key={i}><Form p={p} sibuk={sibuk} no={i + 1} utama={i === urutan && (!jejak || posisi === kartu.length - 1)} jalankan={(isian) => jalankan(i, isian)} /></li>)}
+      <ol className="pn-panggilan" ref={daftar}>
+        {panggilan.map((p, i) => <li key={`${putaran}:${i}`}><Form p={p} sibuk={sibuk} no={i + 1} utama={i === urutan && (!jejak || posisi === kartu.length - 1)} jalankan={(isian) => jalankan(i, isian)} /></li>)}
       </ol>
       <div className="pn-baris">
         {rantai && <button onClick={ulang} aria-disabled={sibuk}>Mulai dari nol</button>}
         <p className="pn-kabar" role="status">
-          {sibuk ? 'Menjalankan...' : jejak ? `${jejak.judul}.` : 'Belum ada jejak. Jalankan panggilan pertama.'}
+          {sibuk ? 'Menjalankan...' : jejak ? `${jejak.judul}.${jejak.tanpaTebak ? ' Tebakan hanya muncul kalau panggilannya berurutan dan argumennya asli. Untuk mengulang, tekan "Mulai dari nol".' : ''}` : 'Belum ada jejak. Jalankan panggilan pertama.'}
         </p>
         {galat && <p role="alert" className="salah">{galat}</p>}
       </div>
@@ -172,7 +179,7 @@ export default function Penelusur({ kode, kontrak, panggilan, siapkan, args = []
               </p>
             )}
           </div>
-          {soal && <Tebakan key={soal.tanya} soal={soal} pilih={dijawab[soal.tanya]} jawab={(n) => setDijawab({ ...dijawab, [soal.tanya]: n })} />}
+          {soal && <Tebakan key={soal.tanya} soal={soal} pilih={dijawab[soal.tanya]} jawab={(n) => { setDijawab({ ...dijawab, [soal.tanya]: n }); maju.current?.focus(); }} />}
         </div>
       )}
 
@@ -295,6 +302,7 @@ function Keadaan({ L, kini, lalu, nama }: { L: Langkah[]; kini: number; lalu: nu
   return (
     <div className="pn-keadaan">
       <p className={`pn-konteks ${acuan.alamat !== acuan.alamatKode ? 'pn-pinjam' : ''}`}>Kode milik <b>{siapa(acuan.alamatKode)}</b>, storage milik <b>{siapa(acuan.alamat)}</b></p>
+      <p className="pn-catatan">Kuning berarti baru berubah.</p>
       <h3>Stack <small>paling atas di atas</small></h3>
       {stack.length === 0 ? <p className="pn-catatan">Kosong</p> : (
         <ol className="pn-stack">

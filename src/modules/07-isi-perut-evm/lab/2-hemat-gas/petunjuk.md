@@ -1,6 +1,6 @@
 1. Mulai dari angka terbesar. `buka` memakai lebih dari 68.000 gas karena mengisi beberapa slot yang tadinya 0. Hitung berapa slot yang dipakai `Akun` sekarang, dan berapa yang perlu.
 2. Pilih tipe dari nilai terbesar yang mungkin, bukan dari nilai yang biasa. `uint64` cukup untuk waktu. Untuk saldo, tes mencoba `type(uint128).max`, jadi `uint64` tidak cukup. Jumlah byte satu struct harus paling banyak 32.
-3. `uint128(angka)` tidak memeriksa apa pun: bit yang tidak muat dibuang diam-diam. Periksa dulu dengan `if (angka > type(uint128).max) revert TerlaluBesar();`. Di `bagikan`, yang perlu diperiksa adalah saldo sesudah ditambah.
+3. `uint128(angka)` tidak memeriksa apa pun: bit yang tidak muat dibuang diam-diam. Periksa dulu dengan `if (angka > type(uint128).max) revert TerlaluBesar();`. Di `bagikan`, jumlahkan dulu sebagai `uint256`, lalu periksa saldo sesudah ditambah. `jumlah` sendiri juga bisa tidak muat.
 4. Angka yang tidak pernah berubah bisa ditulis `constant`. Nilainya masuk ke kode, bukan ke storage. Fungsi bacanya tetap ada kalau tertulis `public`.
 5. Di dalam `for`, cari baris yang hasilnya sama di setiap putaran. Pemeriksaan jumlah orang cukup sekali sebelum putaran. `totalSimpanan` cukup ditambah sekali sesudah putaran, sebanyak `jumlah * penerima.length`.
 6. Jangan memakai `unchecked` di sini. `jumlah` datang dari pemanggil, dan tes mencoba angka yang meluap.
