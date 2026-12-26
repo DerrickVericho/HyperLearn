@@ -8,7 +8,8 @@ export default defineConfig({
   workers: 4, // pemeriksaan lain berjalan bersamaan, jadi jangan memakai semua inti
   testDir: 'tes',
   testMatch: '*.halaman.ts',
-  timeout: 30_000,
+  timeout: 60_000,
+  expect: { timeout: 15_000 }, // compile pertama bisa lebih dari 5 detik saat pemeriksaan lain berjalan
   fullyParallel: true,
   // Memakai Edge yang sudah ada di Windows, jadi tidak perlu mengunduh browser.
   use: { baseURL: situs ?? 'http://localhost:4399', channel: 'msedge' },

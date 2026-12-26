@@ -1,4 +1,4 @@
-# Memeriksa eksploit di test/Exploits.t.sol, lalu tambalan di src/ClubVault.sol.
+# Memeriksa exploit di test/Exploits.t.sol, lalu tambalan di src/ClubVault.sol.
 # Hanya membaca hasil forge. Tidak ada filemu yang diubah.
 
 # Menjalankan forge terhadap satu versi brankas. Hasilnya: nama tes => lulus atau tidak.
@@ -17,7 +17,7 @@ function Invoke-Vault($version, $path, $profile) {
 Push-Location $PSScriptRoot
 try {
     $exploits = 'test/Exploits.t.sol'
-    Write-Host '1. Eksploit'
+    Write-Host '1. Exploit'
     $original = Invoke-Vault 'Original' $exploits 'default'
     $safe = Invoke-Vault 'Safe' $exploits 'default'
     $holes = [ordered]@{}
@@ -35,15 +35,23 @@ try {
 
     Write-Host '2. Tambalan'
     $mine = Invoke-Vault 'ClubVault' $exploits 'default'
-    foreach ($name in $mine.Keys) {
-        if ($original[$name] -and -not $safe[$name] -and $mine[$name]) { Write-Host "   $name masih berhasil di brankasmu" }
-    }
+    $open = @($mine.Keys | Where-Object { $original[$_] -and -not $safe[$_] -and $mine[$_] })
+    foreach ($name in $open) { Write-Host "   $name masih berhasil di brankasmu" }
     $attacks = Invoke-Vault 'ClubVault' 'check/Attacks.t.sol' 'check'
-    Write-Host "   Celah yang tertutup: $(@($attacks.Values | Where-Object { $_ }).Count) dari $($attacks.Count)"
+    $closed = @($attacks.Values | Where-Object { $_ }).Count
+    Write-Host "   Celah yang tertutup: $closed dari $($attacks.Count)"
+    if ($closed -lt $attacks.Count -and $open.Count -eq 0 -and @($found | Sort-Object -Unique).Count -eq 5) {
+        Write-Host '   Exploitmu sudah gagal semua, tetapi masih ada serangan sejenis yang berhasil. Coba angka yang jauh lebih kecil dan lebih besar, dan anggota yang keluar lebih dulu.'
+    }
     $rules = Invoke-Vault 'ClubVault' 'check/Rules.t.sol' 'check'
+    $before = Invoke-Vault 'Original' 'check/Rules.t.sol' 'check'
     $broken = @($rules.Keys | Where-Object { -not $rules[$_] })
-    if ($broken.Count -eq 0) { Write-Host "   Aturan README: $($rules.Count) dari $($rules.Count) berjalan" }
-    else { Write-Host "   Aturan README yang belum berjalan: $($broken -join ', ')" }
+    Write-Host "   Aturan README yang berjalan: $($rules.Count - $broken.Count) dari $($rules.Count)"
+    # Aturan yang sudah rusak di kontrak asli menunjuk ke celahnya, jadi namanya baru disebut sesudah semua celah tertutup.
+    foreach ($name in $broken) {
+        if ($before[$name]) { Write-Host "   $name rusak karena perubahanmu" }
+        elseif ($closed -eq $attacks.Count) { Write-Host "   $name belum berjalan" }
+    }
 } finally {
     Remove-Item Env:VAULT, Env:FOUNDRY_PROFILE -ErrorAction SilentlyContinue
     Pop-Location

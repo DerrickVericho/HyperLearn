@@ -61,7 +61,7 @@ contract TokenJar is Ownable, Pausable, ReentrancyGuardTransient {
     // Kalau melebihi yang boleh diambil, tolak dengan TouchesSavings(yang boleh diambil, yang diminta).
     function rescue(IERC20 stuck, address to, uint256 amount) external onlyOwner {
         uint256 available = stuck.balanceOf(address(this));
-        if (stuck == token) available -= totalSaved;
+        if (address(stuck) == address(token)) available -= totalSaved;
         if (amount > available) revert TouchesSavings(available, amount);
         stuck.safeTransfer(to, amount);
     }

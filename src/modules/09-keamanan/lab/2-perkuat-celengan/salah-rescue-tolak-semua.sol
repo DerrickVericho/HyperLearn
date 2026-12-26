@@ -61,7 +61,7 @@ contract TokenJar is Ownable, Pausable, ReentrancyGuardTransient {
     // Aturan 5: owner boleh mengambil token yang salah kirim, tetapi tidak pernah milik penabung.
     // Kalau melebihi yang boleh diambil, tolak dengan TouchesSavings(yang boleh diambil, yang diminta).
     function rescue(IERC20 stuck, address to, uint256 amount) external onlyOwner {
-        if (stuck == token) revert TouchesSavings(0, amount);
+        if (address(stuck) == address(token)) revert TouchesSavings(0, amount);
         stuck.safeTransfer(to, amount);
     }
 }

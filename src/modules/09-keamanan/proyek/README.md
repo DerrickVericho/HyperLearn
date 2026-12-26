@@ -37,9 +37,9 @@ Yang boleh dianggap benar: tim jujur, tim memasang harga di `PriceFeed` setiap b
 ## Perintah
 
 ```powershell
-forge test                  # tes milik tim, dan eksploitmu
+forge test                  # tes milik tim, dan exploitmu
 forge test --match-path test/Exploits.t.sol -vvv
-.\check.ps1                 # memeriksa eksploit, lalu tambalan
+.\check.ps1                 # memeriksa exploit, lalu tambalan
 ```
 
 Folder `check/` dan `test/versi/` berisi bocoran. Buka sesudah laporanmu selesai.

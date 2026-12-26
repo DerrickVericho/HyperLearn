@@ -1,6 +1,6 @@
 # Status
 
-**Fase sekarang:** Fase 3 pembangunan, yaitu Tahap 2 di kurikulum (modul 7-10). Berhenti di checkpoint modul 8.
+**Fase sekarang:** Fase 3 pembangunan, yaitu Tahap 2 di kurikulum (modul 7-10). Dikerjakan sampai modul 10, lalu berhenti.
 
 **Berikutnya:** sisa Fase 3, lalu Fase 4 dan 5. Pengguna meminta semuanya dieksekusi, jadi `siap-dicoba` tidak menahan fase berikutnya.
 
@@ -18,8 +18,8 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 6 | Token dan komposisi | 2 | siap-dicoba |
 | 7 | Isi perut EVM | 3 | siap-dicoba |
 | 8 | Pindah ke Foundry | 3 | siap-dicoba |
-| 9 | Keamanan | 3 | brief |
-| 10 | DeFi umum | 3 | antre |
+| 9 | Keamanan | 3 | siap-dicoba |
+| 10 | DeFi umum | 3 | diuji |
 | 11 | HyperEVM | 4 | antre |
 | 12 | Baca HyperCore | 4 | antre |
 | 13 | Tulis ke HyperCore | 4 | antre |
@@ -47,13 +47,14 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 
 ## Titik lanjut (2026-12-26)
 
-- **Berhenti sesudah modul 8** (permintaan pengguna, 2026-12-26). Commit modul 8 menjadi checkpoint. Jangan mulai pekerjaan modul 9 berikutnya sebelum pengguna meminta.
+- **Kerjakan sampai Tahap 2 selesai** (permintaan pengguna, 2026-12-26): modul 9 dan 10. Sesudah itu berhenti, dan jangan mulai modul 11 sebelum pengguna meminta.
 - **Modul 1:** siap dicoba. Temuan penguji sudah diperbaiki. Modul 13 nanti memuat bagian singkat CCTP.
 - **Modul 5:** siap dicoba. Satu temuan kecil dibiarkan: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
 - **Modul 6:** siap dicoba. Temuan penguji sudah diperbaiki.
 - **Modul 3:** siap dicoba. Fase 2 selesai.
 - **Modul 7:** siap dicoba. Temuan penguji sudah diperbaiki. Dibiarkan: bagian 3 memang paling panjang, dan beberapa blok kode perlu digeser di layar 375 piksel.
 - **Modul 8:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum pernah dijalankan di laptop ini: pemasangan lewat foundryup, unduhan solc otomatis, dan `forge install` OpenZeppelin. Pengguna mengerjakannya di modul ini.
-- **Modul 9:** brief dan draf lab, proyek, serta jawaban sudah ada di foldernya, tetapi belum ditinjau lead. Lanjutkan di sesi baru: lead meninjau brief, lalu visual, lalu `penulis-pelajaran`. Tiga keputusan yang menunggu lead: sebut jumlah celah di `check.ps1` (saran: ya), simpan `jawaban/` di repo (saran: ya), dan panjang lab 2 (saran: biarkan). Belum diuji: apakah pemula bisa menemukan kelima celah.
+- **Modul 9:** siap dicoba. Diuji pemula, dan pemeriksa audit diperketat sesudahnya. Belum dicoba: `forge install` kedua pustaka, dan tantangan invariant tidak punya kunci jawaban.
+- **Modul 10:** brief diterima, lab sudah ada. Visual dan pelajaran sedang dibuat. Portofolio 1 adalah pasar pinjaman terisolasi, dan kodenya ditulis pengguna. Jangan menaruh solusinya di repo.
 - **Foundry untuk Claude:** pengguna mengizinkan unduhan ke folder sementara (2026-12-26). Tidak dipasang ke sistem. Pengguna memasangnya sendiri di modul 8. Kalau folder sementaranya hilang, minta izin lagi.
 - **Untuk modul 12:** `forge test` yang mem-fork HyperEVM menjawab precompile baca (dicoba `0x807`). Fork anvil dan tes lokal tidak.

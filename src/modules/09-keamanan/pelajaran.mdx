@@ -1,0 +1,1076 @@
+---
+judul: Keamanan
+ringkasan: Membaca kontrak dengan empat pertanyaan, membuktikan celahnya dengan tes, lalu melaporkan dan menambalnya.
+tahap: 2
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Penjelajah from '../../komponen/Penjelajah.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import TumpukanPanggilan from './visual/TumpukanPanggilan';
+import GeserHarga from './visual/GeserHarga';
+import savingsWallet from './contoh/SavingsWallet.sol?raw';
+import rounding from './contoh/Rounding.sol?raw';
+import practiceToken from './contoh/ApproveRace.sol?raw';
+import awal1 from './lab/1-serangan-pertama/awal.sol?raw';
+import tes1 from './lab/1-serangan-pertama/tes.sol?raw';
+import petunjuk1 from './lab/1-serangan-pertama/petunjuk.md?raw';
+import awal2 from './lab/2-perkuat-celengan/awal.sol?raw';
+import tes2 from './lab/2-perkuat-celengan/tes.sol?raw';
+import petunjuk2 from './lab/2-perkuat-celengan/petunjuk.md?raw';
+
+Kontrak di bawah ini adalah dompet. Hanya pemiliknya yang bisa menarik isinya, dan pemeriksaannya benar. Tetap saja Budi bisa mengosongkannya.
+
+Jalankan tiga langkah ini:
+
+1. Sebagai Ani, panggil `initialize` dengan alamat Ani. Lalu kirim HYPE ke dompet dengan tombol kirim langsung, misalnya `5 ether`.
+2. Sebagai Budi, panggil `withdrawAll`.
+3. **Tebak dulu:** fungsi mana yang bisa dipakai Budi supaya langkah 2 berhasil? Coba.
+
+<Penjelajah client:only="react" kode={savingsWallet} kontrak="SavingsWallet" />
+
+<details>
+<summary>Cek hasil</summary>
+
+Langkah 2 ditolak dengan `NotOwner(Budi)`. Lalu Budi memanggil `initialize` dengan alamatnya sendiri. Sejak itu Ani yang ditolak, dan `withdrawAll` milik Budi berhasil.
+
+Pemeriksaan di `withdrawAll` tidak salah. Yang terbuka adalah fungsi lain yang mengubah `owner`.
+
+</details>
+
+Menyerang kontrak milik orang lain tanpa izin adalah pencurian, walaupun kodenya terbuka. Semua latihan di sini berjalan di browser atau di laptopmu. Untuk kontrak orang lain, jalurnya adalah program *bug bounty*, yaitu hadiah resmi bagi penemu celah, dan aturannya dibaca lebih dulu.
+
+Daftar nama serangan mudah dihafal dan mudah terlewat. Modul ini memakai empat pertanyaan yang bisa kamu ajukan ke kontrak apa pun:
+
+1. **Siapa** boleh memanggil ini, dan atas nama siapa?
+2. **Kapan**? Sebelum siap, saat dijeda, dua kali, atau di antara dua transaksi orang lain?
+3. **Kode siapa** yang berjalan di tengah, dan apa yang belum dicatat saat itu?
+4. **Angka ini dari mana**? Siapa yang bisa menggesernya, dan siapa yang mendapat sisa pembagiannya?
+
+Dompet tadi gagal di pertanyaan 1 dan 2: siapa pun boleh memanggil `initialize`, dan boleh berkali-kali.
+
+Kenapa harus ditemukan sekarang? Server Python bisa ditambal lalu di-deploy ulang. Kontrak tanpa proxy tidak bisa, jadi celahnya harus ditemukan sebelum deploy.
+
+## 1. Siapa, dan kapan?
+
+Fungsi `external` terbuka untuk semua orang di dunia. Endpoint FastAPI yang lupa diberi dependency pemeriksa pengguna mungkin masih terlindung oleh jaringan kantor. Di chain tidak ada jaringan kantor.
+
+OpenZeppelin menyediakan pemeriksaannya sebagai modifier. Kamu mengenal modifier dari modul 4, dan sekarang memakainya dari kontrak induk:
+
+```solidity
+contract Raffle is Ownable, Pausable {
+    address public winner;
+
+    constructor() Ownable(msg.sender) {}
+
+    receive() external payable {}
+
+    function setWinner(address winner_) external onlyOwner {
+        winner = winner_;
+    }
+
+    function pause() external {
+        _pause();
+    }
+
+    function claim() external whenNotPaused {
+        require(msg.sender == winner, "not the winner");
+        (bool ok,) = winner.call{value: address(this).balance}("");
+        require(ok, "HYPE transfer failed");
+    }
+}
+```
+
+- `Ownable(msg.sender)` di baris constructor memberi argumen ke constructor induk. Artinya: yang men-deploy menjadi pemilik.
+- `onlyOwner` menolak siapa pun selain pemilik.
+- `whenNotPaused` menolak selama kontrak dijeda. **Jeda** adalah tombol darurat untuk menghentikan sebagian fungsi.
+- Kalau ada beberapa modifier di satu baris, urutannya dari kiri ke kanan.
+
+**Tebak dulu: satu fungsi di kontrak ini terbuka untuk orang yang salah. Yang mana?**
+
+<details>
+<summary>Cek jawaban</summary>
+
+`pause`. Siapa pun bisa menjeda, lalu pemenang tidak bisa mengambil hadiahnya. Tidak ada fungsi untuk membuka jeda, jadi HYPE-nya tersangkut.
+
+`Pausable` hanya menyediakan `_pause`, `_unpause`, dan modifier. Fungsi publiknya, dan siapa yang boleh memanggilnya, kamu tulis sendiri.
+
+</details>
+
+Tiga pilihan hak akses dari OpenZeppelin:
+
+| Kontrak | Yang diberikan | Perhatikan |
+|---|---|---|
+| `Ownable` | Satu pemilik | Salah ketik saat memindahkan kepemilikan langsung berlaku |
+| `Ownable2Step` | Satu pemilik, dipindahkan dalam dua langkah | Baru pindah sesudah pemilik baru memanggil `acceptOwnership` |
+| `AccessControl` | Banyak peran, misalnya penjeda dan pencetak token | Secara bawaan `DEFAULT_ADMIN_ROLE` mengatur semua peran, termasuk dirinya sendiri |
+
+### Atas nama siapa: `tx.origin`
+
+`msg.sender` adalah pemanggil langsung. `tx.origin` adalah akun yang menandatangani transaksi, sejauh apa pun rantai panggilannya. Kontrak ini memakai yang salah:
+
+```solidity
+function sendPrize(address to) external {
+    require(tx.origin == owner, "not owner");
+    (bool ok,) = to.call{value: address(this).balance}("");
+    require(ok, "HYPE transfer failed");
+}
+```
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrak hadiah memeriksa tx.origin == owner. Owner membuka situs asing dan menandatangani transaksi ke kontrak di sana. Apa yang bisa terjadi?', pilihan: [
+    { teks: 'Tidak ada, karena owner tidak memanggil kontrak hadiah', alasan: 'Kontrak asing itu yang memanggilnya, dan tx.origin tetap owner.' },
+    { teks: 'Kontrak asing bisa mengambil hadiahnya', benar: true, alasan: 'tx.origin adalah pengirim transaksi, bukan pemanggil langsung.' },
+    { teks: 'Transaksinya gagal karena ada dua kontrak', alasan: 'Panggilan berantai itu biasa.' },
+  ] },
+]} />
+
+Dokumentasi Solidity melarang `tx.origin` untuk memeriksa hak. Pakai `msg.sender`.
+
+### Sebelum siap: initializer
+
+Di modul 7, kontrak di belakang proxy disiapkan dengan fungsi biasa, bukan constructor. Fungsi itu punya nama umum: **initializer**. Ada dua cara lupa. Yang pertama kamu lihat di dompet tadi: bisa dipanggil lagi. Yang kedua lebih halus.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrak logika di belakang proxy punya initialize() yang hanya berhasil sekali. Tim memanggilnya lewat proxy. Apa yang masih terbuka?', pilihan: [
+    { teks: 'Tidak ada, karena sudah terpakai', alasan: 'Yang terpakai ada di storage proxy.' },
+    { teks: 'initialize() di kontrak logikanya sendiri', benar: true, alasan: 'Storage-nya masih kosong. Kunci dari constructor kontrak logika.' },
+    { teks: 'initialize() lewat proxy, setelah satu hari', alasan: 'Tidak ada batas waktu di sana.' },
+  ] },
+]} />
+
+Ini pernah terjadi. Pada 6 November 2017, seseorang menjadi pemilik kontrak pustaka Parity yang belum disiapkan, lalu menghancurkannya. Pustaka itu dipakai dompet multisig banyak pihak, dan Ether mereka tidak bisa diakses lagi. Usulan untuk memulihkannya, EIP-999, berstatus *Withdrawn* (ditarik kembali).
+
+## 2. Kode siapa yang berjalan di tengah?
+
+Mengirim HYPE ke sebuah kontrak menjalankan `receive()` milik kontrak itu. Selama ia berjalan, fungsimu berhenti dan menunggu.
+
+Modul 5 membandingkannya dengan `await`: kode lain berjalan di tengah fungsimu. Batas perbandingannya penting di sini. Di Python kamu memilih apa yang ditunggu. Di sini **penerima** yang memilih kodenya, dan ia boleh memanggilmu lagi. Itulah reentrancy.
+
+Di modul 5 kamu menontonnya. Sekarang kamu menulisnya. Kontrak atau tes yang membuktikan celah dengan kerugian nyata disebut **exploit**.
+
+### Lab: tulis penyerangnya
+
+`HypeBank` mengirim HYPE sebelum mencatat. Lengkapi `Attacker` di bawahnya, dan jangan ubah bank-nya. `Attacker` menyimpan alamat bank dan pemiliknya sejak deploy.
+
+Sebelum menulis, jawab dulu: kapan `receive()` harus berhenti menarik? Tarikan yang melebihi isi bank akan gagal, dan membatalkan semua tarikan sebelumnya.
+
+<Lab client:only="react" id="09-keamanan:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+Sesudah kelimanya hijau, tambal bank-nya. Di `HypeBank.withdrawAll`, pindahkan `balanceOf[msg.sender] = 0;` ke atas baris yang mengirim HYPE. Seranganmu jangan diubah. **Tebak: tes mana yang masih hijau?** Jalankan lagi.
+
+<details>
+<summary>Cek hasil</summary>
+
+Hanya `test_1_ModalDisetorLaluDitarik`, karena tes itu memakai bank tiruan yang hanya mencatat panggilanmu. Empat tes lain merah, dengan pesan seperti ini:
+
+```text
+attack() dibatalkan: HYPE transfer failed
+```
+
+Merah di sini berita baik: seranganmu tidak mempan lagi. Saat `receive()` memanggil `withdrawAll`, catatannya sudah 0, jadi panggilan itu ditolak. Penolakan itu membatalkan pengiriman HYPE, lalu seluruh `attack()`.
+
+</details>
+
+### Coba: tiga pintu
+
+Selain mencatat lebih dulu, ada alat kedua: **reentrancy guard**, di sini disebut **kunci**. Isinya satu penanda "sedang berjalan". Fungsi dengan modifier `nonReentrant` menolak dipanggil selama penanda itu menyala. Di modul 5 "kunci" berarti kunci waktu celengan. Di modul ini artinya selalu reentrancy guard.
+
+Bedanya dengan `asyncio.Lock`: lock menunggu giliran. Kunci ini langsung menolak, dan panggilannya batal.
+
+Kunci menutup fungsi yang memakainya. Bagaimana dengan fungsi lain? Di visual ini, kontrak Budi mencoba tiga pintu selama HYPE-nya dikirim:
+
+- `withdrawAll` di bank yang sama.
+- `Club.join`, fungsi di kontrak **lain** yang membaca catatan bank. Syaratnya simpanan minimal 2 HYPE.
+- `transfer` di bank yang sama, untuk memindahkan catatan ke rekannya.
+
+Ani menyimpan 4 HYPE dan kontrak Budi 2. Jalankan ketiga versi bank, dan tebak setiap pintu.
+
+<TumpukanPanggilan client:only="react" />
+
+<details>
+<summary>Cek hasil</summary>
+
+| Versi bank | `withdrawAll` | `Club.join` | `transfer` |
+|---|---|---|---|
+| Kunci di `withdrawAll` saja | ditolak | **masuk** | **masuk** |
+| Kunci di dua fungsi | ditolak | **masuk** | ditolak |
+| Kunci di dua fungsi, catat dulu | ditolak | ditolak | ditolak |
+
+Di versi pertama, bank tersisa 2 HYPE untuk catatan Ani yang 4. Di versi kedua uang bank aman, tetapi `Club` menerima anggota yang sudah menarik semuanya.
+
+</details>
+
+Dua pintu tambahan itu punya nama:
+
+- **Cross-function reentrancy**: masuk lagi lewat fungsi lain yang memakai catatan yang sama.
+- **Read-only reentrancy**: tidak ada yang ditulis saat masuk lagi. Kontrak lain membaca angka yang belum diperbarui, lalu mempercayainya.
+
+Jadi urutan kerjanya: catat sebelum mengirim, lalu beri kunci pada **semua** fungsi yang mengubah catatan yang sama. Untuk fungsi baca yang dipercaya kontrak lain, OpenZeppelin menyediakan `nonReentrantView`, yang menolak dibaca selama kunci menyala.
+
+### Kunci mana yang dipakai
+
+`ReentrancyGuard` yang lama ditandai usang di OpenZeppelin 5.6.1. Penggantinya `ReentrancyGuardTransient`, yang menyimpan penandanya di **transient storage**: catatan milik kontrak yang hilang di akhir transaksi. Membaca dan menulisnya masing-masing 100 gas. HyperEVM memakai Cancun, jadi fitur ini tersedia.
+
+Perbandingannya di mesin lab, untuk fungsi yang hanya menambah satu angka:
+
+| Versi | Gas pada panggilan kedua |
+|---|---|
+| Tanpa kunci | 5.353 |
+| Kunci di storage biasa | 10.871 |
+| Kunci di transient storage | 6.173 |
+
+Optimizer mati, dan pengembalian gas tidak dihitung.
+
+Kunci pun bisa salah. Compiler Vyper 0.2.15, 0.2.16, dan 0.3.0 memberi setiap fungsi `@nonreentrant` penandanya sendiri, jadi fungsi lain tetap terbuka. Beberapa pool Curve diserang pada 30 Juli 2023. Versi 0.3.1 memperbaikinya. Gambarnya sama dengan versi pertama di visual tadi.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'claim() mengirim token biasa OpenZeppelin, lalu mencatat bahwa hadiah sudah diambil. Bisa diserang lewat reentrancy?', pilihan: [
+    { teks: 'Dengan token ini tidak, tetapi urutannya tetap harus dibalik', benar: true, alasan: 'Token biasa tidak memanggil penerima. Token lain bisa, dan kontrakmu mungkin nanti memakainya.' },
+    { teks: 'Bisa, karena setiap transfer token menjalankan receive()', alasan: 'receive() hanya untuk HYPE.' },
+    { teks: 'Tidak, karena reentrancy hanya terjadi pada HYPE', alasan: 'Token yang memberi tahu penerima juga membukanya. Lab 2 memakai token seperti itu.' },
+  ] },
+  { tanya: 'Semua fungsi yang menulis di sebuah pool memakai nonReentrant. Kontrak pinjaman membaca pool.sharePrice(). Apa yang masih harus diperiksa?', pilihan: [
+    { teks: 'Tidak ada, karena pool sudah terkunci', alasan: 'Fungsi baca tidak ikut terkunci.' },
+    { teks: 'Apakah harga itu bisa dibaca saat pool belum selesai mencatat', benar: true, alasan: 'Pool bisa mencatat lebih dulu, atau memakai nonReentrantView.' },
+    { teks: 'Apakah kontrak pinjaman punya receive()', alasan: 'Tidak berhubungan dengan angka yang dibacanya.' },
+  ] },
+]} />
+
+### Periksa sendiri
+
+Kontrak ini menerima pembayaran dan mengembalikannya. Tidak ada kunci sama sekali. **Pakai pertanyaan 3: apa yang belum dicatat saat HYPE dikirim?**
+
+```solidity
+contract Refund {
+    mapping(address => uint256) public paid;
+
+    function buy() external payable {
+        paid[msg.sender] += msg.value;
+    }
+
+    function give(address to) external {
+        uint256 amount = paid[msg.sender];
+        paid[msg.sender] = 0;
+        paid[to] += amount;
+    }
+
+    function refund() external {
+        uint256 amount = paid[msg.sender];
+        paid[msg.sender] = 0;
+        (bool ok,) = msg.sender.call{value: amount}("");
+        require(ok, "HYPE transfer failed");
+    }
+}
+```
+
+<details>
+<summary>Cek jawaban</summary>
+
+Tidak ada yang tertinggal, jadi kontrak ini aman dari reentrancy. Saat `receive()` berjalan, `paid` sudah 0. Memanggil `refund` lagi hanya mengirim 0, dan `give` hanya memindahkan 0.
+
+Kontrak tanpa `nonReentrant` belum tentu bocor, dan kontrak dengan `nonReentrant` belum tentu aman. Yang diperiksa adalah urutannya.
+
+</details>
+
+## 3. Angka ini dari mana?
+
+Setiap angka yang dipakai kontrak punya sumber. Tanyakan siapa yang bisa mengubahnya.
+
+### Saldo bisa bertambah tanpa diundang
+
+```solidity
+contract GroupGift {
+    using SafeERC20 for IERC20;
+
+    IERC20 public immutable token;
+    address public immutable friend;
+
+    constructor(IERC20 token_, address friend_) {
+        token = token_;
+        friend = friend_;
+    }
+
+    function give(uint256 amount) external {
+        require(token.balanceOf(address(this)) + amount <= 100, "too much");
+        token.safeTransferFrom(msg.sender, address(this), amount);
+    }
+
+    function open() external {
+        require(token.balanceOf(address(this)) == 100, "not complete");
+        token.safeTransfer(friend, 100);
+    }
+}
+```
+
+Orang patungan sampai tepat 100 token, lalu `open` mengirimnya ke teman. **Tebak: bagaimana satu orang iseng bisa menggagalkannya selamanya?**
+
+<details>
+<summary>Cek jawaban</summary>
+
+Ia mengirim 1 token langsung dengan `token.transfer`, tanpa lewat `give`. Kalau isinya sudah 100, saldonya menjadi 101. `open` tidak pernah berhasil lagi, dan tidak ada jalan keluar untuk tokennya.
+
+Pemeriksaan di `give` tidak membantu, karena transfer langsung tidak melewatinya. Kontrakmu bahkan tidak diberi tahu. Perbaikannya: jumlahkan sendiri lewat `give`, atau pakai `>=`.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Celengan memakai token.balanceOf(address(this)) sebagai total setoran. Siapa yang bisa mengubah angka itu?', pilihan: [
+    { teks: 'Hanya penabung, lewat deposit', alasan: 'Transfer langsung juga mengubahnya.' },
+    { teks: 'Siapa pun yang memegang tokennya', benar: true, alasan: 'Cukup satu transfer ke alamat celengan. Fungsi deposit tidak ikut berjalan.' },
+    { teks: 'Hanya owner celengan', alasan: 'Owner tidak punya hak khusus atas token yang dikirim orang.' },
+  ] },
+]} />
+
+Kebalikannya juga ada. Sebagian token memotong biaya setiap kali dipindahkan. Kamu meminta 10.000, yang tiba 9.900. Kalau kontrakmu mencatat 10.000, ada 100 token yang tidak pernah ada, dan penarik terakhir yang menanggungnya.
+
+### Coba: harga yang bisa digeser
+
+Toko yang menukar HYPE dan CLUB biasanya menghitung harga dari isinya. Kalau CLUB di toko bertambah dan HYPE berkurang, CLUB menjadi lebih murah. Ini **harga stok** (*spot price*). Satu transaksi besar sudah cukup untuk menggesernya.
+
+Di visual ini, sebuah meja penukaran menjual CLUB seharga yang tertulis di toko. Penyerang melakukan tiga hal dalam satu transaksi: menjual CLUB ke toko, membeli CLUB dari meja dengan 100 HYPE, lalu mengembalikan toko ke keadaan semula.
+
+Harga ditulis sebagai CLUB per HYPE, jadi angka yang lebih besar berarti CLUB lebih murah. Coba berurutan:
+
+1. Jual 10.000 CLUB dulu, dengan toko 1 kali. Tebak untungnya, lalu jalankan.
+2. Angka jual yang sama, toko 10 kali lebih besar.
+3. Angka jual yang sama, sumber harganya diganti dengan harga terpasang.
+
+<GeserHarga client:only="react" />
+
+<details>
+<summary>Cek hasil</summary>
+
+| Dijual ke toko | Untung, toko 1 kali | Untung, toko 10 kali | Harga terpasang |
+|---|---|---|---|
+| 10.000 CLUB | 2.250 CLUB | 202,5 CLUB | 0 |
+| 20.000 CLUB | 5.000 CLUB | 410 CLUB | 0 |
+| 40.000 CLUB | 12.000 CLUB | 840 CLUB | 0 |
+
+Toko yang lebih besar membuat serangannya kurang menguntungkan, tetapi tidak menutupnya.
+
+</details>
+
+Penggantinya adalah **oracle**: harga yang dipasang pihak tertentu, beserta waktunya. Waktunya penting. Harga satu jam lalu bisa jauh dari harga sekarang, dan orang akan memilih untuk memakainya saat menguntungkan. Harga seperti ini disebut *stale*, basi. Kontrakmu harus menolaknya kalau umurnya melewati batas.
+
+Oracle pun mengambil angkanya dari suatu tempat. Pada 11 Oktober 2022, menurut gugatan CFTC (pengawas derivatif di Amerika Serikat), harga di oracle yang dipakai Mango Markets naik lebih dari 13 kali lipat dalam sekitar 30 menit. Lebih dari 110 juta dolar ditarik.
+
+### Dua angka khusus HyperEVM
+
+Kontrak di HyperEVM bisa membaca keadaan HyperCore dan mengirim aksi ke sana. Caranya dibahas di modul 12 dan 13. Untuk sekarang, dua risikonya:
+
+- **Membaca.** Nilai yang kamu baca adalah keadaan HyperCore saat blok EVM disusun, bukan saat baris kodemu berjalan. Masukan yang salah menghabiskan semua gas yang diberikan ke panggilan itu.
+- **Mengirim aksi**, lewat kontrak bernama CoreWriter. Aksinya ditunda sampai beberapa detik, dan bisa gagal sesudah transaksimu berhasil. Kontrakmu harus menangani kegagalan itu di catatannya sendiri.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrakmu mengirim aksi CoreWriter dan transaksinya berhasil. Bolehkah langsung mencatat bahwa ordernya terpasang?', pilihan: [
+    { teks: 'Boleh, karena transaksinya tidak revert', alasan: 'Aksinya berjalan belakangan, dan kegagalannya tidak membatalkan transaksi ini.' },
+    { teks: 'Boleh kalau gasnya cukup', alasan: 'Gas tidak menentukan hasil di HyperCore.' },
+    { teks: 'Belum. Catat sebagai permintaan, lalu periksa hasilnya', benar: true, alasan: 'Transaksi EVM selesai sebelum hasil aksinya diketahui.' },
+  ] },
+]} />
+
+### Lab: perkuat celengan
+
+`TokenJar` bekerja untuk token biasa dan orang jujur. Lima aturannya tertulis di kode, dan nomor tes sama dengan nomor aturan. Kerjakan satu aturan sampai hijau, lalu lanjut.
+
+Yang perlu kamu tahu sebelum mulai:
+
+- **Guardian** adalah akun yang boleh menekan tombol jeda, tetapi tidak boleh membukanya.
+- Kontraknya sudah mewarisi `Ownable`, `Pausable`, dan `ReentrancyGuardTransient`. Jadi `onlyOwner`, `whenNotPaused`, dan `nonReentrant` siap dipakai di baris fungsi. Alamat pemilik dibaca dengan `owner()`.
+- `NotGuardian` dan `TouchesSavings` sudah dideklarasikan, tinggal dipakai.
+- Tes 3 memakai token yang memotong biaya. Tes 4 memakai token yang memanggil kode lain di tengah transfer.
+- Peringatan compiler tentang *transient storage* berasal dari kode OpenZeppelin dan boleh diabaikan. Peringatan itu sendiri menyebut pemakaian untuk reentrancy guard aman.
+
+**Dua tes sudah hijau sejak awal, dan `test_4b` bisa berubah merah sesudah aturan 3 selesai.** Itu bukan salah ketik. Pikirkan sebabnya sebelum mengerjakan aturan 4.
+
+<Lab client:only="react" id="09-keamanan:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+<details>
+<summary>Kenapa test_4b berubah merah</summary>
+
+Untuk aturan 3 kamu mungkin mengukur saldo sebelum dan sesudah transfer. Kalau token menjalankan setoran lain di tengahnya, setoran itu ikut masuk ke selisihmu. Akibatnya token yang sama dicatat dua kali.
+
+Kode awal tidak punya masalah ini, karena ia mencatat `amount`. Satu perbaikan bisa membuka celah lain, jadi semua tes dijalankan ulang sesudah setiap tambalan.
+
+</details>
+
+Yang tidak didukung `TokenJar`: token *rebasing*, yaitu token yang mengubah saldo semua pemegangnya tanpa transfer.
+
+## 4. Siapa yang mendapat sisanya?
+
+Pembagian Solidity memotong, seperti `//` di Python untuk bilangan positif. Bedanya, tidak ada `float` untuk menghindarinya. Sisanya selalu jatuh ke seseorang.
+
+Kontrak ini menghitung biaya 0,3% dengan tiga cara. **Tebak dulu ketiga hasil untuk 999**, lalu coba 999, 1999, dan 10000.
+
+<Penjelajah client:only="react" kode={rounding} kontrak="Rounding" />
+
+<details>
+<summary>Cek hasil</summary>
+
+| `amount` | `divideFirst` | `multiplyFirst` | `multiplyFirstRoundUp` |
+|---|---|---|---|
+| 999 | 0 | 2 | 3 |
+| 1999 | 3 | 5 | 6 |
+| 10000 | 30 | 30 | 30 |
+
+Untuk 999, biaya yang tepat adalah 2,997. `divideFirst` memotong menjadi 0 sebelum sempat dikali. Angka bulat seperti 10.000 menyembunyikan bug ini, jadi uji dengan angka yang tidak bulat.
+
+</details>
+
+Dua kebiasaan:
+
+- **Kalikan dulu, baru bagi.**
+- **Sisa ditanggung orang yang sedang bertransaksi.** Biaya dibulatkan ke atas, pembayaran ke bawah. Kalau dibalik, setiap transaksi mengambil sedikit dari orang yang tidak ikut bertransaksi.
+
+Bentuk terparahnya sudah kamu lihat di modul 6: serangan inflasi. Vault yang kosong atau hampir kosong menerima kiriman langsung, satu share menjadi sangat mahal, lalu setoran korban dibulatkan menjadi 0 share. Penangkalnya di OpenZeppelin adalah share dan aset virtual.
+
+Selisih kecil bisa diulang. Pada 3 November 2025, Balancer v2 diserang lewat pembulatan yang selalu ke bawah, apa pun arah penukarannya. Penyerang memperbesarnya dengan banyak penukaran dalam satu panggilan, saat saldonya sangat kecil. OpenZeppelin menulis kerugian lebih dari 120 juta dolar, termasuk protokol turunannya. Trail of Bits menulis lebih dari 100 juta dolar di sembilan jaringan.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Vault menghitung share yang harus dibakar untuk menarik 10 token. Hasil pembagiannya 6,4. Berapa yang dibakar?', pilihan: [
+    { teks: '6, karena Solidity memotong', alasan: 'Penarik mendapat 0,4 share gratis, dibayar anggota lain.' },
+    { teks: '7', benar: true, alasan: 'Sisa pembagian ditanggung penarik, bukan anggota yang tinggal.' },
+    { teks: '6 atau 7, selisihnya terlalu kecil untuk dibahas', alasan: 'Balancer kehilangan dana karena selisih kecil yang diulang.' },
+  ] },
+]} />
+
+### Periksa sendiri
+
+Kontrak ini menjual poin: 1 token untuk 1.000 poin. **Siapa yang mendapat sisanya?**
+
+```solidity
+function buyPoints(uint256 points) external {
+    uint256 cost = points / 1000;
+    token.safeTransferFrom(msg.sender, address(this), cost);
+    pointsOf[msg.sender] += points;
+}
+```
+
+<details>
+<summary>Cek jawaban</summary>
+
+Pembeli. Harga 999 poin dibulatkan menjadi 0 token, dan pembelian itu bisa diulang tanpa batas. Bulatkan biayanya ke atas: `(points + 999) / 1000`.
+
+</details>
+
+## 5. Apa yang terjadi di antara dua transaksi?
+
+Transaksimu tidak langsung berjalan. Di antara saat kamu melihat keadaan kontrak dan saat transaksimu masuk blok, transaksi orang lain bisa berjalan lebih dulu. Kalau itu disengaja, karena isi transaksimu terlihat atau urutannya bisa dibayar, namanya **front-running**.
+
+Di modul 6 kamu melihat bahwa `approve` menimpa izin lama. Sekarang Ani mengizinkan Budi mengambil 50 token, lalu berubah pikiran dan ingin batasnya 30. Jalankan berurutan:
+
+1. Ani: `faucet`, lalu `approve` untuk Budi sebesar 50.
+2. Budi melihat Ani akan mengganti izinnya, dan bergerak lebih dulu. Budi: `transferFrom` dari Ani ke Budi, 50.
+3. Ani: `approve` untuk Budi sebesar 30.
+4. **Tebak: berapa token yang bisa dimiliki Budi pada akhirnya?** Buktikan dengan satu panggilan lagi.
+
+<Penjelajah client:only="react" kode={practiceToken} kontrak="PracticeToken" utama={['faucet', 'approve', 'transferFrom', 'balanceOf', 'allowance']} />
+
+<details>
+<summary>Cek hasil</summary>
+
+Budi menarik 30 lagi. Ia memegang 80, dan Ani tersisa 20. Ani mengira batasnya 30.
+
+EIP-20 menyarankan aplikasi menyetel izin ke 0 lebih dulu, dan kontrak token tidak memaksanya. Cara itu tidak menghapus bahayanya: Budi tetap bisa menarik 50 sebelum izinnya menjadi 0. Yang berubah, Ani sempat melihat 50 token itu hilang sebelum memberi izin 30.
+
+</details>
+
+### Periksa sendiri
+
+Loket ini menjual tiket seharga `price`. Budi melihat harga 10, memberi izin 100 supaya bisa membeli beberapa kali, lalu mengirim `buy()`. **Pakai pertanyaan 2: apa yang bisa terjadi sebelum transaksinya berjalan?**
+
+```solidity
+function setPrice(uint256 price_) external {
+    require(msg.sender == seller, "not the seller");
+    price = price_;
+}
+
+function buy() external {
+    token.safeTransferFrom(msg.sender, seller, price);
+    ticketsOf[msg.sender] += 1;
+}
+```
+
+<details>
+<summary>Cek jawaban</summary>
+
+Penjual menaikkan harga menjadi 100 lebih dulu, dan Budi membayar 100 untuk satu tiket. Semua pemeriksaannya lulus.
+
+Pembeli perlu menyebut batasnya sendiri: `buy(uint256 maxPrice)`, yang menolak kalau `price > maxPrice`. Pola ini kamu temui lagi di modul 10.
+
+</details>
+
+## 6. Laporan yang berguna
+
+Temuan yang tidak dipahami tim tidak akan ditambal. Isi satu temuan:
+
+| Bagian | Isinya |
+|---|---|
+| Judul | Siapa bisa melakukan apa, karena apa |
+| Tingkat | Seberapa parah, beserta alasannya |
+| Dampak | Siapa yang rugi, berapa, dan apa syaratnya |
+| Langkah | Urutan yang bisa diulang orang lain |
+| Saran | Perubahan paling kecil yang menutup sebabnya |
+
+Untuk tingkat, Code4rena (tempat lomba audit) memakai ukuran ini: **tinggi** kalau aset bisa dicuri atau hilang langsung. **Sedang** kalau aset tidak langsung terancam, tetapi fungsi atau ketersediaannya terganggu.
+
+Contohnya `HypeBank` dari lab 1:
+
+> **Siapa pun bisa mengambil semua HYPE di bank karena saldo dicatat sesudah HYPE dikirim.** Tingkat: tinggi. Dengan modal 1 HYPE, penyerang membawa pulang 11 HYPE dari bank yang berisi 10 HYPE milik Ani. Saran: ubah `balanceOf[msg.sender]` menjadi 0 sebelum mengirim.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Mana judul temuan yang paling berguna?', pilihan: [
+    { teks: 'Reentrancy di claimReward', alasan: 'Belum menyebut siapa yang rugi.' },
+    { teks: 'Penyerang bisa mengambil hadiah berkali-kali karena klaimnya dicatat sesudah pengiriman', benar: true, alasan: 'Siapa, melakukan apa, dan sebabnya ada di satu kalimat.' },
+    { teks: 'Kontrak ini sangat berbahaya dan harus segera diperbaiki seluruhnya sebelum ada pengguna yang kehilangan dananya', alasan: 'Tidak bisa ditindaklanjuti.' },
+  ] },
+]} />
+
+Kalau kamu bingung harus mulai dari mana, OWASP Smart Contract Top 10 edisi 2026 menempatkan hak akses di nomor 1, logika bisnis 2, dan manipulasi oracle 3. Kesalahan hitung nomor 7, dan reentrancy nomor 8. Alat analisis otomatis dan verifikasi formal membantu, tetapi tidak menggantikan pembacaan seperti ini.
+
+## 7. Audit di laptop: ClubVault
+
+ClubVault adalah brankas bersama untuk token CLUB. Anggota menyetor CLUB dan memegang share. `redeem` menukar share kembali menjadi CLUB. `cashOut` menjual share dan dibayar dengan HYPE dari cadangan tim.
+
+Semua tes milik timnya hijau. Tugasmu: temukan celahnya, buktikan, laporkan, lalu tambal.
+
+### Salin proyek
+
+Seperti HypeJar, proyek ini hidup di luar HyperLearn sebagai repo Git tersendiri. Buka jendela PowerShell baru:
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3 | Out-Null
+Copy-Item -Recurse "C:\1. MLDL Project\HyperLearn\src\modules\09-keamanan\proyek" C:\web3\clubvault
+Set-Location C:\web3\clubvault
+```
+
+Jalankan `Copy-Item` sekali saja. Kalau `C:\web3\clubvault` sudah ada, salinannya masuk ke dalamnya sebagai `C:\web3\clubvault\proyek`.
+
+**Mulai sekarang semua perintah dijalankan di folder ini.** Tulisan di kiri kursor harus `PS C:\web3\clubvault>`. Kalau kamu membuka jendela baru, mulai dengan `Set-Location C:\web3\clubvault`.
+
+Jadikan folder itu repo, lalu pasang dua pustaka:
+
+```powershell
+git init
+git add .
+git commit -m "Start ClubVault audit"
+forge install foundry-rs/forge-std@v1.18.0
+forge install OpenZeppelin/openzeppelin-contracts@v5.6.1
+git add .
+git commit -m "Add forge-std and OpenZeppelin"
+```
+
+**Kedua perintah `forge install` untuk proyek ini belum pernah dijalankan di laptop ini.** Proyeknya sendiri sudah diuji dengan pustaka versi yang sama.
+
+<details>
+<summary>Cek hasil</summary>
+
+Sekarang ada `lib\forge-std` dan `lib\openzeppelin-contracts`. Untuk memastikan:
+
+```powershell
+Get-ChildItem lib
+```
+
+`git add .` boleh menampilkan peringatan `LF will be replaced by CRLF`. Itu hanya soal akhir baris di Windows, jadi abaikan.
+
+</details>
+
+<details>
+<summary>Kalau gagal</summary>
+
+| Yang terlihat | Penyebab dan jalan keluar |
+|---|---|
+| `Filename too long` | Windows membatasi panjang alamat file. Jalankan `git config --global core.longpaths true`, lalu ulangi dari awal seperti di bawah |
+| Unduhan terputus, atau folder di `lib` kosong | Ulangi dari awal seperti di bawah |
+| `forge` tidak dikenal | Tutup jendela PowerShell dan buka yang baru. Kalau tetap gagal, lihat bagian pemasangan di modul 8 |
+
+Mengulang dari awal aman **selama kamu belum menulis apa-apa**. Perintah ini menghapus seluruh folder `C:\web3\clubvault`:
+
+```powershell
+Set-Location C:\web3
+Remove-Item -Recurse -Force C:\web3\clubvault
+```
+
+Lalu mulai lagi dari `Copy-Item`. Kalau pesan yang sama muncul lagi, simpan pesannya dan tanyakan ke Claude.
+
+</details>
+
+Isi proyeknya:
+
+```text
+README.md                aturan brankas, cakupan, dan perintah
+AUDIT.md                 kerangka laporanmu, dan satu contoh lengkap
+src/ClubVault.sol        satu-satunya kontrak yang diperiksa
+src/Market.sol           toko, token, dan harga terpasang. Dianggap benar
+test/AuditSetup.sol      keadaan awal setiap tes, dan fungsi pembantu
+test/ClubVault.t.sol     tes milik tim
+test/Exploits.t.sol      tempatmu menulis exploit
+test/Example.t.sol       contoh exploit untuk HypeBank
+check.ps1                memeriksa exploit dan tambalanmu
+```
+
+**Folder `check/` dan `test/versi/` berisi bocoran.** Buka sesudah laporanmu selesai.
+
+```powershell
+forge test
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Baris terakhirnya:
+
+```text
+Ran 3 test suites in 12.89ms (7.68ms CPU time): 7 tests passed, 0 failed, 0 skipped (7 total tests)
+```
+
+Semuanya hijau, di kontrak yang bocor.
+
+</details>
+
+### Pemanasan: apa yang dihitung sebagai bukti
+
+Tes exploit terbalik dari tes biasa: **tesnya lulus kalau serangannya berhasil.** Jadi hijau berarti brankasnya bocor.
+
+Yang tersedia dari `test/AuditSetup.sol`:
+
+| Nama | Gunanya |
+|---|---|
+| `ani`, `budi`, `attacker` | Tiga alamat |
+| `vault`, `shop`, `feed`, `club` | Brankas, toko, harga terpasang, token CLUB |
+| `_fund(siapa, jumlah)` | Memberi CLUB dari tim |
+| `_join(siapa, jumlah)` | Memberi CLUB, lalu menyetor semuanya ke brankas |
+| `_yield(jumlah)` | Tim membagikan hasil ke brankas |
+| `_leave(siapa)` | Menukar semua share. Mengembalikan CLUB yang diterima |
+
+Kontrak tesmu sendiri berperan sebagai tim, pemilik brankas. Toko mulai dengan 1.000 HYPE dan 40.000 CLUB. Harga terpasang 40 CLUB per HYPE, dan cadangan tim 500 HYPE.
+
+Tiga hal yang belum muncul di modul 8:
+
+- `vm.startPrank(alamat)` seperti `vm.prank`, tetapi berlaku untuk semua panggilan sampai `vm.stopPrank()`.
+- `assertGt(a, b)` menuntut `a` lebih besar dari `b`. `assertLt` menuntut lebih kecil.
+- `assertTrue(x)` menuntut `x` bernilai `true`.
+
+Buka folder `C:\web3\clubvault` di editormu. Di `test/Exploits.t.sol`, ganti `test_Exploit_First` dengan dua percobaan ini. Keduanya sengaja bukan celah.
+
+```solidity
+function test_Exploit_StrangerPauses() public {
+    vm.startPrank(attacker);
+    vault.pause();
+    vm.stopPrank();
+
+    assertTrue(vault.paused());
+}
+
+function test_Exploit_JoinAndLeave() public {
+    _join(ani, 100 ether);
+    _join(attacker, 100 ether);
+    uint256 received = _leave(attacker);
+
+    assertGt(received, 99 ether);
+}
+```
+
+**Tebak: mana yang hijau, dan apakah itu bukti?** Simpan, lalu jalankan:
+
+```powershell
+.\check.ps1
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Sekitar 20 detik di laptop ini. Bagian pertamanya:
+
+```text
+1. Exploit
+   test_Exploit_JoinAndLeave: juga lulus di brankas yang aman, jadi belum membuktikan celah
+   test_Exploit_StrangerPauses: belum berhasil di brankas asli
+   Celah berbeda yang terbukti: 0 dari 5
+```
+
+- `JoinAndLeave` hijau, tetapi hanya mengambil kembali setorannya sendiri. Itu perilaku yang diizinkan. Bukti harus menunjukkan **kerugian** orang lain atau tim.
+- `StrangerPauses` ditolak `onlyOwner`. Untuk melihat sebabnya, baca trace-nya seperti di modul 8:
+
+```powershell
+forge test --match-path test/Exploits.t.sol -vvv
+```
+
+```text
+[FAIL: OwnableUnauthorizedAccount(0x9dF0...)] test_Exploit_StrangerPauses()
+    ├─ [0] VM::startPrank(attacker: [0x9dF0...])
+    ├─ [23476] ClubVault::pause()
+    │   └─ ← [Revert] OwnableUnauthorizedAccount(0x9dF0...)
+```
+
+Bagian kedua membahas tambalan:
+
+```text
+2. Tambalan
+   Celah yang tertutup: 0 dari 5
+   Aturan README yang berjalan: 7 dari 10
+```
+
+**7 dari 10 di awal itu wajar.** Kontrak aslinya memang sudah melanggar sebagian aturan di `README.md`. Skrip ini sengaja tidak menyebut namanya, supaya kamu tidak diberi tahu tempatnya.
+
+Hapus kedua percobaan itu sebelum lanjut.
+
+</details>
+
+Skrip ini memberi tahu bahwa ada lima celah. Audit sungguhan tidak memberi jumlahnya. Kamu berhenti saat waktumu habis, dan menulis apa yang belum sempat diperiksa.
+
+### Kerjakan auditnya
+
+**1. Baca.** Mulai dari `README.md`, lalu `src/ClubVault.sol` dari atas ke bawah. Tanyakan keempat pertanyaan pada setiap fungsi yang mengubah keadaan. Tulis minimal tiga kecurigaan di kertas sebelum menulis kode, termasuk yang ternyata salah.
+
+**2. Buktikan.** Pilih satu kecurigaan. Tulis fungsi `test_Exploit_...` dengan nama yang menjelaskan serangannya, dan periksa kerugiannya dengan angka. Bandingkan dengan `assertGt` atau `assertLt`, karena pembulatan bisa menggeser beberapa wei.
+
+**3. Periksa.** Jalankan `.\check.ps1`. Baris yang kamu cari berbentuk seperti ini, dengan satu huruf untuk setiap celah:
+
+```text
+   test_Exploit_...: terbukti, celah ...
+```
+
+| Yang terlihat | Artinya |
+|---|---|
+| `belum berhasil di brankas asli` | Tesnya merah. Jalankan `forge test` dengan `-vvv` |
+| `juga lulus di brankas yang aman` | Yang kamu tunjukkan bukan kerugian |
+| `berhasil di brankas asli, tetapi tidak di brankas yang hanya punya satu celah` | Mungkin memakai dua celah sekaligus, atau angkanya terlalu persis |
+| `Forge tidak menjalankan tes apa pun` | Kodenya tidak bisa di-compile. Baca pesan di atasnya |
+
+**4. Laporkan.** Isi `AUDIT.md` selagi masih segar. Contoh lengkapnya ada di bagian bawah file itu.
+
+**5. Tambal satu celah**, lalu jalankan `.\check.ps1` lagi. Kalau hasilnya sesuai, simpan:
+
+```powershell
+git add .
+git commit -m "Fix one hole"
+```
+
+Ulangi dari langkah 2. Kalau tambalanmu berantakan, `git restore src/ClubVault.sol` mengembalikan kontraknya ke commit terakhir. Perubahan yang belum di-commit di file itu hilang.
+
+### Membaca hasil tambalan
+
+- **Celah yang tertutup** harus naik.
+- **Aturan README yang berjalan** tidak boleh turun, dan akhirnya harus 10 dari 10.
+- `test_Exploit_... masih berhasil di brankasmu` berarti exploit itu belum tertutup.
+- `Exploitmu sudah gagal semua, tetapi masih ada serangan sejenis yang berhasil` berarti tambalanmu hanya menutup angka yang kamu coba. Baris ini baru muncul sesudah kelima celah terbukti.
+
+Kalau sebuah aturan rusak karena tambalanmu, namanya disebut. Contohnya, menjeda `redeem` juga:
+
+```text
+   Aturan README yang berjalan: 6 dari 10
+   test_Rule_PauseClosesTwoDoorsOnly rusak karena perubahanmu
+```
+
+Kalau kelima celah sudah tertutup tetapi masih ada aturan yang belum berjalan, skrip baru menyebut nama aturannya.
+
+**Sesudah menambal, `forge test` akan menunjukkan exploitmu merah.** Itu yang kamu mau: serangannya tidak berhasil lagi. Yang harus tetap hijau adalah tes milik tim:
+
+```powershell
+forge test --match-path test/ClubVault.t.sol
+```
+
+<details>
+<summary>Cek hasil kalau semuanya selesai</summary>
+
+Bagian kedua dari `.\check.ps1`:
+
+```text
+2. Tambalan
+   Celah yang tertutup: 5 dari 5
+   Aturan README yang berjalan: 10 dari 10
+```
+
+Dan tes milik tim:
+
+```text
+Suite result: ok. 5 passed; 0 failed; 0 skipped
+```
+
+</details>
+
+**"5 dari 5 tertutup" bukan bukti bahwa kontraknya aman.** Artinya hanya: serangan yang dicoba skrip ini tidak merugikan siapa pun lagi. Skrip tidak tahu serangan yang belum ditulis siapa pun.
+
+### Kalau buntu
+
+Coba 20 menit dulu. Setiap petunjuk punya tiga lapis: pertanyaan yang mana, fungsi yang mana, lalu urutannya. Hurufnya sama dengan huruf di `check.ps1`, jadi lewati yang sudah kamu buktikan.
+
+<details>
+<summary>Petunjuk celah D</summary>
+
+Pertanyaan 4. Cari setiap angka yang datang dari luar brankas.
+
+<details>
+<summary>Lapis 2</summary>
+
+`cashOut`. Bandingkan sumber harganya dengan aturan 4 di `README.md`.
+
+</details>
+
+<details>
+<summary>Lapis 3</summary>
+
+Siapa pun boleh berdagang di `Shop`. Beri penyerang share dan 1.000 HYPE dengan `vm.deal`. Ia membeli CLUB, menguangkan sharenya, lalu menjual kembali CLUB itu. Berapa HYPE-nya di akhir?
+
+</details>
+
+</details>
+
+<details>
+<summary>Petunjuk celah A</summary>
+
+Pertanyaan 1, terutama bagian "atas nama siapa".
+
+<details>
+<summary>Lapis 2</summary>
+
+`setOperator` dan baris pertama `redeem`. Baca urutan kedua alamatnya di masing-masing fungsi.
+
+</details>
+
+<details>
+<summary>Lapis 3</summary>
+
+Ani tidak melakukan apa-apa. Penyerang menunjuk Ani sebagai operatornya sendiri. Share siapa yang sekarang bisa ia tukar?
+
+</details>
+
+</details>
+
+<details>
+<summary>Petunjuk celah C</summary>
+
+Pertanyaan 4. Coba angka yang tidak bulat.
+
+<details>
+<summary>Lapis 2</summary>
+
+`deposit`, sesudah `addYield`.
+
+</details>
+
+<details>
+<summary>Lapis 3</summary>
+
+Ani menyetor 100, tim membagikan 50. Berapa `clubPerShare`? Lalu penyerang menyetor 100 dan langsung keluar.
+
+</details>
+
+</details>
+
+<details>
+<summary>Petunjuk celah E</summary>
+
+Pertanyaan 2: apa yang terjadi saat brankas masih kosong? Lalu pertanyaan 4 untuk `totalAssets`.
+
+<details>
+<summary>Lapis 2</summary>
+
+`deposit`, saat jumlah share masih sangat kecil. Ingat modul 6.
+
+</details>
+
+<details>
+<summary>Lapis 3</summary>
+
+Penyerang menyetor 1 wei, lalu mengirim 10 CLUB langsung ke alamat brankas. Ani menyetor 10. Berapa share yang Ani terima?
+
+</details>
+
+</details>
+
+<details>
+<summary>Petunjuk celah B</summary>
+
+Pertanyaan 3. Cari fungsi yang memanggil alamat pilihan orang lain.
+
+<details>
+<summary>Lapis 2</summary>
+
+`cashOut` mengirim HYPE. Fungsi lain mana yang mengubah `sharesOf`, dan apakah ia memakai kunci?
+
+</details>
+
+<details>
+<summary>Lapis 3</summary>
+
+Kamu butuh kontrak pencuri seperti di lab 1. Ia memanggil `cashOut`, dan `receive()`-nya memanggil `moveShares` ke rekannya. Rekannya lalu menukar share itu.
+
+</details>
+
+</details>
+
+### Periksa laporanmu sendiri
+
+- Judul menyebut siapa, melakukan apa, dan kenapa.
+- Dampak memuat angka.
+- Orang lain bisa mengulang langkahnya tanpa bertanya kepadamu.
+- Saran menutup sebabnya, bukan hanya exploit yang kamu tulis.
+- Ada daftar yang **tidak** kamu periksa.
+
+<details>
+<summary>Kunci jawaban. Buka sesudah laporanmu selesai</summary>
+
+| Celah | Sebab | Kerugian di exploit acuan | Tambalan |
+|---|---|---|---|
+| A | `isOperator` dibaca dengan kedua alamat terbalik. Operator yang sah justru ditolak | Penyerang membawa 100 dari 100 CLUB milik Ani | Tukar kedua kuncinya |
+| B | `cashOut` mengirim HYPE sebelum mencatat, dan `moveShares` tidak terkunci | Pencuri dengan share 100 CLUB mendapat 2,5 HYPE **dan** 100 CLUB. Tersisa 200 untuk 300 milik Ani | Catat sebelum mengirim |
+| C | `clubPerShare` dibagi lebih dulu, jadi 1,5 terbaca 1 | Penyerang menyetor 100 dan membawa 125. Ani tersisa 125, bukan 150 | Kalikan dulu, baru bagi |
+| D | `cashOut` memakai harga stok toko | Harga digeser dari 40 ke 10, dan share senilai 100 HYPE dibayar 400. Tim rugi 300 HYPE | Harga terpasang, dan tolak kalau lebih tua dari 1 jam |
+| E | Brankas nyaris kosong bisa digelembungkan dengan kiriman langsung | Ani menyetor 10 dan mendapat 0 share. Penyerang membawa 20 CLUB | Share dan aset virtual, atau share yang dikunci selamanya |
+
+**Tingkat.** A sampai D tinggi, karena dana bisa diambil langsung. E tinggi atau sedang: serangannya hanya berhasil saat brankas nyaris kosong. Yang dinilai alasanmu, bukan katanya.
+
+**Yang tampak mencurigakan, tetapi benar:** `receive()` yang terbuka, `redeem` yang tetap bisa saat dijeda, dan `convertToAssets` yang membulatkan ke bawah.
+
+**Celah E butuh lebih dari satu baris.** Menolak setoran yang menghasilkan 0 share saja tidak cukup. Kalau penyerang mengirim 5 CLUB, Ani mendapat 1 share dan hanya bisa menarik 7,5 dari 10. Mewajibkan setoran pertama yang besar juga tidak cukup: penyerang bisa menyetor 1 CLUB, lalu menarik semuanya kecuali 1 unit share.
+
+**Brankas yang kosong punya masalah lain.** Kalau semua anggota keluar lalu tim memanggil `addYield`, penyetor berikutnya membawa seluruh hasil itu, padahal aturan 2 melarangnya. Skrip menghitungnya sebagai bagian dari celah E. Dengan share virtual, ia hampir tidak mendapat apa-apa, tetapi hasilnya tertahan di brankas tanpa pemilik. Pilihan lain: `addYield` menolak saat belum ada anggota.
+
+Exploit untuk B, yang paling panjang. Fungsi ini masuk ke `ExploitsTest`:
+
+```solidity
+function test_Exploit_MoveSharesDuringCashOut() public {
+    _join(ani, 300 ether);
+    CashOutTwice thief = new CashOutTwice(vault, attacker);
+    _join(address(thief), 100 ether);
+
+    thief.attack();
+    _leave(attacker);
+
+    assertGt(address(thief).balance, 2.49 ether);
+    assertGt(club.balanceOf(attacker), 99 ether);
+}
+```
+
+Kontrak ini ditaruh di bawah `ExploitsTest`. Tambahkan juga `import {ClubVault} from "../src/ClubVault.sol";` di atas file:
+
+```solidity
+contract CashOutTwice {
+    ClubVault private immutable vault;
+    address private immutable partner;
+
+    constructor(ClubVault vault_, address partner_) {
+        vault = vault_;
+        partner = partner_;
+    }
+
+    function attack() external {
+        vault.cashOut(vault.sharesOf(address(this)));
+    }
+
+    receive() external payable {
+        vault.moveShares(partner, vault.sharesOf(address(this)));
+    }
+}
+```
+
+Salah satu tambalan lengkap yang lulus 5 dari 5 dan 10 dari 10, per fungsi:
+
+```solidity
+// di atas, bersama MAX_PRICE_AGE. 1e15 wei adalah 0,001 share dan 0,001 CLUB yang tidak dimiliki siapa pun
+uint256 private constant VIRTUAL = 1e15;
+
+// deposit, menggantikan dua baris clubPerShare
+shares = assets * (totalShares + VIRTUAL) / (totalAssets() + VIRTUAL);
+if (shares == 0) revert ZeroShares();
+
+// redeem, baris pertama
+if (msg.sender != member && !isOperator[member][msg.sender]) revert NotOperator(msg.sender);
+
+// cashOut, menggantikan baris shop.price()
+(uint256 price, uint256 updatedAt) = feed.latest();
+if (block.timestamp > updatedAt + MAX_PRICE_AGE) revert StalePrice(updatedAt);
+hypeAmount = assets * 1e18 / price;
+
+// cashOut, dua baris ini pindah ke bawah club.safeTransfer
+(bool ok,) = msg.sender.call{value: hypeAmount}("");
+if (!ok) revert HypeTransferFailed();
+
+// convertToAssets
+return shares * (totalAssets() + VIRTUAL) / (totalShares + VIRTUAL);
+```
+
+</details>
+
+## Tiga hal yang perlu diingat
+
+1. Empat pertanyaan: siapa, kapan, kode siapa di tengah, dan angka dari mana.
+2. Kecurigaan menjadi temuan sesudah ada tes yang menunjukkan kerugiannya dalam angka.
+3. Tambalan selesai kalau serangannya gagal **dan** perilaku normalnya tetap berjalan.
+
+## Tantangan
+
+Lima exploitmu masing-masing mencari satu serangan yang sudah kamu ketahui. Tulis satu invariant, seperti di modul 8, yang menangkap **minimal dua** dari lima celah tanpa diberi tahu serangannya. Kamu butuh handler dengan beberapa anggota, dan satu kalimat yang harus selalu benar tentang CLUB, share, atau HYPE di brankas.
+
+Kontrak aslinya masih ada di `test/versi/Original.sol`. `AuditSetup` memilih brankas dari variabel `VAULT`, jadi invariant yang memakai `AuditSetup` bisa dijalankan di kontrak asli:
+
+```powershell
+$env:VAULT = 'Original.sol:Original'
+forge test --match-test invariant
+Remove-Item Env:VAULT
+```
+
+Baris terakhir penting. Tanpa itu, semua tesmu di jendela ini terus memakai kontrak asli.
+
+<details>
+<summary>Cek hasil</summary>
+
+Pekerjaanmu selesai kalau ketiganya benar:
+
+- Invariant itu gagal di kontrak asli.
+- Ia menangkap celah kedua juga. Untuk membuktikannya, tambal celah pertama di salinan kontrak asli, lalu jalankan lagi. Ia harus tetap gagal.
+- Ia lulus di brankas yang sudah kamu tambal, dan handler-mu terbukti benar-benar menyetor dan menarik.
+
+</details>
+
+<details>
+<summary>Petunjuk, membocorkan satu kalimat yang berhasil</summary>
+
+"Nilai share seorang anggota tidak turun karena tindakan orang lain." Handler mencatat nilai share setiap anggota sebelum dan sesudah setiap setoran dan penarikan. Beri kelonggaran kecil untuk pembulatan, misalnya 0,01 CLUB.
+
+Dengan tiga anggota, setoran, penarikan, pembagian hasil, dan `setOperator`, kalimat ini menangkap celah A dan C. Celah B, D, dan E lolos, karena handler itu tidak memanggil `cashOut` dan setorannya minimal 1 CLUB. Invariant hanya menemukan apa yang bisa dilakukan handler-nya.
+
+</details>
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="09-keamanan:1" tanya="Bagaimana kamu mulai memeriksa kontrak yang belum pernah kamu lihat?" poin={[
+  'Baca aturannya dulu, dan catat siapa saja yang dipercaya.',
+  'Daftar semua fungsi yang mengubah keadaan, dan siapa yang boleh memanggilnya.',
+  'Ikuti uangnya: masuk, keluar, dan setiap panggilan ke kontrak lain.',
+  'Tanyakan asal setiap angka, dan siapa yang bisa menggesernya.',
+  'Tulis kecurigaan, lalu buktikan atau gugurkan dengan tes.',
+]} />
+
+<Wawancara client:only="react" id="09-keamanan:2" tanya="Kontrak ini sudah memakai nonReentrant. Apakah aman dari reentrancy?" poin={[
+  'Belum tentu. Semua fungsi yang mengubah catatan yang sama harus ikut terkunci.',
+  'Kontrak lain bisa membaca angka yang belum diperbarui, karena fungsi baca tidak terkunci.',
+  'Mencatat sebelum mengirim tetap diperlukan.',
+  'Kuncinya sendiri bisa salah. Contohnya bug compiler Vyper pada 2023.',
+]} />
+
+<Wawancara client:only="react" id="09-keamanan:3" tanya="Kenapa harga dari satu pool berbahaya, dan apa gantinya?" poin={[
+  'Satu transaksi bisa menggeser harganya, memakainya, lalu mengembalikannya.',
+  'Beri angka. Di toko 1.000 HYPE dan 40.000 CLUB, menjual 10.000 CLUB mengubah harga dari 40 menjadi 62,5 CLUB per HYPE.',
+  'Gantinya oracle dengan batas umur, atau harga rata-rata sepanjang waktu.',
+  'Penggantinya juga berisiko: harga basi, pemasang yang berhenti, atau pemasang yang diretas.',
+]} />
+
+<Wawancara client:only="react" id="09-keamanan:4" tanya="Ke arah mana kamu membulatkan?" poin={[
+  'Sisanya ditanggung orang yang sedang bertransaksi, bukan yang tinggal di vault.',
+  'Kalikan dulu, baru bagi.',
+  'Selisih kecil bisa diulang. Balancer v2 menunjukkan akibatnya.',
+  'Aturan umum saja tidak cukup. Periksa setiap arah, dan uji saat saldonya sangat kecil.',
+]} />
+
+<Wawancara client:only="react" id="09-keamanan:5" tanya="Ceritakan satu temuanmu." poin={[
+  'Siapa yang rugi, berapa, dan apa syaratnya.',
+  'Langkahnya, cukup jelas untuk diulang orang lain.',
+  'Sebabnya, dan tambalan yang menutup sebab itu.',
+  'Bagaimana kamu tahu tambalannya tidak merusak yang lain.',
+]} />

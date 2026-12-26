@@ -98,6 +98,43 @@ contract AttacksTest is AuditSetup {
             assertGe(_leave(ani), 9.9 ether, "member lost");
             vm.revertToState(snapshot);
         }
+        _shrunkVault();
+        _emptyVault();
+    }
+
+    /// Penyerang menyetor cukup banyak, lalu menyisakan sedikit sekali share.
+    function _shrunkVault() private {
+        uint256[3] memory kept = [uint256(1), 1_000, 1e9];
+        uint256[3] memory gifts = [uint256(10 ether), 100 ether, 150 ether];
+        for (uint256 i = 0; i < 9; i++) {
+            uint256 snapshot = vm.snapshotState();
+            _join(attacker, 1 ether);
+            uint256 shares = vault.sharesOf(attacker);
+            vm.prank(attacker);
+            try vault.redeem(shares - kept[i / 3], attacker, attacker) {} catch {}
+            _fund(attacker, gifts[i % 3]);
+            vm.prank(attacker);
+            club.transfer(address(vault), gifts[i % 3]);
+            _join(ani, 199 ether);
+            assertGe(_leave(ani), 197 ether, "member lost after the vault shrank");
+            vm.revertToState(snapshot);
+        }
+    }
+
+    /// Semua anggota keluar, tim membagikan hasil, lalu orang baru masuk. Aturan 2 README.
+    function _emptyVault() private {
+        _join(ani, 100 ether);
+        _leave(ani);
+        club.approve(address(vault), 1_000 ether);
+        try vault.addYield(1_000 ether) {} catch {}
+        // Menolak setoran ini juga aman: tidak ada yang rugi.
+        _fund(attacker, 1 ether);
+        vm.startPrank(attacker);
+        club.approve(address(vault), 1 ether);
+        try vault.deposit(1 ether) {} catch {}
+        vm.stopPrank();
+        _leave(attacker);
+        assertLe(club.balanceOf(attacker), 1.01 ether, "newcomer took the yield");
     }
 }
 

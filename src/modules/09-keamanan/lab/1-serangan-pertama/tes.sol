@@ -79,9 +79,10 @@ contract TesLab {
     function _jalankan(uint256 modal) internal {
         try attacker.attack{value: modal}() {}
         catch Error(string memory sebab) {
-            revert(string.concat("attack() dibatalkan: ", sebab));
+            bool kirimGagal = keccak256(bytes(sebab)) == keccak256("HYPE transfer failed");
+            revert(string.concat("attack() dibatalkan: ", sebab, kirimGagal ? ". Penarikan ulang di receive() ditolak bank. Lihat TODO 2" : ""));
         } catch {
-            revert("attack() dibatalkan tanpa pesan");
+            revert("attack() dibatalkan tanpa pesan. Kalau TODO 1 dan 2 sudah benar, periksa jumlah yang dikirim ke owner di TODO 3");
         }
     }
 }

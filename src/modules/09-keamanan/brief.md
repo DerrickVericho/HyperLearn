@@ -2,7 +2,7 @@
 
 Semua kontrak, eksploit, tambalan, dan jawaban salah di bawah sudah dijalankan pada 2026-12-26. Lab browser diuji di salinan `src/mesin/`. Proyek laptop diuji dengan forge 1.11.0, solc 0.8.39, dan OpenZeppelin 5.6.1 di folder sementara. Yang belum dijalankan ada di [bagian terakhir](#belum-dijalankan).
 
-Draf sudah disalin ke folder modul ini pada 2026-12-26. Brief belum ditinjau lead.
+Draf sudah disalin ke folder modul ini pada 2026-12-26. Brief ditinjau dan diterima lead pada 2026-12-26.
 
 | Isi | Kegunaan |
 |---|---|
@@ -305,7 +305,7 @@ Menolak 0 share saja tidak menutup E. Dengan kiriman 5 CLUB, Ani mendapat 1 shar
 | Bagian | Hasil yang mungkin |
 |---|---|
 | Eksploit | "terbukti, celah X", "belum berhasil di brankas asli", "juga lulus di brankas yang aman, jadi belum membuktikan celah", atau "berhasil di brankas asli, tetapi tidak di brankas yang hanya punya satu celah" |
-| Tambalan | Eksploit yang masih berhasil, jumlah celah tertutup tanpa menyebut yang mana, dan nama aturan README yang rusak |
+| Tambalan | Eksploit yang masih berhasil, jumlah celah tertutup tanpa menyebut yang mana, dan jumlah aturan README yang berjalan (7 dari 10 di awal). Nama aturan disebut kalau rusak karena perubahan pelajar, atau kalau kelima celah sudah tertutup |
 
 Skrip ini tidak mengubah file pelajar. Versi dipilih lewat variabel lingkungan `VAULT`, dan dihapus lagi di akhir. Satu kali jalan sekitar 20 detik.
 
@@ -414,20 +414,13 @@ Hitungan toko dijalankan di forge. Pembelian dari meja dihitung sebagai `100 * h
 4. **"Ke arah mana kamu membulatkan?"** Poin: sisa ditanggung orang yang sedang bertransaksi, bukan yang tinggal. Kali sebelum bagi. Balancer menunjukkan bahwa selisih kecil bisa diulang, dan bahwa aturan umum saja tidak cukup.
 5. **"Ceritakan satu temuanmu."** Poin: siapa rugi, berapa, langkah singkat, sebab, tambalan, dan bagaimana kamu tahu tambalannya tidak merusak yang lain.
 
-## Permintaan ke lead
+## Keputusan lead dan yang belum pasti
 
-1. **Salin `siap-salin/` ke folder modul** sebelum folder sementara hilang.
-2. Dua komponen visual: `TumpukanPanggilan` dan `GeserHarga`.
-3. Mesin tidak perlu diubah. Tidak ada dependency web baru. OpenZeppelin dipasang pelajar di proyek laptopnya.
-4. Tes lab 2 membuat kontraknya di constructor, bukan di `setUp`. Di `setUp` ia gagal dengan "revert tanpa pesan". Dugaan: setiap panggilan, termasuk `setUp`, dibatasi 3.000.000 gas (`GAS_BLOK_KECIL` di `evm.ts`). Pesan yang lebih jelas dari mesin akan membantu, tetapi tidak wajib.
-
-### Keputusan
-
-| Pertanyaan | Saran |
-|---|---|
-| Sebut jumlah celahnya? | Ya, dengan peringatan bahwa audit sungguhan tidak memberinya |
-| Lab 2 terlalu panjang? | Tidak, karena setiap aturan punya tes sendiri. Kalau harus dikurangi, buang aturan 5 |
-| Simpan `jawaban/` di folder modul? | Ya, supaya eksploit dan tambalan bisa diuji ulang. Pelajaran memperingatkan sebelum tautannya |
+- Jumlah celah disebut oleh `check.ps1`, dengan peringatan bahwa audit sungguhan tidak memberinya.
+- Lab 2 tetap lima aturan.
+- `jawaban/` disimpan di folder modul. Pelajaran tidak menautkannya.
+- Visual diimpor tanpa props: `./visual/TumpukanPanggilan` dan `./visual/GeserHarga`.
+- Tantangan invariant tidak punya kunci jawaban. Sebutkan itu, dan beri cara memeriksanya sendiri.
 
 ### Belum dijalankan
 
@@ -442,3 +435,8 @@ Hitungan toko dijalankan di forge. Pembelian dari meja dihitung sebagai `100 * h
 
 - Apakah lima celah cukup sulit ditemukan pemula tanpa petunjuk, dan berapa lama auditnya. Ini perlu dilihat penguji.
 - Celah keenam yang tidak disengaja. Belum ada fuzz atau invariant yang dijalankan terhadap versi amannya.
+
+## Perbaikan dari uji pemula (2026-12-26)
+
+- `test_Closed_5` sekarang juga mencoba brankas yang disusutkan lewat `redeem` dan hasil yang dibagikan saat brankas kosong. Sebelumnya, setoran pertama minimum lulus 5 dari 5 padahal penyetor berikutnya masih rugi 49,5 dari 199 CLUB. Menolak setoran baru dihitung aman.
+- Diuji ulang dengan forge 1.11.0: 7 tambalan acuan yang benar mendapat 5/5 dan 10/10, dan 10 yang salah semuanya tertangkap.

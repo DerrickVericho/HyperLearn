@@ -1,0 +1,85 @@
+/* Visual modul 9. v9- dipakai bersama, tp- untuk TumpukanPanggilan, gh- untuk GeserHarga. */
+.v9-akar { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.4; }
+/* Kelas ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman. */
+.v9-akar.v9-akar :is(p, ul, ol, h3, pre, figure) { max-width: none; margin: 0; }
+.v9-akar h3 { font-size: 1rem; }
+.v9-akar small { font-size: 0.875rem; color: var(--tinta-pudar); }
+.v9-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.v9-akar .v9-merah { color: var(--jual); font-weight: 600; }
+
+.v9-pilih, .v9-akar fieldset.v9-tebak { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.v9-akar legend { padding: 0 0 0.25rem; font: 600 1rem/1.35 var(--huruf-judul); }
+.v9-akar label:has(input[type='radio']) { display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; cursor: pointer; }
+.v9-akar input[type='radio'] { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+.v9-akar .v9-tebak { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; padding: 0.5rem 0.75rem; background: var(--latar); border: 0; border-left: 4px solid var(--sorot); }
+/* legend tidak ikut flex, jadi diapungkan supaya tetap di dalam kotak. */
+.v9-tebak legend { float: left; width: 100%; }
+.v9-tebak > label:not(:has(input)) { flex-basis: 100%; font: 600 1rem/1.35 var(--huruf-judul); }
+.v9-akar input[type='text'] { width: 8rem; min-height: 2.75rem; padding: 0 0.6rem; font: 1rem var(--huruf-kode); color: inherit; background: var(--permukaan); border: 1px solid var(--tinta-pudar); }
+.v9-akar input[type='text']:read-only { background: none; border-style: dashed; }
+.v9-akar .v9-kurang { outline: 3px dashed var(--jual); outline-offset: 0.2rem; }
+
+.v9-tombol { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.v9-akar button { min-height: 2.75rem; min-width: 7rem; padding: 0.35rem 0.9rem; font-size: 1rem; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); cursor: pointer; touch-action: manipulation; }
+.v9-akar button.v9-utama { color: var(--permukaan); background: var(--tinta); }
+.v9-akar button[aria-disabled='true'] { color: var(--tinta-pudar); background: var(--permukaan); border: 1px dashed var(--tinta-pudar); cursor: not-allowed; }
+
+.v9-kabar { padding-left: 0.6rem; border-left: 4px solid var(--garis); }
+.v9-selesai-garis { border-left-color: var(--beli); }
+.v9-selesai { color: var(--beli); font-weight: 600; }
+
+.v9-tabel { align-self: start; width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+.v9-tabel caption { padding-bottom: 0.25rem; text-align: left; font: 600 1rem/1.35 var(--huruf-judul); }
+.v9-tabel :is(th, td) { padding: 0.25rem 0.5rem 0.25rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--garis); }
+.v9-tabel th { font: 600 0.875rem/1.4 var(--huruf-judul); }
+.v9-berubah td { font-weight: 700; background: color-mix(in srgb, var(--sorot) 30%, transparent); }
+.v9-berubah td small { font-weight: 400; }
+
+.v9-sederhana { margin-top: var(--j2); padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+.v9-akar .v9-sederhana ul { padding-left: 1.25rem; }
+
+/* TumpukanPanggilan */
+.tp-kendali { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.75rem 0 var(--j2); }
+.tp-kendali .v9-kabar { min-height: 3.6rem; }
+.tp-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--j2); }
+.tp-kiri { display: flex; flex-direction: column; gap: var(--j2); min-width: 0; }
+@media (min-width: 48rem) { .tp-panel { grid-template-columns: 17rem minmax(0, 1fr); } }
+.v9-akar ol.tp-tumpukan { display: flex; flex-direction: column; gap: 0.3rem; min-height: 17rem; margin-top: 0.25rem; padding: 0; list-style: none; }
+.tp-tumpukan li { display: flex; flex-direction: column; padding: 0.35rem 0.5rem; border: 1px solid var(--tinta-pudar); animation: tp-masuk 0.35s ease-out; }
+.tp-tumpukan li.tp-atas { border: 3px solid var(--tinta); background: color-mix(in srgb, var(--sorot) 30%, transparent); }
+.tp-tumpukan li.tp-gagal { border: 3px dashed var(--jual); }
+.tp-gagal small { font-weight: 600; }
+.v9-akar .tp-gagal small { color: var(--jual); }
+/* Bingkai baru turun ke puncak tumpukan. */
+@keyframes tp-masuk { from { transform: translateY(-0.75rem); opacity: 0; } }
+.tp-kode { min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.tp-kode figcaption { font: 600 0.875rem/1.6 var(--huruf-judul); }
+.v9-akar .tp-kode pre { padding: 0.4rem 0; background: var(--latar); line-height: 1.5; white-space: normal; }
+.tp-kode pre code { display: block; font-size: 0.8125rem; }
+.tp-kode span { position: relative; display: block; padding-right: 0.4rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tp-kode i { position: absolute; left: 0.4ch; font-style: normal; }
+.tp-kode .tp-aktif { background: color-mix(in srgb, var(--sorot) 45%, transparent); font-weight: 700; }
+
+/* GeserHarga */
+.gh-isi { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: var(--j2) var(--j3); margin: var(--j2) 0; }
+.gh-kiri, .gh-kanan { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.gh-atur label { display: block; font: 600 1rem/1.35 var(--huruf-judul); }
+.gh-atur input { width: 100%; min-height: 2.75rem; margin: 0; accent-color: var(--tinta); }
+.gh-kanan .v9-kabar { min-height: 7rem; }
+.gh-batang span { font-size: 0.9375rem; }
+.gh-batang b { float: right; font-family: var(--huruf-kode); }
+.gh-batang div { position: relative; clear: both; height: 1rem; background: var(--latar); border: 1px solid var(--garis); }
+.gh-batang i { display: block; height: 100%; max-width: 100%; background: var(--beli); transition: width 0.6s ease-in-out; }
+.gh-batang u { position: absolute; top: -0.2rem; bottom: -0.2rem; border-left: 2px solid var(--tinta); }
+.gh-riwayat td:not(:nth-child(3), [colspan]) { white-space: nowrap; }
+
+@media (max-width: 26rem) {
+  .v9-akar { padding: 0.6rem; }
+  .gh-riwayat.gh-riwayat { font-size: 0.75rem; }
+  .gh-riwayat th { font-size: 0.75rem; }
+  .gh-riwayat.gh-riwayat :is(th, td) { padding-right: 0.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-tumpukan li { animation: none; }
+  .gh-batang i { transition: none; }
+}

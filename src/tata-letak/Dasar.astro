@@ -36,6 +36,7 @@ const { judul } = Astro.props as { judul: string };
     }
   }
   main :global(:is(:not(pre) > code, summary)) { overflow-wrap: anywhere; }
+  :global(details details) { margin-left: var(--j2); }
   main :global(.astro-code) { padding: var(--j2); background: var(--permukaan) !important; border: 1px solid var(--garis); font: 0.9375rem/1.6 var(--huruf-kode); }
   main :global(> .astro-code) { max-width: 56rem; }
   main :global(.astro-code code) { font: inherit; }
