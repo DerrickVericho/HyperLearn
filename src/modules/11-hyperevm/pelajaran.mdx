@@ -1,0 +1,827 @@
+---
+judul: HyperEVM
+ringkasan: Dua jenis blok, gas limit yang menentukan muat atau tidak, dan skrip deploy yang aman dijalankan ulang.
+tahap: 3
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import DuaMempool from './visual/DuaMempool';
+import BiayaDeploy from './visual/BiayaDeploy';
+import awal1 from './lab/1-muat-di-blok/awal.sol?raw';
+import tes1 from './lab/1-muat-di-blok/tes.sol?raw';
+import petunjuk1 from './lab/1-muat-di-blok/petunjuk.md?raw';
+import awal2 from './lab/2-pindah-bertahap/awal.sol?raw';
+import tes2 from './lab/2-pindah-bertahap/tes.sol?raw';
+import petunjuk2 from './lab/2-pindah-bertahap/petunjuk.md?raw';
+
+Dua blok HyperEVM berurutan, 27 Desember 2026. Yang satu memakai 895.866 gas, yang lain 522.130 gas. Salah satunya blok besar.
+
+**Tebak dulu: yang mana?**
+
+<details>
+<summary>Cek hasil</summary>
+
+Yang memakai 522.130 gas. "Besar" berarti batasnya besar, bukan isinya banyak.
+
+</details>
+
+Beda antara batas dan isi muncul terus di modul ini. Dari situ datang sebagian besar deploy yang gagal di HyperEVM.
+
+| Bagian | Isi |
+|---|---|
+| 1 sampai 4 | Dua jenis blok, gas limit, dan harga gas. Satu lab |
+| 5 dan 6 | Yang berbeda dari Ethereum, dan jawaban RPC yang menipu |
+| 7 | Memecah pekerjaan yang tidak muat di satu blok. Satu lab |
+| 8 | Skrip deploy yang boleh gagal di tengah, di laptopmu |
+| 9 | Testnet dan verifikasi. Boleh dilewati |
+
+HYPE di sini dipakai untuk membayar gas. Ini bukan saran berdagang.
+
+## 1. Satu rantai, dua irama
+
+Di modul 1 kamu mencari satu blok besar di explorer. Sekarang ambil 62 blok berurutan dengan Python. Skripnya hanya membaca, tanpa pustaka tambahan. Jalankan dari folder mana pun:
+
+```powershell
+python "C:\1. MLDL Project\HyperLearn\src\modules\11-hyperevm\contoh\lihat_blok.py"
+```
+
+Satu kali jalan meminta 63 data ke RPC, dan jatahnya 100 permintaan per menit. Beri jeda semenit sebelum mengulang.
+
+**Tebak dulu:** berapa kali tulisan `BESAR` muncul di 62 baris itu, dan di detik berapa?
+
+<details>
+<summary>Cek hasil</summary>
+
+Potongan rekaman 27 Desember 2026. Angkamu akan berbeda:
+
+```text
+54958942  :59  kecil     295,788 gas  0.1000 gwei
+54958943  :00  kecil     895,866 gas  0.1000 gwei
+54958944  :00  BESAR     522,130 gas  0.1000 gwei
+54958945  :01  kecil     979,488 gas  0.1000 gwei
+```
+
+Satu atau dua kali, selalu di detik `:00`. Jarak antara dua blok besar 61 nomor, jadi dua di antaranya bisa tertangkap di ujung-ujung rekaman.
+
+Di detik `:00` ada dua blok dengan timestamp yang sama: kecil dulu, lalu besar.
+
+Skrip mengenali blok besar dari `gasLimit` di kepala blok, yang tidak ikut dicetak. Gas terpakai tidak bisa membedakannya. Di rekaman lain ada blok besar yang memakai 0 gas.
+
+</details>
+
+<details>
+<summary>Kalau gagal</summary>
+
+- **Hanya mencetak isi galat dari RPC:** permintaannya ditolak, biasanya karena batas per menit. Tunggu semenit.
+- **Tidak ada internet:** pakai rekaman di atas. Bagian lain tidak bergantung pada skrip ini.
+
+</details>
+
+| | Blok kecil | Blok besar |
+|---|---|---|
+| Datang | Tiap 1 detik | Tiap 1 menit |
+| Batas blok | 3.000.000 gas | 30.000.000 gas |
+| Cocok untuk | Transaksi sehari-hari | Deploy kontrak besar |
+
+Pengguna ingin cepat, pembuat kontrak ingin muat. Satu jenis blok harus mengorbankan salah satunya. Docs menyebut kedua batas ini konfigurasi awal yang akan naik, jadi jangan menanamnya di kontrak yang tidak bisa diubah.
+
+## 2. Dua antrean, satu flag per akun
+
+Setiap jenis blok punya **mempool** sendiri, yaitu antrean transaksi yang belum masuk blok. Siapa yang memilih antreannya?
+
+Bukan transaksinya. Pilihan itu ada di **flag akun**: setelan ya atau tidak yang melekat pada alamatmu di HyperCore. Flag diubah dengan aksi HyperCore bernama `evmUserModify`, bukan dengan transaksi EVM. Bawaannya mati, artinya antrean blok kecil.
+
+Urutan deploy lewat blok besar:
+
+1. Nyalakan flag, dan tunggu sampai diterima.
+2. Kirim deploy.
+3. Matikan flag.
+
+Di bawah ini kamu mengirim satu transaksi. Gas limit, yang dijelaskan di bagian 3, untuk sekarang cukup dibaca sebagai ukuran transaksinya.
+
+<DuaMempool client:only="react" />
+
+Setelah tebakanmu terbuka, coba tiga hal ini:
+
+- Flag menyala, lalu geser detik kirimnya. Kapan tunggunya paling lama?
+- Flag mati, gas limit 3.000.000, lalu 3.000.001.
+- Kirim di detik 59 dengan flag mati, lalu dengan flag menyala.
+
+<details>
+<summary>Cek hasil</summary>
+
+- Paling lama 60 detik, kalau dikirim di detik 0. Blok besar detik itu sudah lewat.
+- 3.000.000 masih masuk. Lebih satu gas saja sudah tidak muat.
+- Keduanya masuk di detik 60, tetapi di blok berbeda: 1061 yang kecil, 1062 yang besar.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kemarin transfer Budi masuk dalam satu detik. Hari ini transfer yang sama menunggu 40 detik. Tadi pagi ia deploy kontrak besar. Apa yang diperiksa lebih dulu?', pilihan: [
+    { teks: 'Base fee jaringan', alasan: 'Bisa saja, tetapi ada petunjuk yang lebih kuat: ia baru memakai blok besar.' },
+    { teks: 'Flag blok besar di akunnya', benar: true, alasan: 'Kalau flag masih menyala, semua transaksinya antre untuk blok besar. RPC menjawabnya lewat eth_usingBigBlocks.' },
+    { teks: 'Gas limit transfernya', alasan: 'Gas limit tidak memindahkan transaksi ke antrean lain. Yang memilih antrean hanya flag.' },
+  ] },
+]} />
+
+Satu batas lagi dari mempool. Setiap transaksi membawa **nonce**, nomor urut per alamat mulai dari 0. Nomor 5 tidak bisa berjalan sebelum nomor 4. Mempool HyperEVM hanya menerima 8 nonce berikutnya per alamat, jadi skrip tidak bisa melempar 50 transaksi sekaligus dari satu alamat.
+
+## 3. Muat atau tidak
+
+Tiga angka ini sering tertukar. Contohnya satu deploy asli di mainnet:
+
+| Nama | Artinya | Contoh |
+|---|---|---|
+| **Gas terpakai** | Gas yang benar-benar dihabiskan. Ini yang dibayar | 5.158.902 |
+| **Gas limit** | Gas paling banyak yang boleh dipakai. Ditulis pengirim sebelum transaksi berjalan | 5.201.013 |
+| **Batas blok** | Total gas untuk satu blok | 30.000.000 |
+
+Di kepala blok, batas blok juga bernama `gasLimit`. Di modul ini, "gas limit" selalu milik transaksi.
+
+**Yang dibandingkan dengan batas blok adalah gas limit.** Transaksi harus mendapat tempat sebelum dijalankan, dan saat itu gas terpakainya belum diketahui. Mirip memesan meja: yang dihitung jumlah kursi yang dipesan, bukan tamu yang akhirnya datang.
+
+Siapa yang mengisi gas limit? Biasanya alatmu. `forge script`, yang kamu pakai di bagian 8, memperkirakan gas lalu mengalikannya 130% sebagai cadangan.
+
+### Dari mana gas deploy berasal
+
+Saat deploy, ada dua kode yang berbeda:
+
+- **Initcode**: kode yang dikirim. Isinya constructor, argumennya, dan kode yang akan disimpan. Dijalankan sekali.
+- **Runtime**: kode yang disimpan di alamat kontrak, dan dipanggil orang sesudahnya.
+
+Dalam Python, initcode mirip skrip pemasang dan runtime mirip paket yang terpasang. Bedanya, setiap byte runtime dibayar saat dipasang, dan tidak bisa ditimpa versi baru.
+
+| Bagian | Gas |
+|---|---|
+| Dasar transaksi | 21.000 |
+| Membuat kontrak (CREATE) | 32.000 |
+| Mengirim initcode sebagai calldata | 4 per byte nol, 16 per byte bukan nol |
+| Kata initcode | 2 per **kata**. Satu kata 32 byte, dibulatkan ke atas |
+| Menyimpan runtime | 200 per byte |
+| Menjalankan constructor | Tergantung isinya |
+
+Ada juga batas ukuran yang tidak berhubungan dengan gas: runtime paling besar **24.576 byte**, dan initcode 49.152 byte. Blok besar tidak menaikkannya.
+
+<BiayaDeploy client:only="react" />
+
+Setelah tebakanmu terbuka, geser ukurannya. Cari runtime terbesar yang masih masuk blok kecil, lalu tekan tombol resi deploy asli. Bagian mana yang paling mahal?
+
+<details>
+<summary>Cek hasil</summary>
+
+Dalam model ini, gas limit melewati 3 juta sesudah runtime 10.448 byte. Gas terpakainya baru melewati 3 juta sesudah 13.667 byte. Di antara keduanya ada kontrak yang tampak muat tetapi tidak masuk.
+
+Di resi asli, menyimpan runtime memakan 92% gas. Jadi penghematan terbesar datang dari kontrak yang lebih kecil.
+
+Kalau deploy-mu jatuh di antara dua angka itu, ada tiga jalan:
+
+- **Kecilkan kontraknya.**
+- **Pakai blok besar.**
+- **Kecilkan pengalinya** dengan `--gas-estimate-multiplier`. Kalau terlalu tipis, transaksi bisa kehabisan gas, dan gasnya tetap dibayar.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Deploy lain diperkirakan memakai 2.211.126 gas, dikirim dengan forge script bawaan dan flag mati. Muat di blok kecil?', pilihan: [
+    { teks: 'Tidak, karena setiap deploy butuh blok besar', alasan: 'Deploy adalah transaksi biasa. Yang menentukan hanya gas limit-nya.' },
+    { teks: 'Ya, karena gas limit-nya masih di bawah 3 juta', benar: true, alasan: '130% dari 2.211.126 adalah 2.874.463. Masih di bawah 3 juta.' },
+    { teks: 'Belum bisa dijawab, karena gas terpakainya belum pasti', alasan: 'Blok melihat gas limit, dan angka itu sudah ada sebelum transaksi dikirim.' },
+  ] },
+  { tanya: 'Runtime kontrakmu 26.000 byte. Apa yang membantu?', pilihan: [
+    { teks: 'Memakai blok besar', alasan: 'Yang sepuluh kali lipat batas gasnya. Batas ukuran kode sama di semua blok.' },
+    { teks: 'Menaikkan gas limit', alasan: 'Yang dilanggar ukuran, bukan gas.' },
+    { teks: 'Memecahnya menjadi dua kontrak', benar: true, alasan: 'Setiap kontrak punya jatah 24.576 byte sendiri.' },
+  ] },
+]} />
+
+### Lab 1: hitung sebelum mengirim
+
+Ada tiga sintaks yang mungkin baru. Contohnya sengaja di luar soal:
+
+```solidity
+enum Mode { Idle, Running }
+
+function countByte(bytes calldata data, bytes1 wanted) external pure returns (uint256 found) {
+    for (uint256 i = 0; i < data.length; i++) {
+        if (data[i] == wanted) found++;
+    }
+}
+```
+
+- **`enum`** adalah tipe dengan pilihan yang sudah ditentukan. Nilainya ditulis `Mode.Running`. Di dalamnya hanya angka mulai dari 0, jadi tidak ada nama yang bisa dicetak seperti di `Enum` Python.
+- **`bytes calldata`** adalah deretan byte yang dibaca langsung dari calldata, tanpa disalin.
+- **`data[i]`** bertipe `bytes1`, satu byte. Di Python hasilnya `int`. Di sini kamu boleh membandingkannya dengan `0`, tetapi tidak bisa menjumlahkannya.
+
+Tulis tiga fungsi di `DeployPlanner`:
+
+1. **`deployGas`** menghitung gas terpakai dengan tabel di atas. Runtime lebih dari 24.576 byte ditolak dengan `CodeTooLarge(runtimeSize)`.
+2. **`blockFor`** memilih jenis blok untuk sebuah gas limit. Tepat di batas masih muat. Di atas 30 juta, tolak dengan `DoesNotFit(gasLimit)`.
+3. **`smallTxsNeeded`** menghitung berapa transaksi yang diperlukan untuk memproses banyak item di blok kecil. `fixedGas` adalah biaya tetap yang dibayar setiap transaksi sebelum item pertama. Nol item berarti nol transaksi. Kalau satu item saja tidak muat, tolak dengan `DoesNotFit(fixedGas + gasPerItem)`.
+
+| Contoh | Hasil |
+|---|---|
+| Initcode 320 byte bukan nol, runtime 300 byte, constructor 25.000 gas | 143.140 gas |
+| 24.500 gas per item, biaya tetap 60.000, 240 item | 2 transaksi |
+| Sama, 241 item | 3 transaksi |
+
+Hitung baris pertama di kertas dulu. Setelah hasilnya cocok, baru tulis kodenya.
+
+<Lab client:only="react" id="11-hyperevm:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Sekarang rusak.** Di `deployGas`, kalikan 200 dengan `initcode.length`, bukan `runtimeSize`. **Tebak:** apakah `1a_biaya_tetap` ikut gagal?
+
+<details>
+<summary>Cek hasil</summary>
+
+Tidak. Yang gagal `1b`, `1c`, `1d`, dan `1g`. Initcode di `1a` kosong, jadi 200 kali nol tetap nol. Tes yang masukannya serba nol tidak bisa menangkap pengali yang salah.
+
+Kembalikan kodenya.
+
+</details>
+
+## 4. Berapa bayarnya
+
+Biaya transaksi adalah gas terpakai kali harga per gas. Harganya punya dua bagian:
+
+- **Base fee**: harga wajib yang dihitung protokol dari isi blok sebelumnya.
+- **Priority fee**: tambahan supaya didahulukan di dalam blok. Ini berbeda dari priority fee untuk order HyperCore di modul 2.
+
+Aturan base fee: targetnya setengah batas blok, jadi 1,5 juta gas untuk blok kecil. Blok yang lebih penuh menaikkan harga, yang lebih kosong menurunkannya. Perubahannya paling banyak seperdelapan per blok.
+
+| Base fee 1 gwei, lalu blok memakai | Base fee berikutnya |
+|---|---|
+| 0 gas | 0,875 gwei |
+| 1.500.000 gas | 1 gwei |
+| 3.000.000 gas | 1,125 gwei |
+
+**Tebak dulu:** base fee 0,1 gwei, lalu 10 blok kecil penuh berturut-turut. Kira-kira berapa sesudahnya?
+
+<details>
+<summary>Cek hasil</summary>
+
+Sekitar 0,325 gwei. Kenaikannya bertumpuk, seperti bunga majemuk. Sesudah 20 blok penuh menjadi sekitar 1,05 gwei.
+
+</details>
+
+Di sampel mainnet 27 Desember 2026, blok kecil rata-rata terisi 14,56%, jauh di bawah target. Harganya terus terdorong turun, tetapi tidak pernah di bawah **0,1 gwei**. Rumus dengan lantai 0,1 gwei cocok dengan semua blok di sampel. Ini hasil pengamatan. Docs yang dibaca tidak menyebutnya, dan belum diketahui apakah angkanya bisa berubah.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Base fee sekarang 0,1 gwei, dan blok berikutnya kosong. Berdasarkan sampel tadi, berapa base fee sesudahnya?', pilihan: [
+    { teks: '0,0875 gwei, karena turun seperdelapan', alasan: 'Itu hasil rumus tanpa lantai. Di sampel, harganya tidak pernah turun ke sana.' },
+    { teks: 'Tetap 0,1 gwei, karena tertahan lantai', benar: true, alasan: 'Lantai yang teramati menahannya. Ramalan eth_feeHistory mengabaikan lantai ini, jadi hasilnya bisa terlalu rendah.' },
+    { teks: '0 gwei, karena tidak ada yang memakai blok', alasan: 'Satu blok kosong hanya menurunkan paling banyak seperdelapan, dan ada lantainya.' },
+  ] },
+]} />
+
+Pada 0,1 gwei, transfer 21.000 gas membayar 0,0000021 HYPE. Deploy 5.158.902 gas tadi sekitar 0,00052 HYPE.
+
+Di HyperEVM, base fee dan priority fee sama-sama dibakar. Priority fee tetap berguna: di semua blok sampel, transaksi diurutkan dari priority fee tertinggi.
+
+---
+
+Tempat yang bagus untuk berhenti. Lanjutkan besok kalau perlu.
+
+---
+
+## 5. Yang berbeda dari Ethereum
+
+Kontrak yang ditulis untuk Ethereum sering menyimpan asumsi yang tidak berlaku di sini. Ini yang perlu diperiksa:
+
+| Hal | Di HyperEVM | Akibatnya |
+|---|---|---|
+| Versi EVM | Cancun, tanpa blob (data tambahan untuk rollup) | Pasang `evm_version = "cancun"`, seperti di modul 8 |
+| `block.prevrandao`, di Ethereum angka acak dari validator | 0 lewat `eth_call`, dan nilainya sama di kepala semua blok sampel | Bukan sumber acak |
+| `block.coinbase`, di Ethereum alamat penerima fee | Alamat nol | Mengirim tip ke sana sama dengan membuang HYPE |
+| `block.number` | Naik 61 per menit | Pakai `block.timestamp` untuk durasi |
+| `block.timestamp` | Bisa sama di dua blok berurutan | Selisihnya bisa nol, jadi jangan dipakai sebagai pembagi |
+| `block.gaslimit` | 3 juta atau 30 juta, dan `eth_call` memakai 30 juta | Lolos di `eth_call` belum tentu muat di blok kecil |
+| **Finality**, titik saat blok tidak bisa dibatalkan | Begitu masuk blok, final | Skrip tidak perlu menunggu blok tambahan |
+
+Nilai `prevrandao`, `coinbase`, dan `gaslimit` dibaca dari kepala blok dan `eth_call`. Belum diukur dari dalam transaksi asli.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrak undian dari Ethereum memilih pemenang dengan block.prevrandao. Apa masalahnya di HyperEVM?', pilihan: [
+    { teks: 'Pemenangnya bisa dihitung siapa pun sebelum ikut', benar: true, alasan: 'Nilainya tetap di semua blok sampel. Penyerang ikut hanya saat hitungannya menang.' },
+    { teks: 'Validator bisa menggeser hasilnya sedikit', alasan: 'Itu risiko di Ethereum. Di sini lebih parah, karena nilainya tidak bergerak.' },
+    { teks: 'Opcode itu tidak ada di HyperEVM', alasan: 'Opcode-nya berjalan. Justru itu berbahaya: tidak ada galat yang memberi tahu.' },
+  ] },
+]} />
+
+## 6. RPC yang menjawab lain dari yang ditanya
+
+Di modul 8 kamu tahu RPC resmi tidak menyimpan keadaan lama. Yang berbahaya adalah caranya menjawab.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kamu menjalankan cast call dengan --block seminggu lalu ke RPC resmi. Jawabannya 500, tanpa galat. Apa yang kamu ketahui?', pilihan: [
+    { teks: 'Seminggu lalu nilainya 500', alasan: 'Nomor blok lama diabaikan, dan RPC tidak memberi tahu.' },
+    { teks: 'Sekarang nilainya 500, dan nilai seminggu lalu tidak diketahui', benar: true, alasan: 'RPC menjawab dari blok terbaru. Grafik saldo masa lalu yang dibuat begini menjadi garis datar yang salah.' },
+    { teks: 'Nilainya 500 di kedua waktu, karena tidak ada galat', alasan: 'Tidak ada galat apa pun. Nilai seminggu lalu tetap tidak diketahui.' },
+  ] },
+]} />
+
+Kalau butuh riwayat, simpan event-nya sendiri atau pakai penyedia arsip.
+
+Perangkap lain, semuanya dicek 27 Desember 2026:
+
+| Yang kamu lakukan | Yang terjadi |
+|---|---|
+| Mengirim lebih dari 20 panggilan dalam satu batch | Ditolak dengan satu objek galat, bukan daftar jawaban. Ini hasil pengamatan |
+| `eth_getLogs` dengan rentang panjang | Docs menjanjikan 50 blok. RPC menerima 61 dan menolak 1.101. Pegang 50 |
+| `eth_gasPrice` | Harga untuk blok **kecil**. Untuk blok besar, `eth_bigBlockGasPrice` |
+| Menjumlahkan semua transfer dari blok biasa | **Transaksi sistem**, yang dibuat protokol tanpa tanda tangan pengguna, tidak ada di sana. Ambil dengan `eth_getSystemTxsByBlockNumber` |
+
+Baris pertama adalah alasan `lihat_blok.py` memecah permintaannya per 20, dan memeriksa apakah jawabannya `dict`.
+
+## 7. Pekerjaan yang tidak muat di satu blok
+
+Kontrak lama menyimpan poin 200 anggota. Kontrak baru harus menyalin semuanya, dengan sekitar 27.000 gas per anggota.
+
+**Tebak dulu:** muat dalam satu blok kecil?
+
+<details>
+<summary>Cek hasil</summary>
+
+Tidak. 200 × 27.000 = 5,4 juta gas.
+
+Blok besar bisa menampungnya, tetapi hanya menunda masalah. Dengan 2.000 anggota, blok besar pun tidak cukup.
+
+</details>
+
+Di modul 9, loop di atas daftar yang bisa tumbuh adalah pintu yang suatu hari macet permanen. Jalan keluarnya, pecah pekerjaan menjadi beberapa transaksi:
+
+1. Baca dari storage sampai mana pekerjaan terakhir.
+2. Kerjakan sebanyak yang muat.
+3. Simpan kemajuannya sebelum gas habis.
+
+Transaksi bersifat **atomik**: berhasil semua atau batal semua. Kalau gas habis di anggota ke-90, 89 anggota sebelumnya ikut batal. Jadi kontrak harus berhenti sendiri, dan untuk itu ada `gasleft()`:
+
+```solidity
+uint256 public total;
+
+function countUp() external returns (uint256 steps) {
+    while (gasleft() > 50_000) {
+        steps++;
+    }
+    total += steps;
+}
+```
+
+- **`gasleft()`** adalah gas transaksi yang masih tersisa saat baris itu dijalankan.
+- **`while`** bekerja seperti di Python, dengan tanda kurung.
+
+**Tebak:** mengapa loop-nya berhenti di 50.000, bukan di 0?
+
+<details>
+<summary>Cek hasil</summary>
+
+Baris `total += steps` masih harus menulis storage. Tanpa sisa gas, penulisan itu gagal dan semua langkahnya batal.
+
+Python tidak punya padanan yang pas. Di sana, program yang dihentikan tetap meninggalkan file yang sudah ditulis.
+
+</details>
+
+### Lab 2: pindah bertahap
+
+Versi awal `migrate` memindahkan semua anggota sekaligus. Ubah supaya:
+
+1. Ia memindahkan paling banyak `maxItems` anggota mulai dari `next`, lalu memperbarui `next` dan `totalPoints`.
+2. Ia berhenti di ujung daftar. `maxItems` boleh sebesar apa pun, sampai `type(uint256).max`. Setelah semua pindah, panggilan berikutnya ditolak dengan `AlreadyDone`.
+3. Ia berhenti sebelum gas habis dan menyimpan kemajuannya. Dengan gas 300.000 ke atas, minimal satu anggota pindah.
+4. Kalau satu anggota pun tidak bisa pindah, ia menolak dengan `NotEnoughGas`.
+
+Event `Migrated(from, to)` sudah disediakan di kontraknya. Penulisan sesudah loop memakai sekitar 47.000 gas di panggilan pertama.
+
+`migrate` tidak punya pemeriksaan pemilik. Siapa pun boleh melanjutkannya, karena pemanggil hanya memilih jumlah, bukan isinya.
+
+Tes aturan 2 dan 3 menampilkan "Selesaikan aturan 1 dulu." sampai aturan 1 benar.
+
+<Lab client:only="react" id="11-hyperevm:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Sekarang rusak.** Ubah cadangan gasmu menjadi 60.000, lalu 500.000. **Tebak:** mana yang gagal, dan mengapa?
+
+<details>
+<summary>Cek hasil</summary>
+
+Keduanya, kalau loop-mu menyimpan catatan sekali di akhir.
+
+- **60.000** terlalu tipis. Satu anggota lagi dan penulisan penutup butuh sekitar 74.000 gas, jadi transaksinya kehabisan gas dan semua kemajuannya batal. Tes `3a` dan `3d` menangkapnya.
+- **500.000** terlalu tebal. Panggilan dengan gas 300.000 tidak memindahkan siapa pun. Tes `3b` dan `3c` menangkapnya.
+
+Kembalikan cadanganmu.
+
+</details>
+
+---
+
+Tempat yang bagus untuk berhenti. Bagian 8 dikerjakan di laptopmu, dan paling enak dikerjakan sekali duduk.
+
+---
+
+## 8. Skrip deploy yang boleh gagal di tengah
+
+Klubmu meluncurkan `ClubPoints`: deploy kontraknya, masukkan 300 anggota, lalu buka. Skripnya sudah ada, tetapi hanya berjalan di rantai tanpa batas gas. Kamu akan mengubah satu file, `script/Launch.s.sol`.
+
+### Siapkan folder
+
+Buka PowerShell. Ini **jendela pertama**, untuk semua perintah kecuali anvil. Jalankan blok ini sekali saja:
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3 | Out-Null
+Copy-Item -Recurse "C:\1. MLDL Project\HyperLearn\src\modules\11-hyperevm\proyek" C:\web3\clubpoints
+Set-Location C:\web3\clubpoints
+```
+
+`.gitignore` di dalamnya mengabaikan folder `cache`, karena Foundry bisa menyimpan URL RPC di sana, dan URL itu kadang memuat API key.
+
+Lalu pasang forge-std, seperti di modul 8:
+
+```powershell
+git init
+git add .
+git commit -m "Start ClubPoints project"
+forge install foundry-rs/forge-std@v1.18.0
+git add .
+git commit -m "Add forge-std"
+```
+
+<details>
+<summary>Tidak ada internet?</summary>
+
+Ganti `forge install` dengan salinan dari proyek modul 8:
+
+```powershell
+New-Item -ItemType Directory -Force lib | Out-Null
+Copy-Item -Recurse C:\web3\hypejar\lib\forge-std lib\forge-std
+```
+
+</details>
+
+```powershell
+forge test
+```
+
+Keenam tes gagal dengan pesan yang sama: `alamat harus berasal dari CREATE2 dengan SALT dan owner`. Itu tugasmu nanti.
+
+### Buat dompet latihan
+
+Skrip butuh kunci untuk menandatangani transaksi. Jangan menaruhnya di `.env`. File itu teks biasa, mudah ikut ter-commit, dan tetap ada di riwayat Git setelah dihapus.
+
+Pakai **keystore**: file berisi kunci yang dienkripsi dengan password. Kuncinya tidak pernah tampil di layar.
+
+```powershell
+cast wallet new latihan
+```
+
+Isi password baru. Saat diketik, password tidak terlihat. Perintahnya menampilkan alamat dompetmu. Simpan ke variabel, dengan alamatmu sendiri:
+
+```powershell
+$alamat = "0x..."
+```
+
+Variabel ini hilang kalau jendelanya ditutup. Untuk melihat alamatnya lagi, jalankan `cast wallet address --account latihan`.
+
+Dompet ini hanya untuk latihan. Jangan mengirim dana sungguhan ke sana, dan jangan mengimpor dompet yang pernah menyimpan dana.
+
+### Nyalakan rantai tiruan
+
+Buka **jendela PowerShell kedua**, dan biarkan terbuka:
+
+```powershell
+anvil --hardfork cancun --gas-limit 3000000 --base-fee 100000000
+```
+
+`--gas-limit 3000000` menirukan batas blok kecil, dan `--base-fee` menirukan 0,1 gwei. Anvil tidak meniru blok besar, flag akun, atau batas 8 nonce.
+
+Kembali ke **jendela pertama**. Isi dompetmu dengan 100 HYPE tiruan:
+
+```powershell
+cast rpc anvil_setBalance $alamat 0x56bc75e2d63100000 --rpc-url anvil
+```
+
+Jawabannya `null`, dan itu berarti berhasil. `anvil` di akhir adalah alias di `foundry.toml` untuk alamat rantai tiruanmu.
+
+### Jalankan skrip awal
+
+Buka `script/Launch.s.sol`. `forge script` menjalankannya dalam tiga langkah:
+
+1. Menjalankan `run()` di laptopmu, dan mencatat transaksi di antara `vm.startBroadcast` dan `vm.stopBroadcast`.
+2. Menyimulasikan setiap transaksi.
+3. Kalau ada `--broadcast`, mengirimnya ke jaringan. Inilah arti **broadcast**.
+
+`--slow` menunggu satu transaksi masuk blok sebelum mengirim yang berikutnya. `--account latihan` memakai keystore tadi dan menanyakan password-nya. Di dalam skrip, `msg.sender` adalah alamat dompet itu.
+
+**Tebak dulu:** skrip awal memasukkan 300 anggota dalam satu transaksi. Berapa transaksi yang sempat terkirim?
+
+```powershell
+forge script script/Launch.s.sol --rpc-url anvil --account latihan --broadcast --slow
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Nol. Jejaknya memuat `[3000000] ClubPoints::add` dan `OutOfGas`, lalu ditutup dengan:
+
+```text
+Error: script failed: EvmError: Revert
+```
+
+Skrip berhenti di simulasi, sebelum mengirim apa pun. Pastikan sendiri:
+
+```powershell
+cast nonce $alamat --rpc-url anvil
+```
+
+Hasilnya `0`. Di rantai dengan batas 30 juta, panggilan `add` yang sama berhasil dengan 6.996.235 gas.
+
+</details>
+
+<details>
+<summary>Kalau gagal dengan pesan lain</summary>
+
+- **Tidak bisa terhubung:** anvil di jendela kedua belum menyala.
+- **Dana kurang:** `anvil_setBalance` belum dijalankan. Anvil yang dimatikan melupakan semuanya, jadi ulangi setiap kali ia dinyalakan lagi. Kalau sesudahnya muncul `unfinished operations`, tambahkan `--start-fresh`.
+- **Akun `latihan` tidak ditemukan:** ganti `--account latihan` dengan `--keystore "$env:USERPROFILE\.foundry\keystores\latihan"`.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Skrip lain mengirim 6 transaksi, dan berhenti setelah 2 yang pertama masuk blok. Bagaimana keadaan kontraknya?', pilihan: [
+    { teks: 'Kembali seperti semula', alasan: 'Yang atomik satu transaksi, bukan satu skrip.' },
+    { teks: 'Rusak, dan harus di-deploy ulang dari awal', alasan: 'Tidak harus. Skrip yang membaca keadaan bisa melanjutkan dari transaksi ketiga.' },
+    { teks: 'Dua transaksi pertama tetap berlaku', benar: true, alasan: 'Keduanya sudah masuk blok dan final. Sisanya belum pernah terjadi.' },
+  ] },
+]} />
+
+### Alamat yang diketahui sebelum deploy
+
+Supaya bisa melanjutkan, skrip harus tahu apakah kontraknya sudah ada. `new ClubPoints(owner)` biasa memberi alamat yang bergantung pada nonce, jadi setiap jalan menghasilkan alamat baru.
+
+**CREATE2** menghitung alamat dari tiga hal: siapa yang men-deploy, **salt** (nilai 32 byte pilihanmu), dan hash initcode. Ketiganya sama, alamatnya sama.
+
+Ini sintaksnya untuk kontrak lain bernama `Jar`:
+
+```solidity
+bytes32 salt = "jar-v1";
+bytes memory initCode = abi.encodePacked(type(Jar).creationCode, abi.encode(owner));
+address predicted = vm.computeCreate2Address(salt, keccak256(initCode));
+
+Jar jar = new Jar{salt: salt}(owner);
+```
+
+- **`type(Jar).creationCode`** adalah initcode `Jar` tanpa argumen constructor.
+- **`abi.encodePacked`** menyambung byte apa adanya. Di sini ia menempelkan argumen di belakang kode.
+- **`vm.computeCreate2Address`** menghitung alamatnya tanpa men-deploy.
+- **`new Jar{salt: salt}(owner)`** men-deploy dengan CREATE2. Kurung kurawal berisi opsi deploy, kurung biasa berisi argumen constructor.
+
+Di skrip, Foundry mengirim `new` ber-salt lewat kontrak perantara, yaitu pabrik CREATE2. Akibatnya, `msg.sender` di dalam constructor adalah pabrik itu, bukan kamu. Karena itu `ClubPoints` menerima pemilik sebagai argumen.
+
+### Tugasmu
+
+Ubah `run()` supaya memenuhi empat aturan:
+
+1. Alamat kontraknya berasal dari CREATE2 dengan `SALT` dan `owner`. Deploy hanya kalau belum ada kode di alamat itu, yaitu `alamat.code.length` nol seperti di modul 7.
+2. Anggota dimasukkan per kelompok, dan setiap transaksi muat di blok kecil.
+3. Skrip melanjutkan dari `club.count()`, bukan dari nol.
+4. Kalau semuanya sudah selesai, skrip tidak mengirim apa pun.
+
+`open` meminta jumlah anggota yang seharusnya, jadi isi dengan `Members.TOTAL`. Kalau kamu mengisinya dengan `club.count()`, pemeriksaannya selalu lolos dan tidak menjaga apa pun.
+
+`Members.slice(start, end)` memberi anggota dari `start` sampai sebelum `end`, seperti `list[start:end]`. Bedanya dengan Python, jangan mengandalkannya untuk memotong `end` yang melewati `Members.TOTAL`. Batasi sendiri.
+
+Mulai dengan **100 anggota per kelompok**. Ukuran itu akan kamu uji. Ulangi sampai keenam tes lulus:
+
+```powershell
+forge test
+```
+
+<details>
+<summary>Kalau tesnya gagal</summary>
+
+| Pesan | Yang biasanya salah |
+|---|---|
+| `alamat harus berasal dari CREATE2...` | `new` tanpa salt, atau `owner` tidak ikut di alamat hitungan |
+| `EvmError: Revert` tanpa sebab lain | Skrip men-deploy lagi ke alamat yang sudah berisi kontrak. Periksa alamat hitunganmu (`owner` ikut?) dan pemeriksaan `.code.length` |
+| `NotOwner` | Pemiliknya diisi alamat lain, atau panggilannya di luar `vm.startBroadcast`. Pakai `msg.sender` dari `run()` |
+| `WrongStart` | Kelompok pertama selalu mulai dari 0 |
+| `WrongCount` | Anggota belum masuk semua saat `open` dipanggil, atau ujung kelompok melewati 300 |
+| `AlreadyOpen` | `open` dipanggil tanpa memeriksa `isOpen` |
+
+</details>
+
+### Tes hijau, lalu ditolak
+
+Kelompok 100 memakai sekitar 2,36 juta gas, dan semua tesmu hijau. **Tebak dulu: apakah broadcast-nya berhasil?**
+
+```powershell
+forge script script/Launch.s.sol --rpc-url anvil --account latihan --broadcast --slow
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Gagal setelah kontraknya di-deploy:
+
+```text
+intrinsic gas too high -- tx.gas_limit > env.block.gas_limit
+```
+
+Gas limit untuk kelompok pertama sekitar 3,27 juta, yaitu 130% dari perkiraannya. Angkanya tersimpan sebagai hex di kolom `gas` pada `broadcast\Launch.s.sol\31337\run-latest.json`. Ini pelajaran bagian 3, sekarang di skripmu sendiri.
+
+**Tes hijau tidak membuktikan skripnya muat di blok.** Skrip yang memasukkan 300 anggota sekaligus pun lulus keenam tes. Tes memeriksa logika, dan hanya rantai dengan batas blok yang benar yang memeriksa ukuran.
+
+</details>
+
+Kecilkan kelompoknya. Sebelum mencoba, hitung berapa gas terpakai paling banyak supaya 130%-nya masih di bawah 3 juta.
+
+Broadcast tadi belum selesai, jadi Foundry menolak memulai yang baru. Tambahkan `--start-fresh`, yang menghitung ulang dari keadaan rantai sekarang:
+
+```powershell
+forge script script/Launch.s.sol --rpc-url anvil --account latihan --broadcast --slow --start-fresh
+```
+
+Jangan memakai `--resume` di sini. Ia mengirim ulang transaksi lama yang sama, dengan gas limit yang sama.
+
+Kalau berhasil, salin alamat kontrak di bawah tulisan `== Return ==`, lalu periksa:
+
+```powershell
+$club = "0x..."
+cast call $club "count()(uint256)" --rpc-url anvil
+cast call $club "isOpen()(bool)" --rpc-url anvil
+cast nonce $alamat --rpc-url anvil
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+`count` 300 dan `isOpen` true.
+
+Dengan 75 anggota per kelompok, gas limit terbesarnya sekitar 2,61 juta. Di rantai yang masih kosong, seluruh peluncuran mengirim 6 transaksi: satu deploy, empat `add`, dan satu `open`. Di rantaimu deploy-nya sudah masuk pada percobaan sebelumnya, jadi yang dikirim lagi hanya lima. Nonce akhirnya tetap 6.
+
+Ukuran kelompokmu boleh berbeda, asalkan setiap transaksinya muat.
+
+</details>
+
+### Jalankan sekali lagi
+
+**Tebak: berapa nonce-nya sesudah ini?**
+
+```powershell
+forge script script/Launch.s.sol --rpc-url anvil --account latihan --broadcast --slow
+```
+
+```powershell
+cast nonce $alamat --rpc-url anvil
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Tidak berubah. Skrip membaca keadaan rantai, dan tidak menemukan pekerjaan tersisa. Sifat ini disebut idempotent, seperti endpoint `PUT` yang aman dipanggil dua kali.
+
+</details>
+
+<details>
+<summary>Bandingkan dengan satu jawaban. Buka setelah punyamu berhasil</summary>
+
+```solidity
+contract Launch is Script {
+    bytes32 public constant SALT = "club-points-v1";
+    uint256 internal constant BATCH = 75;
+
+    function run() external returns (ClubPoints club) {
+        address owner = msg.sender;
+        bytes32 initCodeHash = keccak256(abi.encodePacked(type(ClubPoints).creationCode, abi.encode(owner)));
+        club = ClubPoints(vm.computeCreate2Address(SALT, initCodeHash));
+
+        vm.startBroadcast(msg.sender);
+        if (address(club).code.length == 0) new ClubPoints{salt: SALT}(owner);
+        for (uint256 start = club.count(); start < Members.TOTAL; start = club.count()) {
+            uint256 end = start + BATCH;
+            if (end > Members.TOTAL) end = Members.TOTAL;
+            (address[] memory members, uint256[] memory amounts) = Members.slice(start, end);
+            club.add(start, members, amounts);
+        }
+        if (!club.isOpen()) club.open(Members.TOTAL);
+        vm.stopBroadcast();
+    }
+}
+```
+
+Setiap langkah bertanya dulu ke rantai: kontraknya sudah ada? Sudah sampai anggota berapa? Sudah dibuka?
+
+</details>
+
+### Mengapa kontraknya ikut menjaga
+
+`open` meminta jumlah anggota yang diharapkan, padahal skripmu sudah menghitungnya. Alasannya sebuah kecelakaan di percobaan anvil, tanpa `--slow` dan dengan `open()` tanpa argumen:
+
+1. Kelompok 100 ditolak, tetapi `open()` dengan nonce 4 sudah terkirim. Ia menunggu di mempool.
+2. Skrip diperbaiki dan dijalankan lagi. Nonce 1 sampai 3 terisi.
+3. Giliran nonce 4 tiba, dan `open()` yang lama ikut masuk.
+
+Kontraknya terbuka permanen dengan 225 dari 300 anggota.
+
+`--slow` mencegah antrean seperti itu, dan `open(expectedCount)` tetap melindungi kalau orang lain lupa memakainya. Mempool HyperEVM juga menampung nonce berikutnya, jadi kejadian serupa masuk akal di sana, tetapi belum diuji.
+
+Simpan pekerjaanmu, lalu hentikan anvil dengan `Ctrl+C` di jendela kedua:
+
+```powershell
+git add .
+git commit -m "Make launch script resumable"
+```
+
+## 9. Opsional: testnet dan verifikasi
+
+**Bagian ini belum dibuktikan.** Langkahnya disusun dari docs, tanpa transaksi testnet sungguhan. Lewati saja kalau kamu mau. Modulnya tetap selesai.
+
+**1. Buat dompet baru yang hanya untuk testnet.** Jangan memakai dompet yang pernah menyimpan dana.
+
+```powershell
+cast wallet new hyperevm-testnet
+```
+
+Untuk melihat alamatnya lagi, yang diminta faucet:
+
+```powershell
+cast wallet address --account hyperevm-testnet
+```
+
+**2. Cari HYPE testnet.** Faucet, situs yang membagikan token uji, tersedia dari Chainstack dan Quicknode. Syaratnya bisa berubah. Faucet resmi mensyaratkan alamat yang pernah deposit di mainnet, dan latihan ini bukan alasan untuk deposit. Kalau sebuah situs meminta private key atau seed phrase, tutup halamannya.
+
+**3. Jalankan skrip yang sama.** `ClubPoints` kecil, jadi blok kecil cukup:
+
+```powershell
+forge script script/Launch.s.sol --rpc-url hyperevm_testnet --account hyperevm-testnet --broadcast --slow
+```
+
+Peringatan bahwa EIP-3855 tidak didukung boleh diabaikan. `PUSH0` berjalan di sana.
+
+**4. Verifikasi.** Artinya membuktikan bahwa source-mu cocok dengan bytecode di rantai, supaya orang lain bisa membacanya. Ganti `0x...` dengan alamat kontrakmu:
+
+```powershell
+forge verify-contract 0x... src/ClubPoints.sol:ClubPoints --verifier sourcify --chain 998 --watch
+```
+
+**Kalau butuh blok besar.** Python SDK punya `exchange.use_big_blocks(True)`. Contohnya ada di [repo SDK](https://github.com/hyperliquid-dex/hyperliquid-python-sdk/blob/master/examples/basic_evm_use_big_blocks.py), dan butuh `example_utils.py` serta `config.json` dari folder yang sama.
+
+- Di `config.json`, isi `keystore_path` dengan lokasi file `.foundry\keystores\hyperevm-testnet` di folder penggunamu, dan kosongkan `secret_key`.
+- Akunnya harus sudah menjadi pengguna HyperCore testnet, yaitu pernah menerima aset di sana.
+- Pastikan skripnya memakai URL testnet.
+- Contoh itu menyalakan flag lalu **langsung mematikannya**. Pisahkan menjadi dua skrip: jalankan yang berisi `True`, deploy kontrakmu, lalu jalankan yang berisi `False`.
+
+Sesudahnya, pastikan flag-nya mati:
+
+```powershell
+cast rpc eth_usingBigBlocks 0x... --rpc-url hyperevm_testnet
+```
+
+## Tiga hal yang perlu diingat
+
+- Blok melihat gas limit, bukan gas terpakai.
+- Blok besar dipilih lewat flag akun, dan flag itu tetap menyala sampai kamu mematikannya.
+- Skrip tidak atomik. Simpan kemajuan di rantai, dan baca lagi sebelum setiap langkah.
+
+Modul berikutnya membaca data HyperCore langsung dari kontrakmu.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="11-hyperevm:1" tanya="Mengapa HyperEVM punya dua jenis blok, dan bagaimana kamu memilihnya?" poin={[
+  'Kecepatan dan ukuran dipisah: 3 juta gas tiap detik, 30 juta gas tiap menit.',
+  'Dipilih lewat flag di akun, dengan aksi HyperCore. Bukan parameter transaksi.',
+  'Flag harus dimatikan lagi, kalau tidak transfer kecil ikut menunggu.',
+]} />
+
+<Wawancara client:only="react" id="11-hyperevm:2" tanya="Deploy gagal, padahal perkiraan gasnya di bawah 3 juta. Apa yang kamu periksa?" poin={[
+  'Gas limit sesudah pengali, bukan gas terpakai.',
+  'Ukuran runtime dan initcode, yang punya batas sendiri.',
+  'Flag akun dan saldo.',
+]} />
+
+<Wawancara client:only="react" id="11-hyperevm:3" tanya="Kontrakmu harus memindahkan data 100.000 pengguna. Bagaimana rancangannya?" poin={[
+  'Kemajuan disimpan di storage, dan jumlah per panggilan dibatasi.',
+  'Berhenti sebelum gas habis, bisa dilanjutkan, dan menolak setelah selesai.',
+  'Alternatif: setiap pengguna menarik datanya sendiri.',
+]} />
+
+<Wawancara client:only="react" id="11-hyperevm:4" tanya="Skrip deploy berhenti di tengah. Bagaimana kamu memastikan jalan ulangnya aman?" poin={[
+  'Transaksi dalam satu skrip tidak atomik. Yang sudah masuk tetap berlaku.',
+  'Alamat CREATE2, dan baca keadaan sebelum setiap langkah.',
+  '--slow supaya tidak ada transaksi yang tertinggal di mempool.',
+  'Penjaga di kontrak. Ceritakan open() yang masuk terlambat.',
+]} />
+
+<Wawancara client:only="react" id="11-hyperevm:5" tanya="Apa yang kamu ubah saat memindahkan kontrak dari Ethereum ke HyperEVM?" poin={[
+  'evm_version Cancun, tanpa blob.',
+  'Tidak memakai prevrandao dan coinbase. Durasi memakai timestamp.',
+  'Uji dengan batas blok 3 juta.',
+  'RPC resmi tidak punya state lama.',
+]} />
+
+<Wawancara client:only="react" id="11-hyperevm:6" tanya="Di mana kamu menyimpan kunci deployer?" poin={[
+  'Keystore terenkripsi, bukan .env.',
+  'Dompet khusus dengan dana secukupnya.',
+  'Kepemilikan kontrak penting dipindah ke multisig, yaitu wallet yang butuh persetujuan beberapa orang.',
+]} />

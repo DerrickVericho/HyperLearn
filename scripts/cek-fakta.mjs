@@ -25,13 +25,19 @@ for (const m of readdirSync('src/modules')) {
   }
 }
 
-await Promise.all([...sumber].map(async ([url, m]) => {
-  try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-    if (r.status === 404 || r.status === 410) salah.push(`${m}: sumber hilang (${r.status}): ${url}`);
-  } catch (e) {
-    // Jaringan mati bukan kesalahan materi, jadi hanya peringatan.
-    console.warn(`peringatan, tidak bisa dibuka: ${url} (${e.message})`);
+// Dibuka 12 sekaligus. Kalau semuanya sekaligus, banyak yang gagal tersambung dan tautan mati bisa terlewat.
+const antrean = [...sumber];
+await Promise.all(Array.from({ length: 12 }, async () => {
+  for (let s; (s = antrean.pop()); ) {
+    const [url, m] = s;
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      if (r.status === 404 || r.status === 410) salah.push(`${m}: sumber hilang (${r.status}): ${url}`);
+      await r.body?.cancel();
+    } catch (e) {
+      // Jaringan mati bukan kesalahan materi, jadi hanya peringatan.
+      console.warn(`peringatan, tidak bisa dibuka: ${url} (${e.message})`);
+    }
   }
 }));
 

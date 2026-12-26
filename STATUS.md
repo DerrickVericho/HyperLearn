@@ -20,7 +20,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 8 | Pindah ke Foundry | 3 | siap-dicoba |
 | 9 | Keamanan | 3 | siap-dicoba |
 | 10 | DeFi umum | 3 | siap-dicoba |
-| 11 | HyperEVM | 4 | dibuat |
+| 11 | HyperEVM | 4 | siap-dicoba |
 | 12 | Baca HyperCore | 4 | siap-dicoba |
 | 13 | Tulis ke HyperCore | 4 | brief |
 | 14 | API dan bot | 4 | antre |
@@ -48,9 +48,9 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 ## Titik lanjut (2026-12-26)
 
 - **Berhenti sesudah modul 12** (permintaan pengguna, 2026-12-27). Jangan mulai modul 13 sebelum diminta.
-- **Modul 11:** sedang diuji pemula.
+- **Modul 11:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: langkah testnet (ditandai opsional), `forge install`, browser selain Edge, dan pembaca layar.
 - **Modul 12:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: `forge install`, browser selain Edge, dan pembaca layar.
-- **Modul 13:** risetnya sudah selesai dan belum ditinjau lead. Drafnya dilanjutkan dari `src/modules/13-tulis-ke-hypercore/brief.md`.
+- **Modul 13:** risetnya sudah selesai dan belum ditinjau lead. Brief, dua draf lab, dan draf tes fork sudah ada di `src/modules/13-tulis-ke-hypercore/`. Langkah berikutnya: lead meninjau `brief.md`. Tiga tautan developers.circle.com tidak bisa dibuka dari komputer ini pada 2026-12-27, jadi periksa lagi.
 - **Modul 1:** siap dicoba. Temuan penguji sudah diperbaiki. Modul 13 nanti memuat bagian singkat CCTP.
 - **Modul 5:** siap dicoba. Satu temuan kecil dibiarkan: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
 - **Modul 6:** siap dicoba. Temuan penguji sudah diperbaiki.

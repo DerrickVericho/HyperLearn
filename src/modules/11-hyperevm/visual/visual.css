@@ -1,0 +1,80 @@
+/* Visual modul 11. */
+.v11-akar { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.4; }
+/* Kelas ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman. */
+.v11-akar.v11-akar :is(p, h3, table) { max-width: none; margin: 0; }
+/* nth-child, supaya jaraknya menang atas reset margin di atas. */
+.v11-akar.v11-akar > :nth-child(n + 2) { margin-top: var(--j2); }
+.v11-akar h3 { font-size: 1rem; }
+.v11-akar small { font-size: 0.875rem; color: var(--tinta-pudar); }
+
+.v11-atur { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.v11-atur label { font: 600 1rem/1.35 var(--huruf-judul); }
+.v11-atur input[type='range'] { width: 100%; min-height: 2.75rem; margin: 0; accent-color: var(--tinta); }
+.v11-atur input[type='number'] { width: 12rem; max-width: 100%; min-height: 2.75rem; padding: 0.3rem 0.5rem; font: 1rem var(--huruf-kode); color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); }
+.v11-akar .v11-cek { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
+.v11-cek input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+.v11-akar .v11-galat { color: var(--jual); }
+.v11-cepat { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.v11-akar button { min-height: 2.75rem; min-width: 3.5rem; padding: 0.3rem 0.7rem; font-size: 1rem; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); cursor: pointer; touch-action: manipulation; }
+.v11-akar button[aria-pressed='true'] { color: var(--permukaan); background: var(--tinta); font-weight: 700; text-decoration: underline; }
+.v11-akar button[aria-disabled='true'] { color: var(--tinta-pudar); border: 1px dashed var(--tinta-pudar); cursor: not-allowed; }
+.v11-akar button.v11-kirim { font-weight: 700; border-width: 2px; }
+
+.v11-akar fieldset.v11-tebak { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; min-width: 0; margin-inline: 0; padding: 0.5rem 0.75rem; background: var(--latar); border: 0; border-left: 4px solid var(--sorot); }
+/* legend tidak ikut flex, jadi diapungkan supaya tetap di dalam kotak. */
+.v11-tebak legend { float: left; width: 100%; padding: 0; font: 600 1rem/1.35 var(--huruf-judul); }
+.v11-tebak label { display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; cursor: pointer; }
+.v11-tebak input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+
+:is(.v11-kabar, .v11-hasil) p { padding-left: 0.6rem; border-left: 4px solid var(--beli); }
+.v11-akar.v11-akar > :is(.v11-kabar, .v11-hasil):empty { margin: 0; }
+
+/* Jalur mempool: kolom waktu, blok kecil, blok besar. Waktu berjalan ke bawah. */
+.v11-jalur { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr) minmax(0, 1fr); gap: 0.35rem 0.5rem; font: 0.875rem/1.3 var(--huruf-judul); }
+.v11-akar .v11-jalur h3 small { display: block; font-weight: 400; }
+.v11-antre { display: flex; flex-direction: column; gap: 0.25rem; min-height: 4.25rem; padding: 0.4rem; background: var(--latar); border-bottom: 3px solid var(--tinta); }
+.v11-antre em { color: var(--tinta-pudar); }
+.v11-waktu { grid-column: 1; display: flex; flex-direction: column; justify-content: center; }
+.v11-waktu b { font-size: 1rem; }
+.v11-blok { display: flex; flex-direction: column; justify-content: center; gap: 0.15rem; min-height: 3.75rem; padding: 0.3rem 0.4rem; }
+.v11-kecil { grid-column: 2; border: 1px solid var(--tinta); }
+.v11-besar { grid-column: 3; border: 5px double var(--tinta); }
+.v11-lewat { border-style: dashed; color: var(--tinta-pudar); }
+.v11-akar.v11-akar .v11-lompat { grid-column: 1 / -1; color: var(--tinta-pudar); }
+.v11-tx { position: relative; align-self: flex-start; max-width: 100%; padding: 0.15rem 0.35rem; background: var(--sorot); border: 2px solid var(--tinta); color: var(--tinta); }
+.v11-tx-gagal { background: var(--permukaan); border: 2px dashed var(--jual); color: var(--jual); }
+
+/* Batang gas. Huruf ada di luar batang supaya bagian yang tipis tetap terbaca di tabel. */
+.v11-batang b { font-family: var(--huruf-kode); }
+.v11-batang div { position: relative; display: flex; height: 1.75rem; margin-top: 0.35rem; background: var(--latar); border: 1px solid var(--garis); }
+.v11-batang i { height: 100%; transition: width 0.3s ease-in-out; }
+.v11-batang u { position: absolute; top: -0.3rem; bottom: -0.3rem; border-left: 3px dashed var(--jual); }
+
+/* Tiap bagian dibedakan dengan pola, bukan hanya warna. */
+.v11-b-dasar { background: var(--tinta); }
+.v11-b-create { background: repeating-linear-gradient(90deg, var(--tinta) 0 2px, var(--permukaan) 2px 5px); }
+.v11-b-calldata { background: repeating-linear-gradient(45deg, var(--jual) 0 4px, var(--permukaan) 4px 8px); }
+.v11-b-kata { background: repeating-linear-gradient(0deg, var(--tinta) 0 2px, var(--sorot) 2px 5px); }
+.v11-b-simpan { background: radial-gradient(var(--permukaan) 1.5px, transparent 2px) 0 0 / 8px 8px, var(--beli); }
+.v11-b-konstruktor { background: var(--sorot); }
+.v11-b-limit { background: repeating-linear-gradient(-45deg, var(--tinta) 0 4px, var(--tinta-pudar) 4px 8px); }
+
+.v11-rincian { width: 100%; border-collapse: collapse; font: 0.9375rem/1.3 var(--huruf-judul); }
+.v11-rincian caption { text-align: left; font-weight: 600; font-size: 1rem; }
+.v11-akar .v11-rincian :is(th, td) { padding: 0.3rem 0.25rem; border: 0; border-bottom: 1px solid var(--garis); background: none; font-weight: 400; text-align: right; }
+.v11-akar .v11-rincian thead th { font-weight: 600; }
+.v11-akar .v11-rincian tr > :first-child { text-align: left; }
+.v11-rincian td { font-family: var(--huruf-kode); white-space: nowrap; }
+.v11-rincian i { display: inline-block; width: 1rem; height: 1rem; margin-right: 0.4rem; vertical-align: -0.15rem; border: 1px solid var(--tinta); }
+
+.v11-sederhana { padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+
+@media (max-width: 26rem) {
+  .v11-akar { padding: 0.6rem; }
+  .v11-jalur { grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 1fr); column-gap: 0.25rem; }
+  .v11-akar .v11-antre, .v11-akar .v11-blok { padding-inline: 0.2rem; }
+  .v11-akar .v11-tx { padding-inline: 0.15rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v11-batang i { transition: none; }
+}
