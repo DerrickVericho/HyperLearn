@@ -55,10 +55,35 @@ contract TokenMenolak {
     }
 }
 
+/// Token yang memberi tahu penerimanya setiap kali token tiba.
+contract TokenMemanggil is TokenBiasa {
+    function _update(address from, address to, uint256 value) internal override {
+        super._update(from, to, value);
+        if (to.code.length > 0) {
+            (bool ok, ) = to.call(abi.encodeWithSignature("tokenTiba()"));
+            ok; // penerima boleh tidak punya fungsi ini
+        }
+    }
+}
+
 /// Pengguna. Bisa memanggil fungsi apa pun di kontrak mana pun.
 contract Dompet {
     function panggil(address ke, bytes calldata data) external returns (bool ok, bytes memory hasil) {
         return ke.call(data);
+    }
+}
+
+/// Pengguna yang mencatat jumlah share-nya saat token tiba.
+contract DompetPencatat is Dompet {
+    IERC20 public celengan;
+    uint256 public shareSaatTokenTiba;
+
+    function pasang(IERC20 celengan_) external {
+        celengan = celengan_;
+    }
+
+    function tokenTiba() external {
+        if (address(celengan) != address(0)) shareSaatTokenTiba = celengan.balanceOf(address(this));
     }
 }
 
@@ -133,7 +158,7 @@ abstract contract Dasar {
     }
 
     function namaError(bytes memory data) internal pure returns (string memory) {
-        if (data.length == 0) return "revert tanpa pesan";
+        if (data.length == 0) return "revert tanpa pesan. Kalau fungsinya belum ada, kerjakan TODO 1 dulu";
         string[4] memory tanda = ["MasihTerkunci(uint256)", "ERC20InsufficientBalance(address,uint256,uint256)", "ERC20InsufficientAllowance(address,uint256,uint256)", "SafeERC20FailedOperation(address)"];
         for (uint256 i = 0; i < tanda.length; i++) {
             if (bytes4(data) == bytes4(keccak256(bytes(tanda[i])))) return tanda[i];
@@ -180,6 +205,17 @@ contract ShareTest is Dasar {
         cek("Ani mengirim 2 share, share Budi", share(budi), 2 ether);
         boleh("Budi menarik 2 share pemberian Ani", budi, address(celengan), abi.encodeCall(celengan.tarik, (2 ether)));
         cek("Budi menarik 2 share pemberian Ani, token Budi", token.balanceOf(address(budi)), 12 ether);
+    }
+
+    function testShareSudahDibakarSaatTokenTiba() public {
+        TokenMemanggil t = new TokenMemanggil();
+        CelenganToken c = new CelenganToken(IERC20(address(t)));
+        DompetPencatat dina = new DompetPencatat();
+        siapkan(address(t), address(c), dina);
+        boleh("Dina menyetor 5", dina, address(c), abi.encodeCall(c.setor, (5 ether)));
+        dina.pasang(IERC20(address(c)));
+        boleh("Dina menarik 2 dari 5", dina, address(c), abi.encodeCall(c.tarik, (2 ether)));
+        cek("Dina menarik 2 dari 5, share Dina saat token tiba", dina.shareSaatTokenTiba(), 3 ether);
     }
 
     function testTokenTanpaNilaiKembali() public {

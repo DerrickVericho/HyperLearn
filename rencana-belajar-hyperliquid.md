@@ -43,7 +43,7 @@ Pola setiap modul: **lihat, tebak, tulis, jalankan, rusak.** Modul ditutup denga
 |---|---|---|---|
 | 1 | Peta Hyperliquid | Transaksi, gas, HyperBFT, HyperCore, HyperEVM | Klik satu aksi, lihat bagian mana yang bekerja |
 | 2 | Order book dan perps | Ringkas untuk yang sudah kamu tahu. Fokus ke ALO/GTC/IOC, urutan aksi dalam blok, mark vs oracle, likuidasi | Simulator order book dan likuidasi, bisa memakai data HYPE asli |
-| 3 | Staking dan HIP | Delegasi, kunci 1 hari, antrean 7 hari, vault, HIP-1 sampai HIP-4 | Garis waktu staking dan simulator likuiditas HIP-2 |
+| 3 | Staking dan HIP | Delegasi, kunci 1 hari, antrean 7 hari, vault, HIP-1 sampai HIP-4 | Simulasi keluar dari staking dan pemotongan stake operator HIP-3 |
 | 4 | Solidity untuk orang Python | Tipe, state, function, visibility, mapping, struct, error | `HypeJar` v1. Kode Python dan Solidity berdampingan |
 | 5 | HYPE masuk dan keluar | payable, receive, call, event, WHYPE | `HypeJar` v2 menyimpan HYPE di simulator |
 | 6 | Token dan komposisi | interface, inheritance, ERC-20, ERC-4626, OpenZeppelin | Share untuk penabung |

@@ -21,7 +21,7 @@ import tes3 from './lab/3-hypejar-share/tes.sol?raw';
 import petunjuk3 from './lab/3-hypejar-share/petunjuk.md?raw';
 import solusi3 from './lab/3-hypejar-share/solusi.sol?raw';
 
-Saldo di `HypeJar` v2 hanya angka milik `HypeJar`. Ani tidak bisa mengirimnya ke Budi, dan kontrak lain tidak tahu cara membacanya.
+Saldo di `HypeJar` dari modul 5 hanya angka milik `HypeJar`. Ani tidak bisa mengirimnya ke Budi, dan kontrak lain tidak tahu cara membacanya.
 
 Di modul ini saldo itu menjadi token. Karena nama fungsi token sudah disepakati, wallet, bursa, dan kontrak lain langsung bisa memakainya. Menyusun aplikasi dari kontrak yang sudah ada seperti ini disebut **komposisi**.
 
@@ -117,7 +117,7 @@ Tulis inti ERC-20 tanpa pustaka. Mapping, event, error, dan constructor sudah ad
 - `transfer` memindahkan koin pemanggil. Kalau saldonya tidak cukup, tolak dengan `SaldoKurang(tersedia, diminta)`.
 - `approve` **menimpa** izin lama, tidak menambahnya. Koin tidak berpindah.
 - `transferFrom` memakai izin untuk pemanggil. Kalau izinnya tidak cukup, tolak dengan `IzinKurang(tersedia, diminta)`. Izin berkurang sebanyak yang dipakai.
-- Ketiganya mengembalikan `true` kalau berhasil.
+- Ketiganya mengembalikan `true` kalau berhasil. Memindahkan 0 koin juga berhasil, karena standarnya mewajibkan itu.
 - `Transfer` terbit satu kali per perpindahan, dan `Approval` satu kali per `approve`.
 
 Di ketiga lab, kerjakan TODO menurut nomornya, bukan menurut letaknya di file.
@@ -227,7 +227,7 @@ abstract contract ERC20 is Context, IERC20, IERC20Metadata, IERC20Errors {
 - **`_balances`** `private`, jadi turunan tidak bisa menyentuhnya langsung. Garis bawah di Python hanya kebiasaan. Di sini compiler menegakkannya.
 - Hanya fungsi bertanda `virtual` yang bisa kamu timpa. `_mint` tidak termasuk.
 
-Sekarang sebuah turunan. Siapa pun boleh mengambil koin, tetapi ada batas 100 koin per orang. `address(0)` adalah alamat nol, yang tidak dimiliki siapa pun.
+Sekarang sebuah turunan. Siapa pun boleh mengambil koin, tetapi ada batas 100 koin per orang. `address(0)` adalah alamat nol, yang tidak dimiliki siapa pun. Saldonya diperiksa sesudah koin berpindah, karena `revert` membatalkan perpindahannya juga.
 
 ```solidity
 function ambil(uint256 jumlah) external {
@@ -235,9 +235,8 @@ function ambil(uint256 jumlah) external {
 }
 
 function _update(address from, address to, uint256 value) internal override {
-    uint256 saldoNanti = balanceOf(to) + value;
-    if (to != address(0) && saldoNanti > BATAS) revert MelebihiBatas(to, saldoNanti);
     super._update(from, to, value);
+    if (to != address(0) && balanceOf(to) > BATAS) revert MelebihiBatas(to, balanceOf(to));
 }
 ```
 
@@ -336,7 +335,7 @@ Penabung menyetor token dan mendapat **share**, yaitu token bukti kepemilikan. U
 
 - Kontraknya turunan `ERC20`. Nama dan simbol share-nya bebas.
 - `setor(jumlah)` mengambil token yang sudah diizinkan pemanggil, lalu mencetak share untuknya. Token yang tidak menjawab harus diterima, dan token yang menjawab `false` ditolak.
-- `tarik(jumlah)` membakar share pemanggil, lalu mengirim tokennya kembali.
+- `tarik(jumlah)` membakar share pemanggil, lalu mengirim tokennya kembali. Urutannya penting: ada token yang memanggil kode penerima saat tiba, seperti `receive()` untuk HYPE.
 - Share milik orang yang terkunci tidak bisa keluar lewat jalan mana pun. Tolak dengan `MasihTerkunci(bukaPada)`. Ia tetap boleh menyetor dan menerima share. Tepat pada detik `bukaPada`, share-nya sudah boleh keluar.
 
 `kunci` dan `bukaPada` sudah ada, dengan aturan yang sama seperti modul 5.
@@ -360,7 +359,7 @@ Penabung menyetor token dan mendapat **share**, yaitu token bukti kepemilikan. U
 <summary>Cek hasil</summary>
 
 1. Satu: `testKunciMenahanSemuaJalanKeluar`. `tarik` dan `transfer` terkunci, tetapi Citra memakai izin dari Ani dan memindahkan share-nya lewat `transferFrom`.
-2. Empat: `testSetorMencetakShare`, `testTarikMengembalikanToken`, `testShareBisaPindahLaluDitarik`, dan `testKunciTidakMenahanYangMasuk`. Setoran Ani diterima, tetapi share-nya 0. Tidak ada error. Tandanya hanya peringatan compiler bahwa `to` dan `value` tidak terpakai.
+2. Lima: `testSetorMencetakShare`, `testTarikMengembalikanToken`, `testShareBisaPindahLaluDitarik`, `testShareSudahDibakarSaatTokenTiba`, dan `testKunciTidakMenahanYangMasuk`. Setoran Ani diterima, tetapi share-nya 0. Tidak ada error. Tandanya hanya ada di peringatan compiler: `to` dan `value` tidak terpakai, dan fungsinya bisa dijadikan `view`, karena memang tidak mengubah apa pun.
 
 </details>
 
@@ -371,7 +370,7 @@ Celengan lab 2 menganggap 1 share selalu bernilai 1 token. Sekarang bayangkan ad
 Kontrak yang memegang satu jenis token dan membagi kepemilikannya lewat share disebut **vault**. Token yang dipegangnya disebut **aset**. Nilai satu share adalah isi vault dibagi jumlah semua share.
 
 <Kuis client:only="react" soal={[
-  { tanya: 'Tebak dulu: isi vault 10, dan jumlah semua share 3 satuan terkecil. Budi menyetor 5. Menurut perbandingan itu, bagiannya 1,5 share. Berapa yang ia dapat?', pilihan: [
+  { tanya: 'Tebak dulu: isi vault 10, dan jumlah semua share 3. Budi menyetor 5. Menurut perbandingan itu, bagiannya 1,5 share. Berapa yang ia dapat?', pilihan: [
     { teks: '1 share', benar: true, alasan: 'Dibulatkan ke bawah. Sisanya menjadi milik semua pemegang share, tidak khusus milik Budi.' },
     { teks: '1,5 share', alasan: 'EVM hanya mengenal bilangan bulat. Desimal token hanya cara menampilkan.' },
     { teks: '2 share', alasan: 'Budi akan memegang 2 dari 5 share, yang bernilai 6, padahal ia membayar 5. Selisihnya diambil dari penabung lama.' },
@@ -454,6 +453,7 @@ Rumus B adalah bawaan OpenZeppelin, dan rumus C yang akan kamu pakai. Share tamb
 | `withdraw(assets, receiver, owner)` | Membakar share `owner` secukupnya, lalu mengirim `assets` ke `receiver` |
 | `redeem(shares, receiver, owner)` | Sama, tetapi yang ditentukan jumlah share-nya |
 | `previewDeposit(assets)` | Hanya menghitung: share untuk setoran sebesar itu sekarang |
+| `previewRedeem(shares)` | Hanya menghitung: aset untuk share sebanyak itu sekarang |
 | `convertToAssets(shares)` | Hanya menghitung: nilai share dalam aset |
 | `maxWithdraw(owner)`, `maxRedeem(owner)` | Aset atau share terbanyak yang bisa ditarik `owner` sekarang |
 
@@ -482,7 +482,8 @@ function maxRedeem(address owner) public view virtual returns (uint256) {
 
 Jadi standarnya punya dua aturan lagi: `maxWithdraw` dan `maxRedeem` tidak boleh revert, dan fungsi `preview` tidak memperhitungkan batas seperti kunci.
 
-### Yang berubah dari v2
+<details>
+<summary>Yang berubah dari HypeJar modul 5</summary>
 
 - Saldo menjadi share, jadi bisa dikirim ke orang lain. Nilainya dalam WHYPE dibaca lewat `saldoDari`.
 - `tarikSebagaiWhype` tidak perlu lagi, karena `withdraw` standar sudah mengirim WHYPE.
@@ -491,6 +492,8 @@ Jadi standarnya punya dua aturan lagi: `maxWithdraw` dan `maxRedeem` tidak boleh
 - `beriHadiah()` menambah isi vault tanpa memberi share.
 - Daftar penabung dilepas, karena share bisa berpindah kapan saja. Target dan progres dilepas supaya labnya fokus.
 - Jeda dan pemilik juga dilepas. Di vault standar, jeda berarti batas setoran ikut menjadi 0. Kita membahasnya bersama hak akses di modul 9.
+
+</details>
 
 ### Sintaks yang akan kamu temui
 
@@ -507,13 +510,16 @@ contract HypeJar is ERC4626 {
 
 - Interface juga bisa mewarisi. `IWHYPE` punya semua fungsi ERC-20, ditambah dua ini.
 - `ERC4626` adalah turunan `ERC20`, jadi constructor-mu mengisi keduanya. Event `Deposit(sender, owner, assets, shares)` juga diwarisi.
-- `_decimalsOffset()` menentukan share virtual: jawabannya `n` berarti 10 pangkat `n` share. Bawaannya 0, yaitu rumus B. Judulnya `function _decimalsOffset() internal view virtual returns (uint8)`. `uint8` menampung 0 sampai 255. Saat menimpa, kamu boleh mengganti `view` dengan `pure`.
+- `_decimalsOffset()` mengatur banyaknya share virtual. Jawaban 0 berarti 1 share, yaitu rumus B dan bawaannya. Jawaban 3 berarti 10³ = 1.000 share, yaitu rumus C.
+- Di OpenZeppelin fungsi itu ditulis `function _decimalsOffset() internal view virtual returns (uint8)`. `uint8` menampung 0 sampai 255. Saat menimpa, kamu boleh mengganti `view` dengan `pure`.
 
 ## Lab 3: vault untuk HYPE
 
 Selesaikan lab 2 dulu, karena kode awal di sini berisi jawabannya. Warisan, `kunci`, `_update`, `saldoDari`, dan `beriHadiah` sudah ada.
 
-**Menyetor.** `setor()` membungkus HYPE menjadi WHYPE dan memberi share sesuai harga **sebelum** setoran itu masuk. Kalau hasilnya 0 share, tolak dengan `JumlahNol()`. Terbitkan `Deposit` satu kali. HYPE yang dikirim langsung juga dianggap setoran, kecuali kalau pengirimnya kontrak WHYPE.
+**Menyetor.** `setor()` membungkus HYPE menjadi WHYPE dan memberi share sesuai harga **sebelum** setoran itu masuk. Kalau hasilnya 0 share, tolak dengan `JumlahNol()`. Setoran yang bukan 0 pun bisa menghasilkan 0 share. Terbitkan `Deposit` satu kali. HYPE yang dikirim langsung juga dianggap setoran, kecuali kalau pengirimnya kontrak WHYPE.
+
+Ada dua `deposit` di sini. `WHYPE.deposit` membungkus HYPE. `deposit` milik vault mengambil WHYPE dari pemanggil lewat izin, jadi tidak cocok untuk `setor()`: WHYPE-nya sudah ada di `HypeJar`. Cetak share-nya sendiri dengan `_mint`.
 
 **Menarik.** `tarik(jumlah)` mengirim HYPE ke pemanggil. `jumlah` dalam HYPE, bukan share. Kalau pengirimannya gagal, tolak dengan `KirimGagal(penerima, jumlah)`. Ingat dari modul 5: saat membuka bungkus, WHYPE mengirim HYPE dengan hanya 2.300 gas.
 
@@ -548,7 +554,7 @@ Penjelajah menulis share Ani sebagai "10000 ether". Itu bukan 10.000 HYPE: share
 6. Majukan waktu `7 days`, lalu `tarik` `12 ether`.
 7. Baca `saldoDari` untuk Ani, lalu untuk Budi.
 
-<Penjelajah client:only="react" kode={solusi3} kontrak="HypeJar" />
+<Penjelajah client:only="react" kode={solusi3} kontrak="HypeJar" berisiJawaban utama={['setor', 'beriHadiah', 'tarik', 'saldoDari', 'kunci', 'maxWithdraw', 'transfer']} />
 
 <details>
 <summary>Cek hasil</summary>

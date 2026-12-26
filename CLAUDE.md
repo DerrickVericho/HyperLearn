@@ -20,7 +20,7 @@ Baca `STATUS.md` di awal sesi. Kurikulum: `rencana-belajar-hyperliquid.md`. Cara
 Impor dari `../../komponen/`. Selalu pakai `client:only="react"`, karena klik sebelum hidrasi akan hilang. Contoh pemakaian semuanya ada di `src/modules/00-uji-mesin/pelajaran.mdx`.
 
 - `<Lab id awal tes petunjuk />`: editor dan tes. File `.sol` dan `petunjuk.md` diimpor dengan `?raw`. `id` harus unik, misalnya `04-solidity-untuk-python:1`.
-- `<Penjelajah kode kontrak args? tampilkanSlot? />`: deploy kontrak contoh, panggil fungsinya sebagai Ani, Budi, atau Citra, lihat storage, saldo, dan event. Isian angka menerima `2 ether` dan `7 days`. Tombol kirim HYPE langsung muncul kalau ada `receive()`, dan tombol majukan waktu kalau kode memakai `block.timestamp`.
+- `<Penjelajah kode kontrak args? tampilkanSlot? utama? berisiJawaban? />`: deploy kontrak contoh, panggil fungsinya sebagai Ani, Budi, atau Citra, lihat storage, saldo, dan event. Isian angka menerima `2 ether` dan `7 days`. Tombol kirim HYPE langsung muncul kalau ada `receive()`, dan tombol majukan waktu kalau kode memakai `block.timestamp`. `utama={['setor']}` menampilkan fungsi itu saja dan melipat sisanya. `berisiJawaban` melipat kode yang memuat jawaban lab.
 - `<Kuis soal={[{ tanya, pilihan: [{ teks, benar?, alasan }] }]} />`: pilihan ganda. Juga dipakai untuk "tebak dulu".
 - `<Wawancara id tanya poin />`: pertanyaan terbuka. Poin jawaban terbuka setelah pelajar menulis.
 - Dua blok kode bersebelahan: bungkus dengan `<div class="berdampingan">`, dengan baris kosong sebelum dan sesudah tiap blok kode.

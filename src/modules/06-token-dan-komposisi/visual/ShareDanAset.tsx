@@ -170,7 +170,7 @@ function HitunganLangkah({ rumus, k, lalu }: { rumus: Rumus; k: Keadaan; lalu: K
               <p className="sa-bagi">{kurung(persis(h.kali[0]))} × {setor ? semua : isi} ÷ {setor ? isi : semua} = {hasilBagi(h)}</p>
               <p>Dibulatkan ke bawah: <b>{persis(h.hasil)} {setor ? 'share' : 'wei'}</b>. Sisa pembagian yang dibuang: {persis(h.sisa)}.</p>
             </>
-          ) : <p>Belum ada share, jadi {setor ? `${persis(aksi.jumlah)} wei menjadi ${persis(k.semua)} share.` : 'tidak ada yang dibagi.'}</p>}
+          ) : <p>{setor ? `Belum ada share, jadi ${persis(aksi.jumlah)} wei menjadi ${persis(k.semua)} share.` : 'Tidak ada share tersisa, jadi tidak ada yang dibagi.'}</p>}
         </>
       )}
     </div>

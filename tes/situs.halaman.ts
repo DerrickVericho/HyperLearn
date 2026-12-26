@@ -177,6 +177,20 @@ test('kontrak penerima HYPE: satuan, waktu, dan tombol tes tetap terlihat', asyn
   await expect(lab.getByRole('button', { name: 'Jalankan tes' })).toBeInViewport();
 });
 
+test('penjelajah: jawaban lab terlipat, dan hasil terlihat dari tombol paling bawah', async ({ page }) => {
+  await page.goto('/modul/06-token-dan-komposisi/');
+  const p = page.getByRole('region', { name: 'Penjelajah HypeJar' });
+  await expect(p.getByText('contract HypeJar')).toBeHidden();
+  await p.getByRole('button', { name: 'Deploy HypeJar' }).click();
+  await expect(p.getByRole('button', { name: 'approve', exact: true })).toBeHidden(); // di "fungsi lain"
+  const kirim = p.locator('form').filter({ has: page.getByRole('button', { name: 'Kirim HYPE langsung' }) });
+  await kirim.getByRole('textbox').fill('15');
+  await kirim.getByRole('button').click();
+  await expect(p.locator('.terakhir')).toContainText('15 HYPE langsung berhasil. Berubah: _balances[Ani]');
+  await expect(p.locator('.terakhir')).toBeInViewport();
+  await expect(p.getByRole('radio', { name: 'Budi' })).toBeInViewport();
+});
+
 test('kuis: tombol panah berpindah tanpa menjawab', async ({ page }) => {
   await page.goto('/modul/01-peta-hyperliquid/');
   const soal = page.getByRole('group', { name: /Saldo Ani 100/ });

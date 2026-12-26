@@ -12,10 +12,10 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 |---|---|---|---|
 | 1 | Peta Hyperliquid | 2 | siap-dicoba |
 | 2 | Order book dan perps | 1 | siap-dicoba |
-| 3 | Staking dan HIP | 2 | brief |
+| 3 | Staking dan HIP | 2 | dibuat |
 | 4 | Solidity untuk orang Python | 1 | siap-dicoba |
 | 5 | HYPE masuk dan keluar | 2 | siap-dicoba |
-| 6 | Token dan komposisi | 2 | diuji |
+| 6 | Token dan komposisi | 2 | siap-dicoba |
 | 7 | Isi perut EVM | 3 | antre |
 | 8 | Pindah ke Foundry | 3 | antre |
 | 9 | Keamanan | 3 | antre |
@@ -47,6 +47,6 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 
 - **Modul 1:** siap dicoba. Temuan penguji sudah diperbaiki. Modul 13 nanti memuat bagian singkat CCTP.
 - **Modul 5:** siap dicoba. Satu temuan kecil dibiarkan: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
-- **Modul 6:** pelajaran, tiga lab, dan visual selesai. Sedang diuji sebagai pemula.
-- **Modul 3:** brief sedang ditulis.
+- **Modul 6:** siap dicoba. Temuan penguji sudah diperbaiki.
+- **Modul 3:** brief diterima. Pelajaran dan dua visual sedang dibuat.
 - **Sesudahnya:** Fase 3, mulai modul 7.

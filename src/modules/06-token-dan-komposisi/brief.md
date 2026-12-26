@@ -542,7 +542,7 @@ Persiapan tes: Ani dan Budi masing-masing 10 token, dengan izin 10 untuk celenga
 | `testKunciTidakMenahanYangMasuk` | Ani yang terkunci tetap bisa menyetor dan menerima share |
 | `testTerbukaTepatPadaWaktunya` | Satu detik sebelumnya ditolak, tepat waktunya berhasil |
 
-Kode awal gagal di kesembilan tes.
+Kode awal gagal di kesepuluh tes.
 
 | File | Kesalahan | Tes yang menangkap |
 |---|---|---|
@@ -551,13 +551,13 @@ Kode awal gagal di kesembilan tes.
 | `salah-kunci-pemanggil` | `bukaPada[msg.sender]`. Citra yang memakai izin Ani lolos | `testKunciMenahan...`, `testKunciTidakMenahan...` |
 | `salah-kunci-penerima` | `bukaPada[to]` | Tiga tes |
 | `salah-kunci-dua-arah` | `from` dan `to` sama-sama diperiksa, setoran ikut tertahan | `testKunciTidakMenahan...` |
-| `salah-lupa-super` | `_update` hanya memeriksa. Share tidak pernah tercatat, tanpa error | Empat tes |
+| `salah-lupa-super` | `_update` hanya memeriksa. Share tidak pernah tercatat, tanpa error | Lima tes |
 | `salah-batas-waktu` | `<=` | `testTerbukaTepat...` |
 | `salah-hasil-diabaikan` | `aset.transferFrom(...)` tanpa memeriksa. Compiler tidak memberi peringatan | `testTokenTanpa...`, `testTokenYang...` |
 | `salah-periksa-bool` | `require(aset.transferFrom(...))`. Token tanpa jawaban ditolak | `testTokenTanpa...` |
-| `salah-ambil-dengan-transfer` | `aset.safeTransfer(address(this), ...)`. Celengan mengirim ke dirinya sendiri, bukan mengambil dari pemanggil | Tujuh tes |
-| `salah-cetak-tanpa-ambil` | Share dicetak tanpa mengambil token | Delapan tes |
-| `salah-lupa-bakar` | Token dikirim, share tetap | Tiga tes |
+| `salah-ambil-dengan-transfer` | `aset.safeTransfer(address(this), ...)`. Celengan mengirim ke dirinya sendiri, bukan mengambil dari pemanggil | Delapan tes |
+| `salah-cetak-tanpa-ambil` | Share dicetak tanpa mengambil token | Sembilan tes |
+| `salah-lupa-bakar` | Token dikirim, share tetap | Empat tes |
 
 **Rusak.** Dua percobaan terpisah, tebak dulu:
 
@@ -575,7 +575,7 @@ Kode awal gagal di kesembilan tes.
 Cek hasil:
 
 1. Satu tes gagal, `testKunciMenahanSemuaJalanKeluar`: Citra memakai izin dari Ani dan memindahkan share yang terkunci lewat `transferFrom`.
-2. Kode tetap di-compile, dan `setor` berhasil. Token Ani masuk, share-nya 0. Empat tes gagal. Tandanya hanya peringatan compiler: `to` dan `value` tidak terpakai, dan fungsinya bisa dijadikan `view`.
+2. Kode tetap di-compile, dan `setor` berhasil. Token Ani masuk, share-nya 0. Lima tes gagal. Tandanya hanya peringatan compiler: `to` dan `value` tidak terpakai, dan fungsinya bisa dijadikan `view`.
 
 ### Lab 3: `lab/3-hypejar-share/`
 
@@ -626,7 +626,7 @@ Tes membandingkan nilai dengan toleransi 0,000001 HYPE, dan tidak memeriksa juml
 | `testKunciMenahanSemuaJalanKeluar` | `tarik`, `withdraw`, `redeem`, `transfer`. Error apa pun diterima |
 | `testPenyetorPertamaTidakMerugikanBerikutnya` | Nilai Ani paling sedikit 9,99 |
 
-Kode awal gagal di kesebelas tes.
+Kode awal gagal di kedua belas tes.
 
 | File | Kesalahan | Tes yang menangkap |
 |---|---|---|
@@ -704,7 +704,7 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 contract KoinBerbatas is ERC20 {
     uint256 public constant BATAS = 100 ether;
 
-    error MelebihiBatas(address penerima, uint256 saldoNanti);
+    error MelebihiBatas(address penerima, uint256 saldo);
 
     constructor() ERC20("Koin Berbatas", "KBTS") {}
 
@@ -717,9 +717,9 @@ contract KoinBerbatas is ERC20 {
     }
 
     function _update(address from, address to, uint256 value) internal override {
-        uint256 saldoNanti = balanceOf(to) + value;
-        if (to != address(0) && saldoNanti > BATAS) revert MelebihiBatas(to, saldoNanti);
+        // Diperiksa sesudahnya. Memeriksa lebih dulu akan menolak kirim ke diri sendiri.
         super._update(from, to, value);
+        if (to != address(0) && balanceOf(to) > BATAS) revert MelebihiBatas(to, balanceOf(to));
     }
 }
 ```

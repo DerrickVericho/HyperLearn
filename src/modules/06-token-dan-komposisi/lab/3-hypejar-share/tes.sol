@@ -141,6 +141,16 @@ contract ShareTest is Dasar {
         ditolak("Ani menyetor 0 HYPE", ani, address(jar), abi.encodeCall(jar.setor, ()), abi.encodeWithSignature("JumlahNol()"));
     }
 
+    /// Setoran yang bukan 0 tetap bisa menghasilkan 0 share.
+    function testSetoranNolShareDitolak() public {
+        uint256 hadiah = 10 ** (jar.decimals() - 18);
+        kirimWhype(address(jar), hadiah);
+        string memory apa = string.concat("HypeJar berisi ", angka(hadiah), " wei tanpa penabung, lalu Ani menyetor 1 wei yang menghasilkan 0 share");
+        (bool ok, bytes memory hasil) = ani.panggil{value: 1 wei}(address(jar), abi.encodeCall(jar.setor, ()));
+        require(!ok, string.concat(apa, ": seharusnya ditolak dengan JumlahNol(), ternyata berhasil"));
+        require(bytes4(hasil) == bytes4(keccak256("JumlahNol()")), string.concat(apa, ": seharusnya ditolak dengan JumlahNol(), ternyata ", namaError(hasil)));
+    }
+
     function testSetorSesudahHargaNaik() public {
         setor(ani, 5 ether, "Ani menyetor 5 HYPE");
         kirimWhype(address(jar), 5 ether);
@@ -208,11 +218,17 @@ contract VaultTest is Dasar {
         setor(ani, 5 ether, "Ani menyetor 5 HYPE");
         hampir("sebelum dikunci, maxWithdraw(Ani)", jar.maxWithdraw(address(ani)), 5 ether);
         boleh("Ani mengunci 7 hari", ani, address(jar), abi.encodeCall(jar.kunci, (7 days)));
-        cek("Ani terkunci, maxRedeem(Ani)", jar.maxRedeem(address(ani)), 0);
-        cek("Ani terkunci, maxWithdraw(Ani)", jar.maxWithdraw(address(ani)), 0);
+        cek("Ani terkunci, maxRedeem(Ani)", tanpaRevert("maxRedeem", abi.encodeCall(jar.maxRedeem, (address(ani)))), 0);
+        cek("Ani terkunci, maxWithdraw(Ani)", tanpaRevert("maxWithdraw", abi.encodeCall(jar.maxWithdraw, (address(ani)))), 0);
         VM.warp(mulai + 7 days);
         cek("tepat pada waktu buka, maxRedeem(Ani) dibanding share Ani", jar.maxRedeem(address(ani)), jar.balanceOf(address(ani)));
         boleh("Ani menarik sebanyak maxWithdraw", ani, address(jar), abi.encodeCall(jar.tarik, (jar.maxWithdraw(address(ani)))));
+    }
+
+    function tanpaRevert(string memory nama, bytes memory data) internal view returns (uint256) {
+        (bool ok, bytes memory hasil) = address(jar).staticcall(data);
+        require(ok, string.concat("Ani terkunci: ", nama, "(Ani) seharusnya menjawab 0, ternyata revert"));
+        return abi.decode(hasil, (uint256));
     }
 
     function testKunciMenahanSemuaJalanKeluar() public {

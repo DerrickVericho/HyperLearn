@@ -7,7 +7,7 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 contract KoinBerbatas is ERC20 {
     uint256 public constant BATAS = 100 ether;
 
-    error MelebihiBatas(address penerima, uint256 saldoNanti);
+    error MelebihiBatas(address penerima, uint256 saldo);
 
     constructor() ERC20("Koin Berbatas", "KBTS") {}
 
@@ -20,8 +20,7 @@ contract KoinBerbatas is ERC20 {
     }
 
     function _update(address from, address to, uint256 value) internal override {
-        uint256 saldoNanti = balanceOf(to) + value;
-        if (to != address(0) && saldoNanti > BATAS) revert MelebihiBatas(to, saldoNanti);
         super._update(from, to, value);
+        if (to != address(0) && balanceOf(to) > BATAS) revert MelebihiBatas(to, balanceOf(to));
     }
 }

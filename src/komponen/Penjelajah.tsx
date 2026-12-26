@@ -16,6 +16,10 @@ interface Props {
   args?: unknown[];
   /** Tampilkan nomor slot storage. */
   tampilkanSlot?: boolean;
+  /** Fungsi yang dipakai di langkah pelajaran, menurut urutannya. Fungsi lain dilipat. */
+  utama?: string[];
+  /** Kodenya berisi jawaban lab, jadi dilipat sejak awal. */
+  berisiJawaban?: boolean;
 }
 
 interface Rantai { sim: Simulator; k: Kontrak; alamat: Address }
@@ -23,7 +27,7 @@ interface Catatan { no: number; dari: string; kerja: string; panggilan: string; 
 interface Keadaan { storage: BarisStorage[]; saldo: { nama: string; hype: bigint; whype: bigint }[]; waktu: bigint }
 const ABI_SALDO = parseAbi(['function balanceOf(address) view returns (uint256)']);
 
-export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = false }: Props) {
+export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = false, utama, berisiJawaban = false }: Props) {
   const idGrup = useId(); // satu halaman bisa memuat kontrak yang sama dua kali
   const [rantai, setRantai] = useState<Rantai>();
   const [keadaan, setKeadaan] = useState<Keadaan>();
@@ -110,10 +114,16 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
     }
   }
 
+  const lihatKode = (
+    <details>
+      <summary>Lihat kode {kontrak}{berisiJawaban && ' (berisi jawaban lab)'}</summary>
+      <pre className="kode">{kode.trim()}</pre>
+    </details>
+  );
   if (!rantai || !keadaan) {
     return (
       <section className="penjelajah" aria-label={`Penjelajah ${kontrak}`}>
-        <pre className="kode">{kode.trim()}</pre>
+        {berisiJawaban ? lihatKode : <pre className="kode">{kode.trim()}</pre>}
         <div className="aksi">
           <button className="utama" onClick={mulai} aria-disabled={sibuk}>
             {sibuk ? 'Menyiapkan...' : `Deploy ${kontrak}`}
@@ -124,29 +134,41 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
     );
   }
 
-  const fungsi = (rantai.k.abi as Abi).filter((i): i is AbiFunction => i.type === 'function');
+  const semuaFungsi = (rantai.k.abi as Abi).filter((i): i is AbiFunction => i.type === 'function');
+  const fungsi = utama?.flatMap((n) => semuaFungsi.filter((f) => f.name === n)) ?? semuaFungsi;
+  const fungsiLain = semuaFungsi.filter((f) => !fungsi.includes(f));
+  const form = (f: AbiFunction) => <FormFungsi key={f.name + f.inputs.length} f={f} sibuk={sibuk} panggil={panggil} />;
+  const akun = { ...AKUN_CONTOH, [kontrak]: rantai.alamat, WHYPE };
+  const terakhir = catatan[0];
+  // Mapping bertingkat punya satu baris per pasangan akun. Yang masih 0 hanya memenuhi layar.
+  const kosong = (b: BarisStorage) => b.nama.includes('][') && ['0', 'false'].includes(b.nilai) && !berubah.has(b.nama);
+  const banyakKosong = keadaan.storage.filter(kosong).length;
   const terimaLangsung = (rantai.k.abi as Abi).some((i) => i.type === 'receive');
   const adaWhype = keadaan.saldo.some((s) => s.whype > 0n);
   const tanda = (kunci: string) => berubah.has(kunci) && <span className="tanda"> berubah</span>;
   return (
     <section className="penjelajah" aria-label={`Penjelajah ${kontrak}`} ref={isi} tabIndex={-1}>
-      <details>
-        <summary>Lihat kode {kontrak}</summary>
-        <pre className="kode">{kode.trim()}</pre>
-      </details>
+      {lihatKode}
+      {/* Ikut bergulir, supaya akun dan hasil terakhir terlihat dari tombol mana pun. */}
+      <div className="kemudi">
+        <fieldset className="akun">
+          <legend>Panggil sebagai</legend>
+          {Object.keys(AKUN_CONTOH).map((n) => (
+            <label key={n}>
+              <input type="radio" name={idGrup} checked={dari === n} onChange={() => setDari(n)} /> {n}
+            </label>
+          ))}
+        </fieldset>
+        {galat ? <p role="alert" className="salah">{galat}</p> : (
+          <p className="terakhir">
+            {terakhir ? <Hasil c={terakhir} akun={akun} /> : 'Belum ada panggilan. Pilih akun, lalu panggil satu fungsi.'}
+            {berubah.size > 0 && <>. Berubah: {[...berubah].map((b) => b.replace('saldo:', 'HYPE ').replace('whype:', 'WHYPE ')).join(', ')}.</>}
+          </p>
+        )}
+      </div>
       <div className="dua-kolom">
         <div>
-          <fieldset className="akun">
-            <legend>Panggil sebagai</legend>
-            {Object.keys(AKUN_CONTOH).map((n) => (
-              <label key={n}>
-                <input type="radio" name={idGrup} checked={dari === n} onChange={() => setDari(n)} /> {n}
-              </label>
-            ))}
-          </fieldset>
-          {fungsi.map((f) => (
-            <FormFungsi key={f.name + f.inputs.length} f={f} sibuk={sibuk} panggil={panggil} />
-          ))}
+          {fungsi.map(form)}
           {terimaLangsung && (
             <FormSatu label="kirim" satuan="HYPE" tombol="Kirim HYPE langsung" sibuk={sibuk}
               kirim={(v) => jalankan('mengirim', `${tanpaSatuan(v) || 0} HYPE langsung`, ({ sim, k, alamat }) => sim.kirim(alamat, k.abi, bacaHype(v), AKUN_CONTOH[dari]))} />
@@ -157,15 +179,20 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
               <p role="status">Waktu blok: {String(keadaan.waktu)} <small>({tulisWaktu(keadaan.waktu)})</small></p>
             </>
           )}
-          {galat && <p role="alert" className="salah">{galat}</p>}
-          <button onClick={mulai} aria-disabled={sibuk}>Deploy ulang dari nol</button>
+          {fungsiLain.length > 0 && (
+            <details>
+              <summary>{fungsiLain.length} fungsi lain</summary>
+              {fungsiLain.map(form)}
+            </details>
+          )}
+          <button className="ulang" onClick={mulai} aria-disabled={sibuk}>Deploy ulang dari nol</button>
         </div>
-        <div>
+        <div className="keadaan">
           <h3>Storage kontrak</h3>
           <table>
             <thead><tr>{tampilkanSlot && <th>Slot</th>}<th>Variabel</th><th>Nilai</th></tr></thead>
             <tbody>
-              {keadaan.storage.map((b) => (
+              {keadaan.storage.filter((b) => !kosong(b)).map((b) => (
                 <tr key={b.nama} className={berubah.has(b.nama) ? 'berubah' : ''}>
                   {tampilkanSlot && <td><code title={b.slot}>{pendek(b.slot)}</code></td>}
                   <td><code>{b.nama}</code></td>
@@ -174,6 +201,7 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
               ))}
             </tbody>
           </table>
+          {banyakKosong > 0 && <p className="catatan-kecil">{banyakKosong} pasangan akun di mapping bertingkat masih kosong, jadi tidak ditampilkan.</p>}
           <h3>Saldo {adaWhype ? 'HYPE dan WHYPE' : 'HYPE'}</h3>
           <table>
             {adaWhype && <thead><tr><th>Pemilik</th><th>HYPE</th><th>WHYPE</th></tr></thead>}
@@ -193,23 +221,31 @@ export default function Penjelajah({ kode, kontrak, args = [], tampilkanSlot = f
       <ol className="riwayat" reversed role="log">
         {catatan.map((c) => (
           <li key={c.no}>
-            <strong>{c.dari}</strong> {c.kerja} <code>{c.panggilan}</code>{' '}
-            {c.hasil.berhasil ? (
-              <span className="benar">berhasil{c.hasil.nilai !== undefined && `, hasilnya ${tulis(c.hasil.nilai)}`}</span>
-            ) : (
-              <span className="salah">dibatalkan: {c.hasil.sebab?.replace(/0x[0-9a-f]{40}\b/gi, (a) => pendek(namaAkun(a, AKUN_CONTOH))).replace(/\b\d{16,27}\b/g, (n) => n + dalamEther(n))}</span>
-            )}{' '}
+            <Hasil c={c} akun={akun} />{' '}
             <small>({c.hasil.gas.toLocaleString('id-ID')} gas eksekusi)</small>
             {c.hasil.event.map((e, i) => (
               <div key={i}>
-                Event <code>{e.nama}</code>: {Object.entries(e.args).map(([k, v]) => `${k} = ${tulis(v)}`).join(', ')}
+                Event <code>{e.nama}</code>: {Object.entries(e.args).map(([k, v]) => `${k} = ${tulis(v, akun)}`).join(', ')}
               </div>
             ))}
           </li>
         ))}
       </ol>
-      {catatan.length === 0 && <p>Belum ada panggilan. Pilih akun, lalu panggil satu fungsi.</p>}
+      {catatan.length === 0 && <p>Masih kosong.</p>}
     </section>
+  );
+}
+
+function Hasil({ c, akun }: { c: Catatan; akun: Record<string, Address> }) {
+  return (
+    <>
+      <strong>{c.dari}</strong> {c.kerja} <code>{c.panggilan}</code>{' '}
+      {c.hasil.berhasil ? (
+        <span className="benar">berhasil{c.hasil.nilai !== undefined && `, hasilnya ${tulis(c.hasil.nilai, akun)}`}</span>
+      ) : (
+        <span className="salah">dibatalkan: {c.hasil.sebab?.replace(/0x[0-9a-f]{40}\b/gi, (a) => pendek(namaAkun(a, akun))).replace(/\b\d{16,27}\b/g, (n) => n + dalamEther(n))}</span>
+      )}
+    </>
   );
 }
 
@@ -308,9 +344,9 @@ function dalamEther(s: string): string {
 
 const pendek = (s: string) => (/^0x[0-9a-f]{20,}$/i.test(s) ? `${s.slice(0, 6)}...${s.slice(-4)}` : s);
 
-function tulis(v: unknown): string {
-  if (Array.isArray(v)) return `(${v.map(tulis).join(', ')})`;
-  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `${k}: ${tulis(x)}`).join(', ')}}`;
+function tulis(v: unknown, akun: Record<string, Address>): string {
+  if (Array.isArray(v)) return `(${v.map((x) => tulis(x, akun)).join(', ')})`;
+  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `${k}: ${tulis(x, akun)}`).join(', ')}}`;
   if (typeof v === 'bigint') return `${v}${dalamEther(String(v))}`;
-  return pendek(namaAkun(String(v), AKUN_CONTOH));
+  return pendek(namaAkun(String(v), akun));
 }

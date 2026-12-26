@@ -16,8 +16,15 @@
 .penjelajah .dua-kolom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--j3); margin-top: var(--j2); }
 @media (max-width: 60rem) { .penjelajah .dua-kolom { grid-template-columns: minmax(0, 1fr); } }
 .penjelajah h3 { margin: var(--j2) 0 var(--j1); font-size: 1.125rem; }
-.penjelajah .akun { display: flex; gap: var(--j2); margin: 0 0 var(--j2); padding: 0; border: 0; }
-.penjelajah .akun legend { padding: 0; font: 600 1rem var(--huruf-judul); }
+.penjelajah .kemudi { position: sticky; top: 0; z-index: 2; margin: var(--j2) calc(-1 * var(--j2)) 0; padding: var(--j1) var(--j2); background: var(--permukaan); border-block: 1px solid var(--garis); }
+.penjelajah .kemudi p { min-height: 3em; max-height: 6em; max-width: none; margin: var(--j1) 0 0; overflow-y: auto; overflow-wrap: anywhere; line-height: 1.5; }
+.penjelajah .akun { display: flex; gap: var(--j2); margin: 0; padding: 0; border: 0; }
+.penjelajah .akun legend { float: left; padding: 0; font: 600 1rem var(--huruf-judul); }
+.penjelajah .akun label { white-space: nowrap; }
+.penjelajah .catatan-kecil { margin: var(--j1) 0 0; font-size: 0.875rem; color: var(--tinta-pudar); }
+.penjelajah details .fungsi:first-of-type { margin-top: var(--j1); }
+.penjelajah .ulang { margin-top: var(--j2); }
+@media (min-width: 60.01rem) { .penjelajah .keadaan { position: sticky; top: 7rem; align-self: start; max-height: calc(100vh - 7rem); overflow-y: auto; } }
 .penjelajah .fungsi { display: flex; flex-wrap: wrap; align-items: end; gap: var(--j1); padding: var(--j1) 0; border-top: 1px solid var(--garis); }
 .penjelajah .fungsi label { display: grid; font-size: 0.9375rem; }
 .penjelajah :is(input:not([type='radio']), select) { width: 9rem; padding: 0.45rem; font: 1rem var(--huruf-kode); color: inherit; background: #fff; border: 1px solid var(--tinta-pudar); }

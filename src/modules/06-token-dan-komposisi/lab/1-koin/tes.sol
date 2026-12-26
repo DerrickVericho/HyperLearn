@@ -44,6 +44,9 @@ contract KoinTest {
         cek("Ani mengirim 30 dari 100, saldo Ani", koin.balanceOf(address(ani)), 70 ether);
         cek("Ani mengirim 30 dari 100, saldo Budi", koin.balanceOf(address(budi)), 30 ether);
         cek("Ani mengirim 30 ke Budi, totalSupply", koin.totalSupply(), 100 ether);
+        transfer(ani, budi, 70 ether, "Ani mengirim 70, yaitu seluruh sisa saldonya");
+        cek("Ani mengirim seluruh sisa saldonya, saldo Ani", koin.balanceOf(address(ani)), 0);
+        transfer(ani, budi, 0, "Ani mengirim 0 koin");
     }
 
     function testTransferMelebihiSaldoDitolak() public {
@@ -70,6 +73,8 @@ contract KoinTest {
         cek("Citra memindahkan 30 milik Ani ke Budi, saldo Ani", koin.balanceOf(address(ani)), 70 ether);
         cek("Citra memindahkan 30 milik Ani ke Budi, saldo Budi", koin.balanceOf(address(budi)), 30 ether);
         cek("izin 50 dipakai 30, allowance(Ani, Citra)", koin.allowance(address(ani), address(citra)), 20 ether);
+        ambil(citra, ani, budi, 20 ether, "Citra memakai 20, yaitu seluruh sisa izinnya");
+        cek("sisa izin 20 dipakai habis, allowance(Ani, Citra)", koin.allowance(address(ani), address(citra)), 0);
     }
 
     function testTransferFromMelebihiIzinDitolak() public {
@@ -122,6 +127,7 @@ contract KoinTest {
         for (uint256 i = 0; i < log.length; i++) {
             if (log[i].topics[0] != keccak256(bytes(tanda))) continue;
             cocok++;
+            require(log[i].topics.length == 3, string.concat(apa, ": kedua alamat di event ", tanda, " harus indexed, dan value tidak"));
             bool sama = log[i].topics[1] == bytes32(uint256(uint160(address(a)))) && log[i].topics[2] == bytes32(uint256(uint160(address(b))));
             require(sama, string.concat(apa, ": salah satu alamat di event ", tanda, " keliru"));
             cek(string.concat(apa, ", value di event"), abi.decode(log[i].data, (uint256)), value);
