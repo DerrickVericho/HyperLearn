@@ -1,0 +1,1281 @@
+---
+judul: Pindah ke Foundry
+ringkasan: Bekerja di laptop dengan forge, cast, dan anvil, dan menulis tes yang terbukti menangkap bug.
+tahap: 2
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import PengecilAngka from './visual/PengecilAngka';
+import DeretPanggilan from './visual/DeretPanggilan';
+import awal1 from './lab/1-tes-yang-menangkap/awal.sol?raw';
+import tes1 from './lab/1-tes-yang-menangkap/tes.sol?raw';
+import petunjuk1 from './lab/1-tes-yang-menangkap/petunjuk.md?raw';
+
+Pewawancara membuka repo-mu di GitHub dan melihat semua tesnya hijau. Pertanyaannya: "Bagaimana kamu tahu tes ini berguna?"
+
+Selama tujuh modul, tesnya sudah tersedia dan kamu menulis kontraknya. Sekarang dibalik. Di akhir modul ini kamu punya proyek di laptop dengan tes buatanmu sendiri, dan bukti bahwa tes itu menangkap enam bug yang berbeda.
+
+Mulai modul ini, nama di dalam kode memakai bahasa Inggris, karena begitulah kode yang akan kamu baca di tempat kerja. HypeJar-nya masih yang kamu kenal dari modul 5:
+
+| Dulu | Sekarang |
+|---|---|
+| `setor`, `tarik`, `kunci` | `deposit`, `withdraw`, `lock` |
+| `tarikSebagaiWhype` | `withdrawAsWhype` |
+| `saldoDari`, `bukaPadaDari` | `balanceOf`, `unlockAtOf` |
+| `totalSimpanan`, `jumlahPenabung` | `totalSaved`, `saverCount` |
+
+Ada satu fungsi baru. `depositSplit(friend, bps)` membagi setoranmu dengan seorang teman. `bps` adalah basis poin: 10.000 berarti 100%, jadi 3.000 berarti teman itu mendapat 30%.
+
+## 1. Tes yang bisa gagal
+
+**Tes satuan** memeriksa satu contoh: lakukan ini, lalu hasilnya harus itu. Di Solidity, tes adalah fungsi di dalam sebuah kontrak. Kalau fungsinya selesai tanpa revert, tesnya lulus.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu: sebuah tes memanggil jar.lock(30 days), lalu selesai. Hasilnya lulus. Apa yang terbukti?', pilihan: [
+    { teks: 'Celengannya terkunci selama 30 hari', alasan: 'Tidak ada yang memeriksa unlockAt. Kontrak yang mengabaikan argumennya juga akan lulus.' },
+    { teks: 'Panggilan itu tidak revert', benar: true, alasan: 'Hanya itu. Tes baru membuktikan lebih banyak kalau ada pemeriksaan yang bisa membuatnya gagal.' },
+    { teks: 'Fungsi lock bebas dari bug, setidaknya untuk 30 hari', alasan: 'Untuk 30 hari pun belum terbukti, karena hasilnya tidak diperiksa.' },
+  ] },
+]} />
+
+Cara membuktikan sebuah tes berguna sederhana: jalankan juga di kontrak yang sengaja dirusak. Tes yang baik lulus di kontrak yang benar, **dan** gagal di kontrak yang rusak. Di dunia kerja, versi rusak ini disebut *mutant*.
+
+Untuk memeriksa bahwa sebuah panggilan memang ditolak, pakai `try` dari modul 5 dan catat cabang mana yang dilewati:
+
+```solidity
+bool succeeded;
+try jar.lock(366 days) {
+    succeeded = true; // sampai di sini kalau lock berhasil
+} catch {}
+require(!succeeded, "lock lebih dari 365 hari harus ditolak");
+```
+
+Tanpa `require` di akhir, tes ini lulus di kontrak apa pun.
+
+### Lab: tesmu yang diuji
+
+Tulis tiga tes. Web ini menjalankannya di HypeJar yang benar, lalu di tiga versi rusak:
+
+1. Tepat pada `unlockAt`, `withdraw` harus berhasil.
+2. Satu detik sebelum `unlockAt`, `withdraw` harus gagal.
+3. Berapa pun `amount` dan `bps`, `depositSplit` tidak menghilangkan satu wei pun.
+
+Penabungnya adalah kontrak tesnya sendiri, `address(this)`. `vm.warp(waktu)` mengubah `block.timestamp`, alat yang sama yang dipakai tes di modul 5. Tugas 3 punya parameter: web yang mengisinya, 16 kali dengan angka berbeda.
+
+**Tekan "Jalankan tes" sebelum menulis apa pun**, dan perhatikan tes mana yang sudah lulus.
+
+<Lab client:only="react" id="08-pindah-ke-foundry:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+<details>
+<summary>Cek hasil</summary>
+
+Dengan fungsi kosong, 3 dari 6 sudah lulus. Itu tiga pemeriksaan di kontrak yang benar. Tes kosong memang tidak pernah gagal, jadi warna hijau saja tidak berarti apa-apa.
+
+Sesudah selesai, 6 dari 6 lulus. Kalau tugas 3 tidak menangkap kontrak rusaknya, periksa apakah kamu memakai `amount` dan `bps` dari parameter. Dengan 1 HYPE dan 30%, versi rusaknya menghitung dengan benar.
+
+</details>
+
+## 2. Satu contoh tidak cukup
+
+Tugas 3 tadi bukan contoh lagi, melainkan **sifat**: kalimat yang harus benar untuk semua masukan. Mencoba sebuah sifat dengan banyak masukan acak disebut **fuzz**. Kalau kamu pernah memakai Hypothesis di Python, idenya sama.
+
+Masukan acak yang gagal biasanya angka besar yang tidak bercerita apa-apa. Karena itu alatnya lalu **mengecilkan** masukan itu (*shrinking*): mencoba angka yang lebih kecil, selama tesnya masih gagal.
+
+### Coba: dari 300 ke penyebabnya
+
+Seseorang menyimpan lama kunci dalam `uint8` hari untuk menghemat storage. Tesnya memakai 1, 7, dan 30 hari, dan semuanya lulus.
+
+1. Tekan "Coba masukan acak" sampai ada yang gagal.
+2. Tebak angka yang tersisa di akhir, lalu kecilkan selangkah demi selangkah.
+
+<PengecilAngka client:only="react" />
+
+<details>
+<summary>Cek hasil</summary>
+
+300 mengecil menjadi 256 dalam 16 percobaan. Angka 300 hanya memberi tahu bahwa ada yang salah. Angka 256 menunjuk penyebabnya: `uint8` berhenti di 255.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Fungsi diskon menghitung price * 15 / 100. Kalimat mana yang paling berguna sebagai sifat?', pilihan: [
+    { teks: 'Hasilnya selalu sama dengan price * 15 / 100', alasan: 'Tesnya menyalin rumus kontrak. Kalau rumusnya salah, keduanya salah bersama-sama dan tesnya tetap lulus.' },
+    { teks: 'Diskon tidak pernah melebihi harga', benar: true, alasan: 'Kalimat ini bisa diperiksa untuk harga apa pun, dan tidak mengulang rumusnya.' },
+    { teks: 'Untuk harga 200, diskonnya 30', alasan: 'Benar, tetapi ini satu contoh. Masukan acak tidak menambah apa pun di sini.' },
+  ] },
+]} />
+
+Fuzz tidak membuktikan bahwa bug tidak ada. Ia hanya mencoba jauh lebih banyak masukan daripada yang mau kamu tulis sendiri.
+
+## 3. Pindah ke laptop
+
+**Foundry** adalah alat kerja yang banyak dipakai pengembang Solidity. Isinya beberapa program untuk terminal:
+
+| Program | Gunanya |
+|---|---|
+| `forge` | Meng-compile kontrak dan menjalankan tes |
+| `cast` | Bertanya ke chain dan mengirim transaksi |
+| `anvil` | Menjalankan chain kecil di laptopmu |
+
+Ada juga `chisel`, yang tidak dipakai di modul ini.
+
+### Pasang Foundry
+
+Perintah ini dari docs resmi Foundry, dan versinya dikunci di 1.11.0 supaya keluarannya sama dengan pelajaran ini. Buka PowerShell dari menu Start, lalu jalankan satu blok demi satu blok.
+
+**Langkah 1.** Unduh pemasangnya, `foundryup`, sekitar 4 MB, ke folder `.foundry` di folder penggunamu:
+
+```powershell
+$bin = "$env:USERPROFILE\.foundry\bin"
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+Invoke-WebRequest https://github.com/foundry-rs/foundryup/releases/latest/download/foundryup_win32_amd64.exe -OutFile "$bin\foundryup.exe"
+```
+
+**Langkah 2.** Daftarkan folder itu di `Path`, daftar tempat Windows mencari program. Baris pertama berlaku untuk jendela yang dibuka nanti, baris kedua untuk jendela ini. Tidak perlu hak administrator:
+
+```powershell
+[Environment]::SetEnvironmentVariable('Path', "$bin;" + [Environment]::GetEnvironmentVariable('Path', 'User'), 'User')
+$env:Path = "$bin;$env:Path"
+```
+
+**Langkah 3.** Unduh Foundry, sekitar 132 MB. `foundryup` mencocokkan sidik SHA-256 filenya sebelum memasang:
+
+```powershell
+foundryup --install 1.11.0
+```
+
+**Langkah 4.** Tutup PowerShell, buka jendela baru, lalu periksa:
+
+```powershell
+forge --version
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Baris pertamanya:
+
+```text
+forge Version: 1.11.0
+```
+
+Jendela baru itu penting. Kalau di sana berhasil, `Path`-nya tersimpan dengan benar.
+
+</details>
+
+<details>
+<summary>Kalau gagal</summary>
+
+Langkah pemasangan ini belum pernah dicoba di laptopmu sebelum kamu menjalankannya. Yang mungkin terjadi:
+
+| Yang terlihat | Penyebab dan jalan keluar |
+|---|---|
+| `forge` tidak dikenal | Jendelanya dibuka sebelum langkah 2. Tutup dan buka lagi, termasuk terminal di dalam editormu. Kalau tetap gagal, periksa apakah `forge.exe` ada dengan `Get-ChildItem "$env:USERPROFILE\.foundry\bin"` |
+| Windows memblokir file, atau filenya hilang | Baca pesannya dulu. Bandingkan hasil `Get-FileHash "$env:USERPROFILE\.foundry\bin\foundryup.exe"` dengan sidik di [halaman rilis foundryup](https://github.com/foundry-rs/foundryup/releases). Kalau berbeda, hapus filenya. Jangan mematikan pelindung Windows |
+| Unduhan terputus | Jalankan lagi perintah yang sama |
+| `foundryup` menolak karena programnya sedang berjalan | Hentikan `anvil` atau `forge` yang masih terbuka, lalu ulangi |
+
+Untuk menghapus Foundry: hapus folder `.foundry` di folder penggunamu dan entri `.foundry\bin` di `Path`.
+
+</details>
+
+### Salin proyek awal
+
+Proyek ini hidup di luar HyperLearn, sebagai repo Git tersendiri di `C:\web3\hypejar`. Alamatnya pendek dan tanpa spasi, supaya tidak menyulitkan alat apa pun.
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3 | Out-Null
+Copy-Item -Recurse "C:\1. MLDL Project\HyperLearn\src\modules\08-pindah-ke-foundry\proyek" C:\web3\hypejar
+Set-Location C:\web3\hypejar
+```
+
+Jalankan `Copy-Item` sekali saja. Kalau `C:\web3\hypejar` sudah ada, salinannya masuk ke dalamnya sebagai `C:\web3\hypejar\proyek`.
+
+**Mulai sekarang semua perintah dijalankan di folder ini.** Tulisan di kiri kursor harus `PS C:\web3\hypejar>`. Kalau kamu membuka jendela baru, mulai dengan `Set-Location C:\web3\hypejar`.
+
+Jadikan folder itu repo, lalu pasang **forge-std**, pustaka tes milik Foundry:
+
+```powershell
+git init
+git add .
+git commit -m "Start HypeJar project"
+forge install foundry-rs/forge-std@v1.18.0
+git add .
+git commit -m "Add forge-std"
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+`forge install` diakhiri dengan:
+
+```text
+Installed forge-std tag=v1.18.0@429be6ed31a005436cf769b5919680a53d3cefac
+```
+
+Sekarang ada folder `lib\forge-std` dan file `foundry.lock`. Seperti lockfile di Python, `foundry.lock` mencatat versi yang dipakai. Bedanya, yang dipasang adalah kode sumber: isinya ikut di-compile bersama kontrakmu.
+
+Kalau `git commit` meminta nama dan email, isi dengan `git config`, seperti di proyek Python.
+
+</details>
+
+Isi proyeknya:
+
+```text
+foundry.toml     setelan: versi solc, Cancun, optimizer, jumlah masukan acak
+check.ps1        menjalankan tesmu di kontrak yang benar dan yang rusak
+src/             HypeJar.sol, kontrak yang benar
+test/            tesmu. Di dalamnya, test/salah/ berisi enam versi rusak
+fork/            tes yang membaca HyperEVM, untuk bagian 9
+lib/             kode orang lain
+```
+
+Buka `foundry.toml` dan cari `evm_version = "cancun"`. Baris itu perlu ditulis, karena bawaan Foundry 1.11.0 adalah `osaka`, versi EVM yang lebih baru daripada yang dipakai HyperEVM.
+
+### Jalankan, lalu rusakkan
+
+```powershell
+forge test
+```
+
+Pertama kali, forge mengunduh compiler 0.8.39 kalau belum ada, jadi kamu harus tersambung ke internet.
+
+<details>
+<summary>Cek hasil</summary>
+
+Baris terakhirnya:
+
+```text
+Ran 3 test suites in 2.57s (2.63s CPU time): 7 tests passed, 0 failed, 0 skipped (7 total tests)
+```
+
+Waktu dan urutannya boleh berbeda.
+
+</details>
+
+Sekarang buka folder `C:\web3\hypejar` di editormu. Di `src/HypeJar.sol`, cari fungsi `_debit`, lalu ubah `<` menjadi `<=` di baris ini:
+
+```solidity
+if (block.timestamp < jar.unlockAt) revert StillLocked(jar.unlockAt);
+```
+
+Celengan sekarang masih terkunci tepat pada waktu bukanya. **Tebak: berapa tes yang akan gagal?** Simpan, lalu jalankan `forge test` lagi.
+
+<details>
+<summary>Cek hasil</summary>
+
+Tidak ada. Tetap 7 lulus. Buka `test/HypeJar.t.sol`, dan sebabnya terlihat: hampir semua tesnya masih kosong.
+
+Kembalikan kontraknya. Perintah ini membuang semua perubahan di file itu sejak commit terakhir:
+
+```powershell
+git restore src/HypeJar.sol
+```
+
+</details>
+
+Merusak kontrak dengan tangan satu per satu itu melelahkan. `check.ps1` melakukannya untukmu:
+
+```powershell
+.\check.ps1
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+HypeJar: lulus, seperti seharusnya
+JarA: LOLOS. Belum ada tesmu yang gagal di versi ini.
+JarB: LOLOS. Belum ada tesmu yang gagal di versi ini.
+...
+JarF: LOLOS. Belum ada tesmu yang gagal di versi ini.
+```
+
+Di laptop ini butuh sekitar 15 sampai 30 detik, karena seluruh tes dijalankan tujuh kali. Skrip ini tidak mengubah file kontrak maupun tesmu.
+
+</details>
+
+Keenamnya lolos. Pekerjaanmu di sisa modul ini adalah menangkap semuanya. File di `test/salah/` boleh dibuka, tetapi lebih berguna kalau kamu melakukannya sesudah tesmu menangkapnya.
+
+## 4. Tes satuan di Foundry
+
+Buka `test/HypeJar.t.sol`. Satu tesnya sudah jadi:
+
+```solidity
+function test_DepositIsRecorded() public {
+    vm.deal(ani, 5 ether);
+    vm.prank(ani);
+    jar.deposit{value: 2 ether}();
+
+    assertEq(jar.balanceOf(ani), 2 ether);
+    assertEq(jar.totalSaved(), 2 ether);
+    assertEq(ani.balance, 3 ether);
+}
+```
+
+`jar`, `whype`, dan alamat `ani` datang dari `test/JarSetup.sol`. Fungsi `setUp()` di sana dijalankan sebelum setiap tes, dan setiap tes mulai dari keadaan yang bersih. Mirip fixture di pytest.
+
+`vm` adalah alat tes milik Foundry. Perintahnya disebut **cheatcode**, karena melakukan hal yang tidak bisa dilakukan kontrak biasa:
+
+| Cheatcode | Akibatnya |
+|---|---|
+| `vm.deal(ani, 5 ether)` | Saldo HYPE Ani menjadi 5 |
+| `vm.prank(ani)` | **Satu** panggilan berikutnya dikirim oleh Ani |
+| `vm.warp(waktu)` | `block.timestamp` menjadi `waktu` |
+| `vm.expectRevert(data)` | **Satu** panggilan berikutnya harus revert dengan data error ini |
+
+`assertEq(a, b)` gagal kalau keduanya berbeda, dan menampilkan kedua angkanya.
+
+`vm.expectRevert` ditulis sebelum panggilannya. Ini berbeda dari `with pytest.raises(...)`, yang membungkus panggilannya:
+
+```solidity
+vm.expectRevert(abi.encodeWithSelector(HypeJar.LockTooLong.selector, 365 days, 366 days));
+vm.prank(ani);
+jar.lock(366 days);
+```
+
+`abi.encodeWithSelector` menyusun data error: selector error-nya, lalu argumennya. Isinya harus sama persis dengan yang dikirim kontrak. `vm.prank` di tengah tidak dihitung sebagai "panggilan berikutnya", karena ia cheatcode.
+
+Sekarang baca dua baris dari tes sebuah token, dengan `budi` yang punya 10 token:
+
+```solidity
+vm.prank(budi);
+token.transfer(ani, token.balanceOf(budi));
+```
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Siapa yang mengirim panggilan transfer di baris kedua?', pilihan: [
+    { teks: 'Budi, karena prank tepat di atasnya', alasan: 'Itu maksud penulisnya. Tetapi argumen dihitung lebih dulu, dan di dalamnya ada panggilan lain.' },
+    { teks: 'Tidak ada, compiler menolaknya', alasan: 'Kodenya sah. Karena itu kesalahan ini mudah terlewat.' },
+    { teks: 'Kontrak tes', benar: true, alasan: 'balanceOf di dalam argumen adalah panggilan berikutnya, jadi prank habis di sana. Simpan saldonya di variabel sebelum prank.' },
+  ] },
+]} />
+
+### Tugas 1: tepat di batas waktu
+
+Isi `test_WithdrawAtUnlockTime` dan `test_RevertWhen_OneSecondBeforeUnlock`. Idenya sudah kamu tulis di lab browser. Yang berbeda:
+
+- Penabungnya `ani`, jadi `lock` dan `withdraw` masing-masing butuh `vm.prank(ani)`.
+- `_save(ani, 2 ether)` di bagian bawah file mengisi celengan Ani untukmu.
+- `try` diganti `vm.expectRevert`. Error-nya `StillLocked(unlockAt)`.
+
+Jalankan satu tes saja sambil menulis:
+
+```powershell
+forge test --match-test test_WithdrawAtUnlockTime
+```
+
+Kalau keduanya lulus, jalankan `.\check.ps1`.
+
+<details>
+<summary>Cek hasil</summary>
+
+`JarA: tertangkap oleh test_WithdrawAtUnlockTime`. Lima lainnya masih lolos.
+
+`JarA` adalah bug yang tadi kamu buat dengan tangan. Tes yang memakai satu hari sesudah `unlockAt` tidak akan menangkapnya. Bug batas hanya terlihat tepat di batasnya.
+
+</details>
+
+<details>
+<summary>Jawaban: test_WithdrawAtUnlockTime</summary>
+
+```solidity
+function test_WithdrawAtUnlockTime() public {
+    _save(ani, 2 ether);
+    vm.prank(ani);
+    jar.lock(1 days);
+
+    vm.warp(jar.unlockAtOf(ani));
+    vm.prank(ani);
+    jar.withdraw(2 ether);
+
+    assertEq(ani.balance, 2 ether);
+    assertEq(jar.balanceOf(ani), 0);
+}
+```
+
+</details>
+
+<details>
+<summary>Jawaban: test_RevertWhen_OneSecondBeforeUnlock</summary>
+
+```solidity
+function test_RevertWhen_OneSecondBeforeUnlock() public {
+    _save(ani, 2 ether);
+    vm.prank(ani);
+    jar.lock(1 days);
+    uint256 unlockAt = jar.unlockAtOf(ani);
+
+    vm.warp(unlockAt - 1);
+    vm.expectRevert(abi.encodeWithSelector(HypeJar.StillLocked.selector, unlockAt));
+    vm.prank(ani);
+    jar.withdraw(2 ether);
+}
+```
+
+`unlockAt` disimpan di variabel lebih dulu. Kalau `jar.unlockAtOf(ani)` ditulis di antara `prank` dan `withdraw`, `prank`-nya terpakai di sana.
+
+</details>
+
+### Membaca tes yang gagal
+
+Tes yang gagal adalah hal biasa, jadi latih membacanya. Di `test_WithdrawAtUnlockTime`, kurangi waktunya satu detik: `vm.warp(jar.unlockAtOf(ani) - 1)`. Lalu jalankan dengan `-vvv`, yang menampilkan **trace**, jejak semua panggilan di tes yang gagal:
+
+```powershell
+forge test --match-test test_WithdrawAtUnlockTime -vvv
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Diringkas:
+
+```text
+[FAIL: StillLocked(86401 [8.64e4])] test_WithdrawAtUnlockTime() (gas: 235000)
+Traces:
+    ├─ [45260] HypeJar::lock(86400 [8.64e4])
+    ├─ [2617] HypeJar::unlockAtOf(ani: [0x68D5...]) [staticcall]
+    │   └─ ← [Return] 86401 [8.64e4]
+    ├─ [0] VM::warp(86400 [8.64e4])
+    ├─ [23951] HypeJar::withdraw(2000000000000000000 [2e18])
+    │   └─ ← [Revert] StillLocked(86401 [8.64e4])
+```
+
+Baca dari bawah: panggilan mana yang revert, lalu apa yang terjadi sebelumnya. Angka dalam kurung siku di kiri adalah gas.
+
+Satu hari adalah 86.400 detik, tetapi waktu bukanya 86.401. Di forge, `block.timestamp` mulai dari 1, bukan dari waktu sekarang. Kembalikan tesmu sesudah ini.
+
+</details>
+
+Pesan lain yang mungkin kamu temui, semuanya dari kesalahan yang umum:
+
+| Pesan | Penyebab |
+|---|---|
+| `InsufficientBalance(0, 2000000000000000000)`, padahal Ani punya saldo | `prank` habis oleh panggilan di dalam argumen, jadi yang menarik adalah kontrak tes |
+| `EvmError: Revert` saat `deposit` | Lupa `vm.deal`. Ani tidak punya HYPE untuk dikirim |
+| `Error != expected error: StillLocked(86401) != custom error 0x16b82bbe` | Yang diharapkan hanya selectornya. Argumennya juga harus ditulis |
+| `next call did not revert as expected` | Panggilannya berhasil, padahal seharusnya ditolak |
+
+### Tugas 2: token yang menolak
+
+Di modul 5 ada pemeriksaan yang tidak bisa diuji: `transfer` milik WHYPE asli tidak pernah menjawab `false`. Sekarang bisa. `HypeJar` menerima alamat WHYPE lewat constructor, dan `setUp` memberinya `FakeWhype`, tiruan yang bisa disuruh menolak dengan `whype.setRefuses(true)`.
+
+Isi `test_RevertWhen_WhypeRefuses`: Ani menyetor, WHYPE menolak, lalu `withdrawAsWhype` harus revert dengan `TransferFailed(penerima, jumlah)`. Jalankan `.\check.ps1`.
+
+<details>
+<summary>Cek hasil</summary>
+
+`JarD: tertangkap oleh test_RevertWhen_WhypeRefuses`. Bersama `JarA`, sudah dua yang tertangkap.
+
+</details>
+
+<details>
+<summary>Jawaban: test_RevertWhen_WhypeRefuses</summary>
+
+```solidity
+function test_RevertWhen_WhypeRefuses() public {
+    _save(ani, 2 ether);
+    whype.setRefuses(true);
+
+    vm.expectRevert(abi.encodeWithSelector(HypeJar.TransferFailed.selector, ani, 1 ether));
+    vm.prank(ani);
+    jar.withdrawAsWhype(1 ether);
+}
+```
+
+</details>
+
+Simpan pekerjaanmu:
+
+```powershell
+git add .
+git commit -m "Test lock boundary and refused transfer"
+```
+
+Lakukan ini di akhir setiap bagian. Dengan begitu, `git restore` selalu punya keadaan baik untuk dituju.
+
+## 5. Fuzz di forge
+
+Fungsi tes yang punya parameter otomatis menjadi fuzz test. Forge mengisinya 256 kali. Di editormu, buat file baru `Days.t.sol` di folder `test`, berisi bug `uint8` dari bagian 2:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import {Test} from "forge-std/Test.sol";
+
+contract DaysTest is Test {
+    function testFuzz_KeepsRequestedDays(uint256 days_) public pure {
+        days_ = bound(days_, 1, 365);
+        uint8 stored = uint8(days_);
+        assertEq(stored, days_);
+    }
+}
+```
+
+`bound(x, min, max)` memaksa angka acak masuk ke rentang yang masuk akal. **Tebak masukan gagal yang dilaporkan forge**, lalu jalankan:
+
+```powershell
+forge test --match-contract DaysTest
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+[FAIL: assertion failed: 0 != 256; counterexample: calldata=0xf263...0100 args=[256]] testFuzz_KeepsRequestedDays(uint256) (runs: 3, ...)
+```
+
+`counterexample` adalah masukan yang membuat tes gagal, sesudah dikecilkan. Sama dengan simulasi tadi: 256.
+
+`runs` adalah jumlah masukan yang lulus sebelum kegagalan. `runs: 0` berarti masukan pertama langsung gagal, bukan tesnya tidak berjalan. `μ` dan `~` adalah rata-rata dan median gas.
+
+Hapus filenya, karena bug ini hanya contoh:
+
+```powershell
+Remove-Item test\Days.t.sol
+```
+
+</details>
+
+Dua hal tentang `bound`:
+
+- Angka yang sudah di dalam rentang tidak diubah. Yang di luar dilipat masuk, dan angka 0 sampai 3 menjadi beberapa angka pertama di rentang itu.
+- Laporan menampilkan masukan **sebelum** `bound`. Kalau rentangnya mulai dari 1, `args=[0]` berarti tesnya memakai 1.
+
+Cara lain adalah `vm.assume(syarat)`, yang membuang masukan yang tidak memenuhi syarat dan mencoba lagi. Untuk rentang angka, docs Foundry menyarankan `bound`, karena tidak ada masukan yang terbuang.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'bound(x, 10, 20) menerima x = 15, lalu x = 3. Apa hasilnya?', pilihan: [
+    { teks: '15, lalu 10', alasan: 'Ini kalau bound menjepit ke batas terdekat. Kalau begitu, banyak masukan berbeda akan menjadi angka yang sama.' },
+    { teks: '15, lalu 13', benar: true, alasan: '15 sudah di dalam rentang. Angka 0, 1, 2, 3 menjadi 10, 11, 12, 13.' },
+    { teks: '15, lalu masukan kedua dibuang', alasan: 'Membuang masukan adalah pekerjaan vm.assume.' },
+  ] },
+]} />
+
+### Tugas 3 dan 4: dua sifat
+
+Buka `test/HypeJar.fuzz.t.sol`. Tulis tesnya dari dua kalimat ini:
+
+- **Tugas 3.** Berapa pun `amount` dan `bps`, saldo Ani ditambah saldo Budi sama dengan `amount`. Batasi `amount` dari 1 wei sampai 1.000.000 HYPE, dan `bps` dari 0 sampai 10.000.
+- **Tugas 4.** Ani mengunci dua kali, dengan lama yang berbeda. Batasi keduanya dari 0 sampai 365 hari, karena kunci yang lebih lama ditolak dengan `LockTooLong`. Panggilan kedua boleh berhasil atau ditolak, tetapi `unlockAt` tidak pernah menjadi lebih awal. `try jar.lock(second) {} catch {}` menerima keduanya. `assertGe(a, b)` gagal kalau `a` lebih kecil dari `b`.
+
+Jalankan `forge test`, lalu `.\check.ps1`.
+
+<details>
+<summary>Cek hasil tugas 3</summary>
+
+`JarB: tertangkap oleh testFuzz_SplitKeepsEveryWei`. Untuk melihat masukan gagalnya, pilih versi rusak itu lewat variabel `JAR`:
+
+```powershell
+$env:JAR = 'JarB.sol:JarB'
+forge test --match-test testFuzz_SplitKeepsEveryWei
+Remove-Item Env:JAR
+```
+
+```text
+[FAIL: assertion failed: 0 != 1; counterexample: calldata=0xd856...0001 args=[0, 1]] testFuzz_SplitKeepsEveryWei(uint256,uint256)
+```
+
+`args=[0, 1]` berarti `amount` 1 wei dan `bps` 1. Kontrak rusak itu membulatkan dua kali, sekali untuk Budi dan sekali untuk Ani. Keduanya menjadi 0, dan satu wei hilang.
+
+Jangan lupa baris `Remove-Item`. Tanpa itu, `forge test` berikutnya masih menguji `JarB`.
+
+</details>
+
+<details>
+<summary>Cek hasil tugas 4</summary>
+
+Tidak ada versi rusak untuk sifat ini, jadi buat sendiri. Hapus baris ini dari `lock` di `src/HypeJar.sol`, lalu jalankan `forge test`:
+
+```solidity
+if (newUnlockAt < jar.unlockAt) revert StillLocked(jar.unlockAt);
+```
+
+Tesmu harus gagal, dengan masukan sekecil `args=[1, 0]`: kunci satu detik, lalu kunci nol detik. Kalau tetap lulus, tesmu belum memeriksa apa pun. Kembalikan kontraknya:
+
+```powershell
+git restore src/HypeJar.sol
+```
+
+</details>
+
+<details>
+<summary>Jawaban: testFuzz_SplitKeepsEveryWei</summary>
+
+```solidity
+function testFuzz_SplitKeepsEveryWei(uint256 amount, uint256 bps) public {
+    amount = bound(amount, 1, 1_000_000 ether);
+    bps = bound(bps, 0, jar.BPS());
+
+    vm.deal(ani, amount);
+    vm.prank(ani);
+    jar.depositSplit{value: amount}(budi, bps);
+
+    assertEq(jar.balanceOf(ani) + jar.balanceOf(budi), amount);
+    assertLe(jar.balanceOf(budi), amount * bps / 10_000);
+}
+```
+
+Pemeriksaan kedua tidak wajib: Budi tidak pernah mendapat lebih dari bagiannya. `assertLe(a, b)` gagal kalau `a` lebih besar dari `b`.
+
+</details>
+
+<details>
+<summary>Jawaban: testFuzz_LockNeverShortens</summary>
+
+```solidity
+function testFuzz_LockNeverShortens(uint256 first, uint256 second) public {
+    first = bound(first, 0, jar.MAX_LOCK());
+    second = bound(second, 0, jar.MAX_LOCK());
+
+    vm.prank(ani);
+    jar.lock(first);
+    uint256 before = jar.unlockAtOf(ani);
+
+    vm.prank(ani);
+    try jar.lock(second) {} catch {}
+    assertGe(jar.unlockAtOf(ani), before);
+}
+```
+
+</details>
+
+**Mengulang kegagalan.** Masukannya acak, jadi tes yang lulus hari ini bisa gagal besok. Itu kabar baik: bug-nya memang sudah ada. Saat gagal, forge menulis `Fuzz seed: 0x...`. **Seed** adalah angka awal yang menentukan urutan acaknya, dan bisa dipakai lagi dengan `--fuzz-seed`. Forge juga menyimpan kegagalan di folder `cache/`, lalu mencobanya lebih dulu di `forge test` berikutnya. Kalau kamu menemukan bug lewat fuzz, tulis juga masukan itu sebagai tes satuan. Tes itu tidak bergantung pada keberuntungan.
+
+## 6. Bug yang butuh beberapa panggilan
+
+`JarC`, `JarE`, dan `JarF` masih lolos. Fuzz memanggil satu fungsi dengan banyak masukan. Sebagian bug baru muncul sesudah beberapa panggilan berurutan, dan setiap panggilannya terlihat benar.
+
+Untuk itu ada **invariant**: kalimat yang harus benar sesudah panggilan apa pun, dalam urutan apa pun. Kamu sudah menulis satu di modul 5: isi kontrak tidak kurang dari `totalSaved`.
+
+Forge memilih fungsi dan argumen secara acak, memanggilnya, memeriksa semua invariant, lalu mengulang. Satu deret panggilan disebut **run**. Di proyek ini satu run berisi 100 panggilan, dan ada 256 run.
+
+### Coba: cari tiga panggilan yang bersalah
+
+1. Jalankan dua belas panggilannya sampai invariant gagal.
+2. Tandai tiga kartu yang menurutmu cukup untuk mengulang kegagalan itu.
+3. Kecilkan deretnya, dan bandingkan.
+
+<DeretPanggilan client:only="react" />
+
+<details>
+<summary>Cek hasil</summary>
+
+Yang tersisa panggilan 3, 8, dan 12: Ani menyetor, menarik semua, lalu menyetor lagi. Panggilan Budi dan Citra tidak berperan.
+
+Tes satuan untuk `deposit` lulus, dan untuk `withdraw` juga. Kesalahannya ada di urutannya.
+
+</details>
+
+### Handler: penerjemah angka acak
+
+Kalau forge memanggil HypeJar langsung, hampir semua panggilannya ditolak: alamatnya acak, saldonya nol, dan jumlah tariknya asal. Karena itu kita taruh kontrak perantara, yang disebut **handler**. Buka `test/JarHandler.sol`:
+
+```solidity
+function deposit(uint256 actorSeed, uint256 amount) external {
+    address actor = _actor(actorSeed);
+    amount = bound(amount, 1, 100 ether);
+    vm.deal(actor, amount);
+    vm.prank(actor);
+    jar.deposit{value: amount}();
+
+    ghostDeposited += amount;
+    _markSaved(actor);
+}
+```
+
+| Baris | Gunanya |
+|---|---|
+| `_actor(actorSeed)` | Mengubah angka acak menjadi satu dari tiga penabung, dengan `actorSeed % 3` |
+| `bound`, `vm.deal`, `vm.prank` | Membuat panggilan yang masuk akal: jumlahnya wajar dan uangnya ada |
+| `ghostDeposited += amount` | Mencatat sendiri berapa yang sudah disetor. Docs Foundry menyebut catatan seperti ini *ghost variable* |
+| `_markSaved(actor)` | Menghitung penabung baru, paling banyak sekali per orang, ke dalam `ghostSavers` |
+
+Handler adalah pembukuan kedua yang terpisah dari kontrak. Invariant membandingkan keduanya.
+
+`foundry.toml` memuat `fail_on_revert = true`. Artinya, handler yang revert dianggap kegagalan. Bawaan Foundry adalah `false`: panggilan yang ditolak dilewati saja. Kita memilih `true`, karena handler ini hanya boleh membuat panggilan yang memang harus berhasil.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kontrak lelang mengembalikan uang penawar lama saat ada tawaran yang lebih tinggi. Selama lelang berjalan, kalimat mana yang cocok menjadi invariant?', pilihan: [
+    { teks: 'Isi kontrak tidak kurang dari tawaran tertinggi', benar: true, alasan: 'Bisa diperiksa sesudah setiap tawaran, siapa pun penawarnya dan berapa pun jumlah tawarannya.' },
+    { teks: 'Budi menawar lebih tinggi daripada Ani', alasan: 'Tergantung urutan panggilannya. Invariant harus benar untuk semua urutan.' },
+    { teks: 'Tawaran sebesar 2 HYPE diterima kalau tawaran tertinggi saat ini 1 HYPE', alasan: 'Ini contoh yang baik untuk tes satuan: satu keadaan, satu panggilan, satu hasil.' },
+  ] },
+]} />
+
+### Tugas 5: tiga invariant
+
+Buka `test/HypeJar.invariant.t.sol`. `setUp` di sana membuat handler, dan `targetContract(address(handler))` menyuruh forge memanggil handler, bukan HypeJar. Satu invariant sudah jadi:
+
+```solidity
+function invariant_JarIsBacked() public view {
+    assertGe(address(jar).balance, jar.totalSaved());
+}
+```
+
+Tulis tiga lagi, dan beri nama seperti ini supaya cocok dengan keluaran di bawah:
+
+- `invariant_BalancesAddUp`: jumlah saldo semua penabung sama dengan `jar.totalSaved()`. Pakai `for` dari 0 sampai `handler.actorCount()`. Alamat ke-`i` adalah `handler.actors(i)`.
+- `invariant_TotalMatchesGhost`: `jar.totalSaved()` sama dengan yang disetor dikurangi yang ditarik, menurut handler. Catatannya dibaca dengan `handler.ghostDeposited()` dan `handler.ghostWithdrawn()`.
+- `invariant_SaversCountedOnce`: `jar.saverCount()` sama dengan `handler.ghostSavers()`.
+
+Jalankan `forge test`, lalu `.\check.ps1`. **Tebak dulu: berapa versi rusak baru yang tertangkap?**
+
+<details>
+<summary>Cek hasil</summary>
+
+Semua invariant lulus, dan tidak ada satu pun versi baru yang tertangkap. Tabel di keluaran `forge test` menunjukkan sebabnya:
+
+```text
+| Contract   | Selector | Calls | Reverts | Discards |
+| JarHandler | deposit  | 25600 | 0       | 0        |
+```
+
+25.600 panggilan, dan semuanya `deposit`. Invariant hanya sebaik keadaan yang bisa dicapai handler.
+
+</details>
+
+<details>
+<summary>Jawaban: ketiga invariant</summary>
+
+```solidity
+function invariant_BalancesAddUp() public view {
+    uint256 sum;
+    for (uint256 i = 0; i < handler.actorCount(); i++) {
+        sum += jar.balanceOf(handler.actors(i));
+    }
+    assertEq(sum, jar.totalSaved());
+}
+
+function invariant_TotalMatchesGhost() public view {
+    assertEq(jar.totalSaved(), handler.ghostDeposited() - handler.ghostWithdrawn());
+}
+
+function invariant_SaversCountedOnce() public view {
+    assertEq(jar.saverCount(), handler.ghostSavers());
+}
+```
+
+</details>
+
+### Tugas 6: ajari handler satu gerakan lagi
+
+Tambahkan fungsi berikut ke `test/JarHandler.sol`, **satu langkah setiap kali**, dan jalankan `.\check.ps1` sesudah setiap langkah. Semuanya `external`. Batasi setiap angka dengan `bound`, seperti di `deposit`.
+
+Kalau kontrak yang benar ikut gagal, baca dulu sebabnya di dalam kurung siku. Kesalahan di handler-mu sendiri juga dilaporkan sebagai invariant yang gagal. Misalnya, ini berarti ada angka yang belum dibatasi, bukan invariant yang salah:
+
+```text
+[FAIL: panic: arithmetic underflow or overflow (0x11)] invariant_BalancesAddUp
+```
+
+Baris yang dimulai dengan `{"timestamp":` boleh diabaikan. Isinya laporan yang sama, untuk dibaca program.
+
+**Langkah A.** `depositSplit(uint256 actorSeed, uint256 friendSeed, uint256 amount, uint256 bps)`. Penyetor dan temannya boleh orang yang sama. Sesudahnya, tandai siapa pun yang sekarang punya saldo.
+
+<details>
+<summary>Cek hasil langkah A</summary>
+
+`JarE` tertangkap oleh `invariant_BalancesAddUp`, kadang bersama `invariant_SaversCountedOnce`. `JarB` sekarang tertangkap dua kali. Nama invariant-nya bisa berbeda setiap kali, karena deretnya acak.
+
+Bug `JarE` hanya muncul kalau Ani membagi setoran dengan dirinya sendiri. Jarang ada orang yang menulis tes satuan untuk itu.
+
+</details>
+
+<details>
+<summary>Jawaban: depositSplit</summary>
+
+```solidity
+function depositSplit(uint256 actorSeed, uint256 friendSeed, uint256 amount, uint256 bps) external {
+    address actor = _actor(actorSeed);
+    address friend = _actor(friendSeed);
+    amount = bound(amount, 1, 100 ether);
+    bps = bound(bps, 0, 10_000);
+    vm.deal(actor, amount);
+    vm.prank(actor);
+    jar.depositSplit{value: amount}(friend, bps);
+
+    ghostDeposited += amount;
+    if (jar.balanceOf(friend) > 0) _markSaved(friend);
+    if (jar.balanceOf(actor) > 0) _markSaved(actor);
+}
+```
+
+Handler tidak menghitung ulang bagian Budi. Kalau rumus kontrak disalin ke sini, kesalahannya ikut tersalin.
+
+</details>
+
+**Langkah B.** `withdraw(uint256 actorSeed, uint256 amount)` dan `withdrawAll(uint256 actorSeed)`. Penarikan yang pasti ditolak dilewati dengan `return`: saldonya 0, atau celengannya masih terkunci. Keduanya butuh pemeriksaan yang sama, jadi buat satu fungsi bantu `_canWithdraw(address actor)`. Jangan lupa menambah `ghostWithdrawn`.
+
+<details>
+<summary>Cek hasil langkah B</summary>
+
+`JarC: tertangkap oleh invariant_SaversCountedOnce`. Ini bug yang kamu lihat di simulasi.
+
+`withdrawAll` sengaja dibuat terpisah. Saldo yang tepat habis adalah keadaan tepi, dan handler yang baik punya jalan langsung ke sana.
+
+</details>
+
+<details>
+<summary>Jawaban: withdraw, withdrawAll, dan _canWithdraw</summary>
+
+```solidity
+function withdraw(uint256 actorSeed, uint256 amount) external {
+    address actor = _actor(actorSeed);
+    if (!_canWithdraw(actor)) return;
+    amount = bound(amount, 1, jar.balanceOf(actor));
+    vm.prank(actor);
+    jar.withdraw(amount);
+    ghostWithdrawn += amount;
+}
+
+function withdrawAll(uint256 actorSeed) external {
+    address actor = _actor(actorSeed);
+    if (!_canWithdraw(actor)) return;
+    uint256 amount = jar.balanceOf(actor);
+    vm.prank(actor);
+    jar.withdraw(amount);
+    ghostWithdrawn += amount;
+}
+
+function _canWithdraw(address actor) private view returns (bool) {
+    return jar.balanceOf(actor) > 0 && block.timestamp >= jar.unlockAtOf(actor);
+}
+```
+
+</details>
+
+**Langkah C.** `withdrawAsWhype(uint256 actorSeed, uint256 amount)`. Hampir sama dengan `withdraw`.
+
+<details>
+<summary>Cek hasil langkah C</summary>
+
+`JarF` tertangkap oleh tiga invariant, jadi keenamnya sekarang tertangkap. Untuk melihat deretnya:
+
+```powershell
+$env:JAR = 'JarF.sol:JarF'
+forge test --match-contract HypeJarInvariantTest
+Remove-Item Env:JAR
+```
+
+Cari baris seperti ini:
+
+```text
+[Sequence] (original: 11, shrunk: 2)
+```
+
+Deret yang gagal berisi 11 panggilan, lalu dikecilkan menjadi 2: satu setoran dan satu `withdrawAsWhype`. Angka pertamanya akan berbeda di laptopmu. Kolom `sender=0x...` boleh diabaikan, karena handler memakai `prank`. Begitu juga `Warning: Failure from ... was ignored`, yaitu kegagalan lama yang tidak dipakai lagi.
+
+</details>
+
+<details>
+<summary>Jawaban: withdrawAsWhype</summary>
+
+```solidity
+function withdrawAsWhype(uint256 actorSeed, uint256 amount) external {
+    address actor = _actor(actorSeed);
+    if (!_canWithdraw(actor)) return;
+    amount = bound(amount, 1, jar.balanceOf(actor));
+    vm.prank(actor);
+    jar.withdrawAsWhype(amount);
+    ghostWithdrawn += amount;
+}
+```
+
+</details>
+
+**Langkah D.** `lock(uint256 actorSeed, uint256 duration)`, dengan `duration` paling lama 7 hari, dan `passTime(uint256 duration)` yang memajukan waktu 1 detik sampai 7 hari. Waktu di dalam satu run tidak maju sendiri. Lewati `lock` yang akan membuat waktu buka lebih awal.
+
+<details>
+<summary>Cek hasil langkah D</summary>
+
+`JarA` sekarang bisa tertangkap oleh keempat invariant sekaligus, di samping tes satuanmu. Bukan karena catatannya salah. `withdraw` revert tepat pada `unlockAt`, padahal handler yakin itu boleh, dan `fail_on_revert` menjadikannya kegagalan.
+
+Kalau `HypeJar` sendiri yang gagal dengan `StillLocked`, `_canWithdraw` buatanmu belum memeriksa `jar.unlockAtOf(actor)`.
+
+</details>
+
+<details>
+<summary>Jawaban: lock dan passTime</summary>
+
+```solidity
+function lock(uint256 actorSeed, uint256 duration) external {
+    address actor = _actor(actorSeed);
+    duration = bound(duration, 0, 7 days);
+    if (block.timestamp + duration < jar.unlockAtOf(actor)) return;
+    vm.prank(actor);
+    jar.lock(duration);
+}
+
+function passTime(uint256 duration) external {
+    vm.warp(block.timestamp + bound(duration, 1, 7 days));
+}
+```
+
+</details>
+
+### Buktikan pengujiannya tidak kosong
+
+Semua hijau lagi. Tetapi apakah handler benar-benar pernah menarik uang, atau semua penarikannya dilewati lewat `return`? Kolom `Calls` tidak bisa menjawabnya, karena panggilan yang dilewati tetap dihitung.
+
+Tambahkan invariant yang **harus gagal** ke `test/HypeJar.invariant.t.sol`:
+
+```solidity
+function invariant_NobodyEverWithdraws() public view {
+    assertEq(handler.ghostWithdrawn(), 0);
+}
+```
+
+```powershell
+forge test --match-contract HypeJarInvariantTest
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+[FAIL: assertion failed: 1 != 0] invariant_NobodyEverWithdraws
+	[Sequence] (original: 5, shrunk: 2)
+```
+
+Gagal, dan itu yang kita inginkan: penarikan memang terjadi. Kalau invariant ini lulus, berarti ketiga invariant-mu belum pernah melihat satu penarikan pun.
+
+Hapus lagi fungsinya, lalu commit.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Handler temanmu hanya punya withdraw dan lock, dan keduanya melewati penabung yang saldonya 0. Laporannya: 25.600 panggilan, 0 revert, semua invariant lulus. Apa kesimpulanmu?', pilihan: [
+    { teks: 'Kontraknya kuat, karena 25.600 panggilan tidak bisa merusaknya', alasan: 'Tidak ada fungsi untuk menyetor, jadi semua panggilannya dilewati.' },
+    { teks: 'Belum ada yang diuji selain kontrak kosong', benar: true, alasan: 'Tanpa setoran, saldo semua orang tetap 0. Semua invariant benar untuk kontrak yang masih kosong.' },
+    { teks: 'fail_on_revert perlu dinyalakan supaya masalahnya terlihat', alasan: 'Tidak ada yang revert, jadi setelan itu tidak mengubah apa pun. Yang membantu adalah invariant yang harus gagal.' },
+  ] },
+]} />
+
+## 7. Gas dan storage
+
+Di modul 7 kamu mengukur gas di browser. Di proyek nyata, angkanya disimpan di repo, supaya perubahan yang boros terlihat saat kode diperiksa. Pastikan pekerjaanmu sudah di-commit, lalu:
+
+```powershell
+forge snapshot --no-match-test "testFuzz|invariant"
+```
+
+Perintah ini menulis gas setiap tes ke `.gas-snapshot`. Fuzz dan invariant dilewati, karena angkanya bergantung pada masukan acak.
+
+Sekarang rapatkan struct di `src/HypeJar.sol`, dengan dua perubahan. Di struct `Jar`:
+
+```solidity
+uint64 unlockAt;
+```
+
+Dan di fungsi `lock`:
+
+```solidity
+jar.unlockAt = uint64(newUnlockAt);
+```
+
+`unlockAt` sekarang berbagi slot dengan `registered`. **Tebak: dari empat tes, mana yang gasnya turun?**
+
+```powershell
+forge snapshot --diff --no-match-test "testFuzz|invariant"
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+↑ HypeJarTest::test_RevertWhen_WhypeRefuses() (gas: 272274 → 272291 | 17 0.006%)
+↑ HypeJarTest::test_DepositIsRecorded() (gas: 166637 → 166648 | 11 0.007%)
+↓ HypeJarTest::test_WithdrawAtUnlockTime() (gas: 248509 → 231561 | -16948 -6.820%)
+↓ HypeJarTest::test_RevertWhen_OneSecondBeforeUnlock() (gas: 235654 → 218713 | -16941 -7.189%)
+```
+
+Hanya dua tes yang memanggil `lock`. Slotnya sudah berisi `registered`, jadi `lock` mengubah slot berisi, bukan mengisi slot kosong. Angkamu berbeda kalau isi tesmu berbeda, tetapi arahnya sama. Angka itu gas seluruh tes, bukan gas satu panggilan.
+
+Konversi ke `uint64` membuang bit atas tanpa revert. Di sini aman: batas `uint64` ada ratusan miliar tahun di depan, dan lama kuncinya paling banyak 365 hari.
+
+</details>
+
+Forge juga bisa menampilkan tata letak storage, yang dulu kamu hitung sendiri. Ini berguna sebelum upgrade proxy: bandingkan versi lama dan baru.
+
+```powershell
+forge inspect HypeJar storageLayout
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+`totalSaved` di slot 0, `savers` di slot 1, `_jars` di slot 2. `whype` tidak ada, karena `immutable` disimpan di bytecode.
+
+Hati-hati: tabel ini **sama** sebelum dan sesudah struct dirapatkan. Anggota struct tidak ditampilkan, padahal letaknya berubah. Anggota itu hanya ada di keluaran JSON:
+
+```powershell
+$tata = forge inspect HypeJar storageLayout --json | ConvertFrom-Json
+$tata.types.PSObject.Properties.Value.members | Format-Table label, slot, offset
+```
+
+```text
+label      slot offset
+-----      ---- ------
+balance    0         0
+unlockAt   1         0
+registered 1         8
+```
+
+Nomor slotnya dihitung dari awal struct. `registered` tadinya di slot 2, sekarang di slot 1 mulai byte ke-8. Untuk kontrak yang bisa di-upgrade, perubahan ini merusak data lama.
+
+</details>
+
+Mau disimpan atau dibuang? Kontrak ini belum di-deploy, jadi keduanya boleh. Untuk membuangnya: `git restore src/HypeJar.sol`. Kalau disimpan, jalankan `forge test` dulu, lalu jalankan lagi `forge snapshot` yang tanpa `--diff`, supaya angkanya cocok dengan kodenya. Lalu commit `.gas-snapshot`, apa pun pilihanmu.
+
+## 8. Chain di laptopmu
+
+`forge test` membuang semuanya begitu tes selesai. Untuk mencoba kontrak seperti pengguna, jalankan chain sungguhan yang hanya ada di laptopmu. Buka **jendela PowerShell kedua**, lalu:
+
+```powershell
+anvil
+```
+
+Biarkan jendela itu terbuka. Anvil menampilkan 10 akun beserta private key-nya, masing-masing berisi 10.000 koin mainan. Kunci itu sama untuk semua orang di dunia. **Jangan pernah mengirim uang sungguhan ke akun-akun itu.**
+
+Kembali ke jendela pertama. Simpan tiga alamat, lalu deploy. Nama yang diawali `$` hanya dikenal di jendela ini. Kalau jendelanya ditutup, jalankan lagi baris-baris `$` di bagian ini:
+
+```powershell
+$url = 'http://127.0.0.1:8545'
+$ani = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
+$whype = '0x5555555555555555555555555555555555555555'
+forge create src/HypeJar.sol:HypeJar --rpc-url $url --unlocked --from $ani --broadcast --constructor-args $whype
+```
+
+- `--rpc-url` adalah alamat chain yang diajak bicara. Alamat seperti ini disebut RPC.
+- `--unlocked --from $ani` meminta anvil yang menandatangani. Kamu tidak perlu mengetik private key.
+- `--broadcast` berarti transaksinya benar-benar dikirim.
+- `--constructor-args` harus paling akhir, karena mengambil semua kata sesudahnya.
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+Deployer: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+Deployed to: 0x5FbDB2315678afecb367f032d93F642f64180aa3
+```
+
+Alamat kontrak ditentukan oleh pembuatnya dan jumlah transaksinya. Di anvil yang baru dinyalakan, hasilnya selalu alamat ini. Kalau berbeda, pakai alamatmu di langkah berikutnya.
+
+Kalau muncul `target machine actively refused it`, anvil belum berjalan di jendela kedua.
+
+</details>
+
+Sekarang menyetor dan membaca. `cast send` mengirim transaksi. `cast call` hanya bertanya, tanpa transaksi. Tipe dalam kurung kedua adalah tipe jawabannya:
+
+```powershell
+$jar = '0x5FbDB2315678afecb367f032d93F642f64180aa3'
+cast send $jar "deposit()" --value 2ether --rpc-url $url --unlocked --from $ani
+cast call $jar "balanceOf(address)(uint256)" $ani --rpc-url $url
+cast storage $jar 0 --rpc-url $url
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+Di antara keluaran `cast send` ada `status 1 (success)`. Lalu:
+
+```text
+2000000000000000000 [2e18]
+0x0000000000000000000000000000000000000000000000001bc16d674ec80000
+```
+
+Baris kedua adalah isi slot 0, `totalSaved`. Angkanya sama, 2 HYPE dalam wei, ditulis dalam hex. Di modul 7 kamu membaca slot kontrak orang lain dengan Python. `cast storage` melakukan hal yang sama.
+
+</details>
+
+**Tebak dulu:** apa yang terjadi kalau kamu menarik sebagai WHYPE di chain ini?
+
+```powershell
+cast send $jar "withdrawAsWhype(uint256)" 1ether --rpc-url $url --unlocked --from $ani
+cast call $jar "balanceOf(address)(uint256)" $ani --rpc-url $url
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+Error: Failed to estimate gas: server returned an error response: error code 3: execution reverted, data: "0x"
+2000000000000000000 [2e18]
+```
+
+Anvil adalah chain kosong, jadi di alamat WHYPE tidak ada kontrak. Solidity memeriksa apakah alamat tujuan punya kode, lalu revert tanpa pesan. `cast` sudah gagal saat memperkirakan gas, sehingga transaksinya tidak pernah dikirim. Saldonya tetap.
+
+`cast send $jar "withdraw(uint256)" 0.5ether ...` berhasil, karena tidak butuh kontrak lain.
+
+</details>
+
+Matikan anvil dengan Ctrl+C di jendela kedua. Semua isinya hilang.
+
+## 9. Mencoba dengan WHYPE asli
+
+`FakeWhype` buatan kita sendiri. Kalau kita salah paham tentang WHYPE, tiruannya ikut salah. **Fork test** menutup celah itu: tes berjalan di laptopmu, tetapi isi kontrak dan storage diambil dari chain sungguhan saat dibutuhkan. Yang ditulis tes tetap di laptopmu. Tidak ada transaksi yang terkirim.
+
+### Tugas 7: tarik sebagai WHYPE sungguhan
+
+Buka `fork/HypeJar.fork.t.sol`. `vm.createSelectFork("hyperevm")` di `setUp` memakai alamat RPC yang ditulis di `foundry.toml`.
+
+Isi `test_WithdrawAsRealWhype`: Ani menyetor 3 HYPE dan menarik 1 sebagai WHYPE. Periksa saldo WHYPE Ani dan `totalSaved`. Saldo tokennya dibaca dengan `IERC20Read(WHYPE).balanceOf(ani)`.
+
+Tes ini ada di profil terpisah, supaya `forge test` biasa tidak menyentuh internet. Profil dipilih lewat variabel:
+
+```powershell
+$env:FOUNDRY_PROFILE = 'fork'
+forge test
+Remove-Item Env:FOUNDRY_PROFILE
+```
+
+<details>
+<summary>Cek hasil</summary>
+
+```text
+Ran 2 tests for fork/HypeJar.fork.t.sol:HypeJarForkTest
+[PASS] test_ChainIsHyperEvm() (gas: 5544)
+[PASS] test_WithdrawAsRealWhype() (gas: 255109)
+```
+
+Tes kosong juga lulus, jadi rusakkan sekali: ganti jumlah WHYPE yang kamu harapkan, dan pastikan tesnya gagal.
+
+</details>
+
+<details>
+<summary>Jawaban: test_WithdrawAsRealWhype</summary>
+
+```solidity
+function test_WithdrawAsRealWhype() public {
+    vm.deal(ani, 3 ether);
+    vm.prank(ani);
+    jar.deposit{value: 3 ether}();
+
+    uint256 before = IERC20Read(WHYPE).balanceOf(ani);
+    vm.prank(ani);
+    jar.withdrawAsWhype(1 ether);
+
+    assertEq(IERC20Read(WHYPE).balanceOf(ani) - before, 1 ether);
+    assertEq(jar.totalSaved(), 2 ether);
+}
+```
+
+Yang diperiksa selisihnya. Siapa pun bisa mengirim WHYPE ke alamat mana pun, jadi jangan menganggap saldo awalnya 0.
+
+</details>
+
+### Dua batas fork di HyperEVM
+
+**Tidak bisa diulang persis.** Biasanya fork dikunci ke satu nomor blok, sehingga hasilnya selalu sama. RPC resmi Hyperliquid hanya menyimpan keadaan terbaru. Saat blok lama diminta, ia tidak menolak: jawabannya keadaan sekarang. Akibatnya `block.number` terlihat lama, sedangkan saldonya baru. Untuk keadaan lama yang benar, kamu butuh **archive node**, server yang menyimpan semua riwayat. [Docs Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs/builder-tools/hyperevm-tools) mendaftar beberapa penyedianya.
+
+**HyperCore bukan bagian dari storage EVM.** Harga dan posisi dibaca lewat alamat khusus yang tidak punya kode, jadi tidak ikut tersalin:
+
+| Tempat | Membaca harga dari alamat `0x...0807` |
+|---|---|
+| `forge test` biasa | Panggilan berhasil, jawabannya 0 byte |
+| Fork lewat `anvil` | Jawabannya 0 byte |
+| Fork lewat `forge test`, mulai versi 1.11.0 | Dijawab, karena forge meneruskannya ke RPC |
+
+Baris pertama berbahaya: berhasil, tetapi tanpa isi. Perintah ke arah sebaliknya, dari kontrak ke HyperCore, juga berhasil di fork, tetapi tidak ada HyperCore yang mengerjakannya. Rinciannya di modul 12 dan 13.
+
+RPC resmi menerima paling banyak 100 permintaan per menit (dicek 26 Desember 2026). Karena itu fork test sedikit saja, dan tanpa fuzz.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Fork test memeriksa bahwa total WHYPE tepat sama dengan angka yang dilihat kemarin. Hari ini tesnya gagal, padahal kodenya tidak berubah. Apa sebabnya?', pilihan: [
+    { teks: 'Cache forge perlu dihapus', alasan: 'Menghapus cache tidak akan mengembalikan angka kemarin.' },
+    { teks: 'Seed acaknya berubah, jadi tesnya mendapat masukan lain', alasan: 'Tes ini tidak punya parameter, jadi tidak ada masukan acak.' },
+    { teks: 'Orang lain memakai WHYPE sejak kemarin', benar: true, alasan: 'Fork memakai keadaan chain saat ini. Periksa perubahan yang dibuat tesmu sendiri, bukan angka milik semua orang.' },
+  ] },
+]} />
+
+## Isi repo yang siap dibaca orang
+
+| Di-commit | Tidak di-commit |
+|---|---|
+| `foundry.toml`, `foundry.lock`, `.gitmodules`, `.gas-snapshot` | `out/`, `cache/`, `broadcast/`, sudah ada di `.gitignore` |
+| `src/`, `test/`, `fork/` | `.env` dan private key apa pun |
+
+Folder `lib/forge-std` adalah submodule: Git hanya mencatat alamat dan commit-nya. Orang lain mengambil isinya dengan `git clone --recurse-submodules`.
+
+Tiga hal yang perlu diingat:
+
+- Tes yang tidak bisa gagal tidak membuktikan apa pun. Rusak kontraknya, dan lihat siapa yang menangkap.
+- Tes satuan untuk batas dan error, fuzz untuk satu fungsi dengan banyak masukan, invariant untuk banyak panggilan.
+- Hijau tanpa keadaan yang menarik adalah hijau yang kosong.
+
+Bacaan lanjutan, tidak wajib: [mutation testing](https://getfoundry.sh/guides/mutation-testing), yaitu `forge test --mutate`, membuat versi rusak secara otomatis.
+
+## Tantangan: tanpa kerangka
+
+`HypeJar` dari modul 6, yang berupa vault, belum punya fuzz dan invariant test. Pindahkan ke proyek baru dan tulis tesnya dari file kosong. Ini latihan langsung untuk portofolio pertamamu di modul 10.
+
+Proyek kosong dibuat dengan `forge init`. Kontraknya butuh OpenZeppelin:
+
+```powershell
+Set-Location C:\web3
+forge init hypejar-vault
+Set-Location hypejar-vault
+forge install OpenZeppelin/openzeppelin-contracts@v5.6.1
+```
+
+Pemasangan OpenZeppelin belum dicoba di laptop ini. Yang mungkin terjadi: `Filename too long`, karena Windows membatasi panjang alamat file. Kalau begitu, jalankan `git config --global core.longpaths true`, hapus folder `hypejar-vault`, dan ulangi. Salin juga baris `solc`, `evm_version`, dan `optimizer` dari `foundry.toml` proyek pertamamu.
+
+Lalu:
+
+1. Tulis dulu tiga kalimat yang harus selalu benar tentang share dan aset. Kode belakangan.
+2. Tulis handler dan ketiga invariant itu. WHYPE tidak ada di chain lokal, jadi pikirkan apa penggantinya.
+3. Rusak kontraknya di satu tempat pilihanmu, dan tunjukkan invariant mana yang menangkapnya.
+
+<details>
+<summary>Cek hasil</summary>
+
+Tidak ada kunci jawaban. Pekerjaanmu selesai kalau ketiganya benar:
+
+- Invariant yang harus gagal, seperti `invariant_NobodyEverWithdraws`, memang gagal. Sesudah terbukti, hapus.
+- Bug yang kamu tanam tertangkap, dan kamu bisa menjelaskan deretnya.
+- Sesudah bug itu dikembalikan, semua tes lulus.
+
+Kalau buntu mencari kalimat, mulai dari sini: aset di vault cukup untuk membayar semua share. Pembulatannya selalu menguntungkan vault.
+
+</details>
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="08-pindah-ke-foundry:1" tanya="Bagaimana kamu tahu tesmu berguna?" poin={[
+  'Tes harus bisa gagal. Rusak kontraknya, lalu lihat tes mana yang menangkapnya.',
+  'Nilai tepat di batas diuji, bukan hanya nilai yang jauh dari batas.',
+  'Baris kode yang pernah dijalankan tes belum tentu diperiksa hasilnya.',
+  'Sebutkan satu bug dari proyekmu, dan tes yang menangkapnya.',
+]} />
+
+<Wawancara client:only="react" id="08-pindah-ke-foundry:2" tanya="Kapan kamu memakai fuzz test, dan kapan invariant test?" poin={[
+  'Fuzz: satu fungsi, banyak masukan. Contohnya pembulatan di depositSplit.',
+  'Invariant: banyak panggilan dalam urutan acak. Contohnya setor, tarik semua, lalu setor lagi.',
+  'Tes satuan tetap dibutuhkan untuk error yang tepat dan nilai di batas.',
+  'Keduanya mencari bug, bukan membuktikan bahwa bug tidak ada.',
+]} />
+
+<Wawancara client:only="react" id="08-pindah-ke-foundry:3" tanya="Ceritakan handler yang pernah kamu tulis." poin={[
+  'Penabungnya sedikit, supaya mereka sering bertemu keadaan yang sama.',
+  'Masukan dibatasi dengan bound, dan panggilan yang pasti ditolak dilewati.',
+  'Catatannya sendiri tidak menyalin rumus kontrak.',
+  'Ada jalan langsung ke keadaan tepi, misalnya saldo yang tepat habis.',
+  'Sebuah invariant yang harus gagal membuktikan bahwa penarikan benar-benar terjadi.',
+]} />
+
+<Wawancara client:only="react" id="08-pindah-ke-foundry:4" tanya="Fuzz test gagal di laptop temanmu, tetapi lulus di laptopmu. Apa langkahmu?" poin={[
+  'Minta masukan gagalnya dan seed-nya. Keduanya ada di keluaran forge.',
+  'Samakan versi forge, foundry.toml, dan commit. Seed yang sama saja belum cukup.',
+  'Jadikan masukan itu tes satuan, dan pastikan tesnya gagal.',
+  'Baru perbaiki kontraknya, dan simpan tes itu.',
+]} />
+
+<Wawancara client:only="react" id="08-pindah-ke-foundry:5" tanya="Apa yang tidak bisa dibuktikan fork test di HyperEVM?" poin={[
+  'RPC resmi hanya memberi keadaan terbaru, jadi hasilnya tidak bisa diulang persis tanpa archive node.',
+  'HyperCore bukan bagian dari storage EVM. Pembacaannya bergantung pada dukungan alat, dan perintah ke HyperCore tidak dikerjakan.',
+  'Transaksi orang lain yang datang bersamaan tidak ikut ditiru.',
+]} />

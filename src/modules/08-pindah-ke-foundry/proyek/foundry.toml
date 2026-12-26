@@ -1,0 +1,24 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib"]
+solc = "0.8.39"
+evm_version = "cancun" # HyperEVM. Bawaan Foundry adalah "osaka"
+optimizer = true
+optimizer_runs = 200
+
+# Tes di folder fork/ membaca mainnet, jadi dijalankan terpisah.
+[profile.fork]
+test = "fork"
+
+[fuzz]
+runs = 256
+
+[invariant]
+runs = 256
+depth = 100
+fail_on_revert = true
+
+[rpc_endpoints]
+hyperevm = "https://rpc.hyperliquid.xyz/evm"
