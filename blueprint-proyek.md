@@ -10,7 +10,7 @@ Dokumen ini mengatur **cara membangun**. Isi pelajarannya ada di [rencana-belaja
 |---|---|---|
 | 1 | Isi belajar | 17 modul, 4 tahap, 3 portofolio |
 | 2 | Tech stack | Bagian 2 |
-| 3 | Subagents | Lead dan 4 subagent, bagian 3 |
+| 3 | Subagents | Lead dan 5 subagent, bagian 3 |
 | 4 | Garis batas | Subagent membangun web. Kode portofolio kamu yang tulis |
 | 5 | Definition of done | Bagian 4 |
 | 6 | Langkah berikutnya | **Hanya Fase 0**, bagian 5 |
@@ -53,7 +53,8 @@ Backend, database, Docker, login, state management, dan framework CSS. Ditambah 
 | Peran | Yang dikerjakan | Boleh mengubah | Tidak boleh |
 |---|---|---|---|
 | **Lead** (sesi utama) | Kerangka situs, mesin EVM, integrasi, memperbarui status, bicara denganmu | Semua | Menandai modul selesai tanpa penguji |
-| **penulis-modul** | Riset, `brief.md`, pelajaran, kuis | `brief.md`, `pelajaran.mdx` | Menulis angka tanpa sumber |
+| **periset-modul** | Riset dan `brief.md` | `brief.md` | Menulis angka tanpa sumber |
+| **penulis-pelajaran** | Pelajaran dan kuis, dari `brief.md` | `pelajaran.mdx` | Menambah fakta yang tidak ada di brief |
 | **pembuat-lab** | Kode awal, solusi, tes, petunjuk bertingkat | Folder `lab/` | Mengubah tes supaya solusi lolos |
 | **pembuat-visual** | Simulator dan animasi | Folder `visual/` | Menambah dependency |
 | **penguji** | Mengerjakan modul sebagai pemula, lalu melapor | Tidak ada (tanpa Edit dan Write) | Memperbaiki sendiri temuannya |
@@ -68,11 +69,13 @@ Aturan bersama:
 ### Alur satu modul
 
 ```text
-penulis-modul ──► brief.md (tujuan, fakta, spesifikasi lab dan visual)
+periset-modul ──► brief.md (tujuan, fakta, spesifikasi lab, visual, dan pelajaran)
                      │
         ┌────────────┴────────────┐
    pembuat-lab              pembuat-visual      (paralel)
         └────────────┬────────────┘
+             penulis-pelajaran                  (agent baru, hanya membaca brief dan hasil lab/visual)
+                     │
                    lead: gabungkan, jalankan `npm run cek`
                      │
                   penguji ──► temuan ──► pembuatnya memperbaiki
@@ -113,6 +116,10 @@ Jangan memperbaiki apa pun.
 ```
 
 `disallowedTools` menutup alat edit, tetapi Bash masih bisa mengubah file. Setelah penguji selesai, lead memeriksa `git status` untuk memastikan tidak ada perubahan.
+
+### Model dan konteks
+
+Periset dan penulis memakai Opus. Lab, visual, dan penguji memakai Sonnet. Setiap agent hanya mendapat alat yang diperlukan, dan konteksnya diringkas di 150 ribu token. Kalau mutu temuan penguji turun, kembalikan modelnya ke Opus di `.claude/agents/penguji.md`.
 
 ## 4. Status dan definition of done
 
@@ -193,7 +200,7 @@ Selesai kalau kontrak kecil bisa di-compile, dijalankan, dan membaca harga dari 
 
 ## 6. Menjaga proyek panjang tetap rapi
 
-- **Satu sesi per fase.** Sesi baru membaca `CLAUDE.md` dan `STATUS.md`, bukan riwayat chat.
+- **Satu sesi per modul.** Sesi baru membaca `CLAUDE.md` dan `STATUS.md`, bukan riwayat chat.
 - **Satu commit per modul** yang lulus, sehingga mudah dibatalkan.
 - **Keputusan dicatat** di `STATUS.md` dalam satu baris: tanggal, keputusan, alasan.
 

@@ -33,6 +33,16 @@ Lab bisa satu (`lab/tes.sol`) atau bertahap (`lab/1-nama/tes.sol`). Setiap folde
 
 Cheatcode Foundry yang tersedia: `vm.warp`, `vm.recordLogs`, `vm.getRecordedLogs`. Waktu mulai 1798156800 (2026-12-25 00:00 UTC). WHYPE asli terpasang di `0x5555555555555555555555555555555555555555`. `import {...} from "@openzeppelin/contracts/..."` bisa dipakai di lab dan Penjelajah untuk folder `access`, `interfaces`, `token`, dan `utils`. Contoh pemakaiannya ada di `tes/mesin.test.ts`.
 
+## Hemat konteks
+
+Setiap giliran membaca ulang seluruh konteks, jadi isi yang besar dibayar berkali-kali.
+
+- Cari dengan `grep -n`, lalu baca bagian yang perlu saja. Jangan membaca ulang file yang masih ada di konteks.
+- Saat mengerjakan satu modul, jalankan tes modul itu saja: `npx vitest run tes/lab- -t "NN-nama"` untuk lab, `npx vitest run src/modules/NN-nama` untuk visual. `npm run cek` cukup sekali di akhir.
+- Keluaran panjang disimpan ke file di scratchpad, lalu ambil bagian yang gagal.
+- Gabungkan perintah yang tidak saling bergantung dalam satu giliran.
+- Lead memeriksa laporan dan `git diff --stat` dulu, bukan membaca ulang semua hasil subagent.
+
 ## Aturan
 
 - Kode tiga proyek portofolio ditulis pengguna. Claude hanya bertanya, memberi petunjuk, dan me-review.
