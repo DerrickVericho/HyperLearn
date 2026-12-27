@@ -18,6 +18,8 @@ declare module 'viem' {
   }
   export function hashTypedData(data: TypedData): Hex;
   export function recoverTypedDataAddress(data: TypedData & { signature: Hex }): Promise<Address>;
+  export function parseUnits(value: string, decimals: number): bigint;
+  export function formatUnits(value: bigint, decimals: number): string;
   export function parseSignature(signature: Hex): { r: Hex; s: Hex; v?: bigint; yParity: number };
 }
 declare module 'viem/accounts' {

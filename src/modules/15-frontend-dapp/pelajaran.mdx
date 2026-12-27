@@ -1,0 +1,1034 @@
+---
+judul: Frontend dApp
+ringkasan: Membuat halaman yang menyambungkan dompet, meminta izin, menyetor ke vault, dan melaporkan nasib transaksi dengan jujur, termasuk saat HyperCore menolak belakangan.
+tahap: 4
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import { SiapaTahuApa } from './visual/SiapaTahuApa';
+import awal1 from './lab/1-status/awal.ts?raw';
+import tes1 from './lab/1-status/tes.ts?raw';
+import petunjuk1 from './lab/1-status/petunjuk.md?raw';
+import awal2 from './lab/2-setoran/awal.ts?raw';
+import tes2 from './lab/2-setoran/tes.ts?raw';
+import petunjuk2 from './lab/2-setoran/petunjuk.md?raw';
+
+Kamu sudah menulis vault, mengujinya dengan Foundry, dan menulis bot. Yang belum ada adalah halaman yang dipakai orang. Modul ini membuatnya: sebuah *dApp*, yaitu aplikasi web yang bekerja dengan kontrak lewat dompet pengguna.
+
+Bagian tersulitnya bukan tata letak. Halaman harus selalu tahu apa yang sudah terjadi, apa yang belum, dan apa yang belum bisa diketahui, lalu mengatakannya dengan benar. Salah kata di layar bisa membuat pengguna menyetor dua kali.
+
+| Bagian | Isi |
+|---|---|
+| 1 | Pembagian tugas antara halaman, dompet, RPC, dan kontrak |
+| 2 dan 3 | React dari nol, untuk orang yang bisa Python |
+| 4 sampai 6 | Jumlah token, nasib transaksi, dan yang khas HyperEVM. Lab 1 |
+| 7 dan 8 | Izin, harga, batas minimum, dan permit. Lab 2 |
+| 9 | Memeriksa antarmuka dari sisi keamanan |
+| 10 | Proyek lokal: halaman yang memakai kode labmu |
+| 11 | wagmi dan dompet asli |
+
+Kedua lab berjalan di halaman ini. Proyeknya berjalan di laptopmu, dengan chain lokal dan dompet latihan, jadi tidak perlu dana atau ekstensi dompet. Angka dan aturan Hyperliquid dicek pada 27 Desember 2026, dan bisa berubah.
+
+Halaman ini tidak pernah meminta kunci milikmu, dan tidak berisi saran trading.
+
+## 1. Siapa mengerjakan apa
+
+Seorang pengguna menekan "Setor". Empat pihak ikut bekerja:
+
+| Pihak | Mengerjakan | Tidak pernah |
+|---|---|---|
+| Halaman | Membaca chain, menyusun permintaan, menampilkan status | Memegang kunci |
+| Dompet | Menyimpan kunci, menampilkan permintaan, menandatangani, mengirim | Menjamin kontraknya jujur |
+| RPC | Menjawab bacaan, meneruskan transaksi | Menandatangani |
+| Kontrak | Memeriksa semua syarat | Percaya pada halaman |
+
+**RPC** adalah server yang menjawab pertanyaan tentang chain dan meneruskan transaksi. Permintaan yang disusun halaman disebut **calldata**: byte untuk kontrak, berisi selector fungsi lalu argumennya.
+
+Pembagian ini bisa diperiksa. Minta RPC resmi HyperEVM menjalankan `eth_sendTransaction`, dan jawabannya `-32601 Method not found`. Metode itu dijawab oleh dompet, karena hanya dompet yang punya kunci untuk menandatangani.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Halamanmu memeriksa bahwa jumlah setoran tidak melebihi saldo. Perlukah kontrak memeriksanya juga?', pilihan: [
+    { teks: 'Hanya kalau dompetnya tidak dikenal', alasan: 'Kontrak tidak tahu dompet apa yang dipakai. Ia hanya melihat alamat pengirim dan calldata.' },
+    { teks: 'Tidak, karena halaman sudah memeriksanya sebelum mengirim', alasan: 'Pemeriksaan di browser bisa dilewati, misalnya dengan memanggil kontrak dari terminal.' },
+    { teks: 'Perlu, karena siapa pun bisa memanggil kontrak tanpa halamanmu', benar: true, alasan: 'Kontrak terbuka untuk semua pemanggil. Pemeriksaan di halaman hanya membuat pengguna lebih cepat tahu.' },
+  ] },
+]} />
+
+Kalau kamu terbiasa dengan FastAPI, anggap halaman sebagai klien yang seluruh kodenya terbuka. Validasi yang mengikat ada di server. Bedanya, di sini "server"-nya adalah kontrak yang juga bisa dipanggil siapa saja, dan kodenya tidak bisa kamu tambal diam-diam sesudah rilis.
+
+Rahasia juga tidak bisa disimpan di halaman. Proyek ini memakai **Vite**, server development yang menyegarkan halaman setiap kali kodenya berubah. Variabel lingkungan yang berawalan `VITE_` ikut masuk ke berkas yang dikirim ke pengunjung, jadi jangan menaruh kunci API di sana.
+
+### Bentuk dompet di mata halaman
+
+Dompet memberi halaman satu objek, yang disebut **penyedia** (*provider*). Bentuknya ditetapkan standar EIP-1193. Begini tipenya di proyek:
+
+```ts
+export type Dompet = {
+  request(p: { method: string; params?: any }): Promise<any>;
+  on(nama: string, f: (isi: any) => void): void;
+  removeListener(nama: string, f: (isi: any) => void): void;
+};
+```
+
+`request` mengirim permintaan dan menunggu jawabannya. `on` mendaftarkan fungsi yang dipanggil saat sesuatu berubah, dan `removeListener` mencabutnya. Tiga pemakaiannya, dipotong dari `App.tsx`:
+
+```ts
+const [alamat] = await d.request({ method: 'eth_requestAccounts' });
+setChainDompet(await d.request({ method: 'eth_chainId' }));
+dompet.on('chainChanged', setChainDompet);
+```
+
+Baris pertama membuka jendela dompet dan meminta alamat. Baris kedua menanyakan chain yang sedang dipakai. Baris ketiga mendengarkan kalau pengguna berpindah chain. `setChainDompet` menyimpan nilainya, dan caranya dijelaskan di bagian 2.
+
+Kalau permintaan gagal, galatnya membawa `code`:
+
+| Kode | Arti |
+|---|---|
+| 4001 | Pengguna menolak |
+| 4100 | Akun atau metode ini belum diizinkan |
+| 4200 | Metodenya tidak didukung |
+| 4901 | Dompet tidak terhubung ke chain yang diminta |
+| 4902 | Chain itu belum ada di dompet |
+
+Alamat yang diberikan dompet bukan bukti login. Siapa pun bisa menulis alamat orang lain. Halaman yang butuh login harus meminta tanda tangan, dan itu di luar modul ini.
+
+## 2. React untuk orang Python
+
+React adalah pustaka untuk membuat tampilan dari fungsi. Fungsi seperti itu disebut **komponen**. Ini satu komponen utuh:
+
+```tsx
+import { useState } from 'react';
+
+export function Tombol({ nama }: { nama: string }) {
+  let biasa = 0;                          // dibuat ulang tiap kali fungsi ini dijalankan
+  const [ingat, setIngat] = useState(0);  // disimpan React di antara dua kali jalan
+
+  function tekan() {
+    biasa += 1;
+    setIngat((n) => n + 1);
+  }
+  return <button onClick={tekan}>{nama}: biasa {biasa}, ingat {ingat}</button>;
+}
+```
+
+Yang tampak asing:
+
+- Bagian `<button ...>` disebut **JSX**, sintaks mirip HTML di dalam TypeScript. Isi kurung kurawal adalah ekspresi, seperti di f-string.
+- `({ nama }: { nama: string })` mengambil field `nama` dari satu objek argumen, lalu menulis tipenya.
+- `onClick={tekan}` menyerahkan fungsinya tanpa memanggilnya. React yang memanggil saat tombol diklik.
+- `useState(0)` mengembalikan dua hal: nilai sekarang, dan fungsi untuk menggantinya.
+
+Komponen ini dipasang dengan `<Tombol nama="Klik" />`. Tebak dulu.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tombol itu diklik dua kali. Apa tulisannya sekarang?', pilihan: [
+    { teks: 'Klik: biasa 2, ingat 2', alasan: 'biasa dibuat ulang setiap kali fungsi berjalan, jadi kenaikannya tidak pernah sampai ke layar.' },
+    { teks: 'Klik: biasa 0, ingat 2', benar: true, alasan: 'Setiap klik membuat React menjalankan fungsi ini lagi. biasa mulai dari 0, sedangkan ingat disimpan React.' },
+    { teks: 'Klik: biasa 0, ingat 1', alasan: 'Setiap klik menambah satu lewat fungsi (n) => n + 1, jadi dua klik memberi 2.' },
+  ] },
+]} />
+
+<details>
+<summary>Buka penjelasannya sesudah menebak</summary>
+
+`biasa` memang naik menjadi 1 saat diklik. Namun `setIngat` meminta React menjalankan `Tombol` sekali lagi, dan jalan yang baru dimulai dengan `let biasa = 0`. Hasil jalan yang baru itulah yang tampil.
+
+Di Python, variabel lokal juga hilang sesudah fungsi selesai. Bedanya, kamu tidak pernah memanggil `Tombol(...)` sendiri. React yang memanggilnya, dan bisa berkali-kali.
+
+</details>
+
+| Istilah | Padanan |
+|---|---|
+| **Komponen** | Fungsi yang mengembalikan tampilan. Namanya diawali huruf besar |
+| **Props** | Argumen fungsi, dikirim sebagai atribut: `<Tombol nama="Klik" />` |
+| **State** | Nilai yang disimpan React untuk satu komponen, di antara dua kali jalan |
+| **Render** | React menjalankan komponen untuk mendapat tampilan baru |
+| **Hook** | Fungsi berawalan `use` yang memberi komponen ingatan atau efek, misalnya `useState` |
+
+Dua aturan main:
+
+- **Ganti state lewat fungsinya.** Menulis `ingat = 5` tidak memberi tahu React apa pun. `setIngat(5)` menyimpan nilai baru dan memicu render.
+- **Jangan memanggil hook di dalam `if`.** React mencocokkan hook dengan ingatannya berdasarkan urutan panggilan. Kalau urutannya berubah di antara dua render, React berhenti dengan `Rendered more hooks than during the previous render.`
+
+### Simpan sesedikit mungkin
+
+Tampilan adalah hasil hitungan dari state. Jadi, apa pun yang bisa dihitung sebaiknya tidak disimpan. Kalau disimpan, ada dua salinan yang harus kamu jaga supaya selalu cocok.
+
+Di proyek, satu tombol setoran berganti tulisan mengikuti langkahnya. Tulisan itu tidak disimpan di mana pun. Setiap render memanggil `langkahBerikut(...)`, yang kamu tulis di Lab 2, lalu menampilkan hasilnya. Begitu saldo atau isi kotak berubah, tulisannya ikut benar.
+
+JSX juga punya satu manfaat keamanan. Teks yang dimasukkan lewat `{...}` tampil sebagai teks, walaupun isinya HTML dari orang lain. Bagian 9 memakainya.
+
+## 3. Efek, pembersihan, dan jawaban yang terlambat
+
+Komponen sebaiknya hanya menghitung tampilan. Kalau ia perlu menyentuh dunia luar, misalnya bertanya ke RPC atau memasang pengatur waktu, pakai **efek**. Komponen ini menampilkan nomor blok, diperbarui tiap detik:
+
+```tsx
+import { useEffect, useState } from 'react';
+import { createPublicClient, http } from 'viem';
+import { foundry } from 'viem/chains';
+
+const publik = createPublicClient({ chain: foundry, transport: http('http://127.0.0.1:8545') });
+
+export function NomorBlok() {
+  const [blok, setBlok] = useState<bigint>();
+
+  useEffect(() => {
+    const jam = setInterval(async () => setBlok(await publik.getBlockNumber({ cacheTime: 0 })), 1_000);
+    return () => clearInterval(jam);
+  }, []);
+
+  return <p>{blok === undefined ? 'Memuat...' : `Blok ${blok}`}</p>;
+}
+```
+
+`useState<bigint>()` berarti isinya `bigint`, dan sebelum diisi nilainya `undefined`. `createPublicClient` dari viem adalah klien untuk membaca chain. `setInterval(f, 1_000)` memanggil `f` setiap 1.000 milidetik sampai dihentikan `clearInterval`.
+
+`useEffect` menerima dua hal:
+
+1. **Fungsi efek.** Dijalankan sesudah tampilan muncul. Fungsi yang ia kembalikan adalah pembersihannya, mirip `__exit__` pada context manager.
+2. **Daftar ketergantungan.** Efek diulang kalau salah satu nilainya berubah. Daftar kosong `[]` berarti cukup sekali, saat komponen muncul.
+
+Perbandingan dengan `with` berhenti di sini: blok `with` selesai pada satu titik di kodemu, sedangkan efek tetap hidup sampai komponennya hilang atau ketergantungannya berubah.
+
+**Tebak dulu:** apa yang terjadi kalau baris `return () => clearInterval(jam)` dihapus, lalu komponennya hilang dari layar dan muncul lagi?
+
+<details>
+<summary>Cek hasil</summary>
+
+Pengatur waktu yang lama tidak pernah berhenti, dan yang baru ikut berjalan. Sekarang ada dua yang bertanya ke RPC tiap detik. Muncul sepuluh kali berarti sepuluh.
+
+Supaya kesalahan ini cepat terlihat, React punya **Strict Mode**. Saat development, ia menjalankan pasang dan bersihkan satu kali tambahan. Kalau kamu melihat efekmu berjalan dua kali di laptop, itu disengaja.
+
+</details>
+
+Aturan yang sama berlaku untuk pendengar dompet. Di `App.tsx`, `dompet.on('chainChanged', ...)` dipasangkan dengan `removeListener` di fungsi pembersihannya.
+
+### Jawaban lama yang datang belakangan
+
+Pengguna membuka akun A, lalu cepat-cepat berganti ke akun B. Halaman meminta saldo keduanya. Permintaan A kebetulan lambat.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Jawaban saldo B datang di 300 ms, lalu jawaban saldo A di 900 ms. Keduanya memanggil setData. Apa yang tampil?', pilihan: [
+    { teks: 'Saldo B, karena B akun yang sedang dipilih', alasan: 'React tidak tahu jawaban mana milik akun mana. Yang terakhir memanggil setData menang.' },
+    { teks: 'Saldo A di bawah alamat B', benar: true, alasan: 'Jawaban A menimpa B, dan tidak ada galat apa pun yang memberi tahu.' },
+    { teks: 'Galat', alasan: 'Tidak ada yang melempar galat. Itulah yang membuatnya berbahaya.' },
+  ] },
+]} />
+
+Obatnya sebuah penanda yang dinyalakan oleh fungsi pembersihan. Ini kode dari `Vault.tsx`:
+
+```tsx
+useEffect(() => {
+  let batal = false;
+  bacaData(akun).then(
+    (d) => { if (!batal) { setData({ ...d, versi }); setGalatBaca(''); } },
+    (g) => { if (!batal) setGalatBaca((g as Error).message); },
+  );
+  return () => { batal = true; };
+}, [akun, versi]);
+```
+
+`.then(berhasil, gagal)` menjalankan fungsi pertama kalau jawabannya datang, dan fungsi kedua kalau galat. Saat `akun` berganti, React menjalankan pembersihan efek lama, sehingga `batal` milik permintaan A menjadi `true`:
+
+| Waktu | Kejadian | Yang tampil |
+|---|---|---|
+| 0 ms | Minta saldo A | |
+| 100 ms | Ganti ke B. Permintaan A ditandai batal, saldo B diminta | |
+| 300 ms | Jawaban B datang | Saldo B |
+| 900 ms | Jawaban A datang, lalu diabaikan | Saldo B |
+
+Setiap jalan punya variabel `batal` sendiri, jadi menandai A tidak ikut menandai B. Permintaannya sendiri tetap selesai, hanya jawabannya yang dibuang.
+
+Ketergantungan kedua, `versi`, adalah penghitung yang naik sesudah tiap transaksi. Kenaikannya memicu pembacaan ulang. Selama data yang tampil belum berasal dari `versi` terbaru, proyek mematikan tombolnya, karena izin yang sudah usang bisa memunculkan langkah yang salah.
+
+### Banyak kejadian, satu keadaan
+
+Satu setoran melewati banyak kejadian: ditekan, ditolak, dapat hash, dapat receipt. Menyimpannya di beberapa `useState` terpisah membuka jalan ke gabungan yang mustahil, misalnya "berhasil" dan "menunggu dompet" sekaligus.
+
+Karena itu proyek memakai **mesin status**: daftar keadaan yang mungkin, dan perpindahan yang diizinkan. Perpindahannya ditulis sebagai **reducer**, fungsi yang menerima keadaan lama dan satu kejadian, lalu mengembalikan keadaan baru:
+
+```ts
+const [keadaan, kabari] = useReducer(berikutnya, { tahap: 'siap' });
+```
+
+`berikutnya` adalah fungsi yang kamu tulis di Lab 1. Orang Python mengenal polanya dari `functools.reduce(berikutnya, kejadian, awal)`. Bedanya, kejadian di sini datang satu per satu selama halaman hidup, lewat panggilan `kabari(...)`.
+
+Baris itu ada di `useKirim.ts`. `useKirim` adalah *custom hook*, yaitu fungsi biasa berawalan `use` yang memakai hook lain. Gunanya mengumpulkan logika supaya komponen tinggal memakai hasilnya.
+
+## 4. Jumlah: dari teks ke `bigint`
+
+Kotak isian memberi teks. Kontrak meminta bilangan bulat dalam unit terkecil. pUSD, token latihan di proyek ini, memakai 6 desimal, jadi 1 pUSD adalah 1.000.000 unit. HYPE dan kebanyakan token memakai 18. Fungsi `decimals()` di token hanya petunjuk untuk tampilan. Yang disimpan tetap bilangan bulat.
+
+Cara yang pertama terpikir adalah `Math.floor(Number(teks) * 1e6)`. **Tebak dulu** hasilnya untuk teks `8.2`.
+
+<details>
+<summary>Cek hasil</summary>
+
+8.199.999, kurang satu unit. `number` di TypeScript sama dengan `float` di Python, dan `8.2 * 1e6` menghasilkan 8199999.999999999.
+
+Ini tidak jarang. Dari 99.999 jumlah berdesimal dua antara 0,01 dan 999,99, ada 1.196 yang meleset satu unit dengan cara ini. Dengan 18 desimal lebih parah: `1.1 * 1e18` menjadi 1100000000000000128.
+
+</details>
+
+Untungnya viem punya `parseUnits(teks, desimal)`, yang bekerja pada teksnya tanpa lewat `number`. Fungsi ini tepat untuk angka yang ditulis programmer. Untuk teks dari pengguna, perhatikan apa yang ia terima:
+
+| Teks | `parseUnits(teks, 6)` |
+|---|---|
+| `8.2` | 8200000 |
+| `1.0000004` | 1000000, digit berlebih dibulatkan |
+| `1.0000005` | 1000001, dibulatkan ke atas |
+| `-1` | -1000000, diterima |
+| `1,5` | Galat |
+
+Setoran negatif dan pembulatan diam-diam tidak boleh lolos dari kotak isian. Kamu menulis penyaringnya di Lab 2, dengan nama `bacaJumlah`. Sesudah teksnya lolos saringan, `parseUnits` boleh dipakai.
+
+### Titik dan koma
+
+Kebiasaan menulis angka di Indonesia menambah satu jebakan.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Pengguna mengetik 1.000 dan bermaksud seribu. Apa yang sebaiknya dilakukan halaman?', pilihan: [
+    { teks: 'Mengubahnya menjadi 1000, karena titik di Indonesia adalah pemisah ribuan', alasan: 'Pengguna lain yang mengetik 1.000 memang bermaksud satu. Halaman tidak bisa tahu mana yang benar.' },
+    { teks: 'Mengirimnya sebagai 1', alasan: 'Pembacaannya konsisten, tetapi pengguna baru tahu sesudah transaksinya selesai.' },
+    { teks: 'Membacanya sebagai 1, lalu menampilkan "1 pUSD" di tombol sebelum mengirim', benar: true, alasan: 'Aturannya satu dan jelas, dan pengguna melihat hasil bacaannya selagi masih bisa memperbaiki.' },
+  ] },
+]} />
+
+Menebak maksud pengguna berbahaya kalau menyangkut uang. Proyek memakai satu aturan: titik adalah pemisah desimal, dan koma ditolak dengan pesan yang memberi contoh. Hasil bacaannya selalu tampil di tombol, misalnya `2. Lihat hasil untuk 1 pUSD`.
+
+Untuk arah sebaliknya, dari `bigint` ke layar, pakai `formatUnits(n, desimal)`. Hasilnya teks, dan tidak lewat `number`.
+
+## 5. Nasib sebuah transaksi
+
+Pengguna menekan "Setor" dan menyetujuinya di dompet. Dari situ, kodemu menerima kabar sedikit demi sedikit. **Tebak dulu** kata apa yang boleh ditulis layar di setiap baris:
+
+| Kejadian | Yang dilihat kode |
+|---|---|
+| Pengguna menekan Tolak | Galat, dengan `code: 4001` |
+| Dompet memberi hash | `0x...` |
+| Belum masuk blok | Pertanyaan tentang receipt dijawab `null` |
+| Batas tunggu habis | `WaitForTransactionReceiptTimeoutError` |
+| Masuk blok dan berjalan | Receipt dengan `status: 'success'` |
+| Masuk blok lalu dibatalkan kontrak | Receipt dengan `status: 'reverted'`, tanpa galat |
+
+**Receipt** adalah bukti bahwa sebuah transaksi sudah masuk blok, lengkap dengan status dan event-nya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Dompet mengembalikan hash. Apa artinya?', pilihan: [
+    { teks: 'Transaksi diserahkan ke jaringan', benar: true, alasan: 'Hash hanya nama transaksinya. Nasibnya belum diketahui.' },
+    { teks: 'Transaksi sudah masuk blok, tetapi belum dikonfirmasi', alasan: 'Yang membuktikan sebuah transaksi masuk blok adalah receipt.' },
+    { teks: 'Transaksi berhasil', alasan: 'Transaksi yang punya hash masih bisa revert.' },
+  ] },
+]} />
+
+<details>
+<summary>Cek tebakanmu untuk semua baris</summary>
+
+| Kejadian | Yang boleh ditulis layar |
+|---|---|
+| Pengguna menekan Tolak | "Kamu menolak". Ini pilihan pengguna, jadi jangan ditampilkan sebagai kegagalan |
+| Dompet memberi hash | "Terkirim" |
+| Belum masuk blok | "Menunggu". `null` berarti belum ada kabar |
+| Batas tunggu habis | "Lebih lama dari biasanya, jangan kirim ulang" |
+| Receipt `success` | "Berhasil", kalau transaksinya memang milik kita |
+| Receipt `reverted` | "Gagal, gas terpakai" |
+
+Batas tunggu hanya menghentikan penantian di halamanmu. Transaksinya masih bisa masuk blok dan berhasil sesudah itu. Kalau pengguna disuruh mengirim ulang, dua-duanya bisa berjalan.
+
+</details>
+
+Ini cara proyek menunggu, dipotong dari `useKirim.ts`:
+
+```ts
+const r = await publik.waitForTransactionReceipt({ hash, timeout: 60_000, onReplaced: (p) => { diganti = p.reason; } });
+kabari({ jenis: 'receipt', id, hash: r.transactionHash, status: r.status, diganti });
+```
+
+`waitForTransactionReceipt` tidak melempar galat untuk transaksi yang revert. Ia selesai dengan normal, jadi kode yang tidak membaca `r.status` akan menulis "Berhasil" untuk setoran yang gagal. Bandingkan dengan `requests` di Python: `requests.get(...)` juga tidak melempar untuk jawaban 500, sampai kamu memeriksa statusnya.
+
+### Penolakan yang terbungkus
+
+Dompet melempar galat dengan `code: 4001`. Kalau kamu mengirim lewat `writeContract` dari viem, galat itu sampai ke kodemu dalam tiga lapis:
+
+```text
+ContractFunctionExecutionError
+  cause: TransactionExecutionError
+    cause: UserRejectedRequestError, code: 4001
+```
+
+`cause` adalah penyebab yang disimpan di dalam galat lain, seperti `__cause__` di Python dari `raise ... from ...`. Kode yang hanya membaca `galat.code` di lapisan luar tidak menemukan 4001, lalu melaporkan pilihan pengguna sebagai kerusakan. Pada `signTypedData`, galat berkode 4001 justru langsung di lapisan luar. Jadi kodemu harus menangani keduanya.
+
+### Transaksi yang diganti
+
+Selama transaksi belum masuk blok, dompet bisa mengirim transaksi lain dengan nonce yang sama. Hanya salah satunya yang akan masuk. Tombol "batalkan" di dompet memakai cara ini: ia mengirim 0 ke alamat sendiri dengan nonce yang sama dan biaya lebih tinggi.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Pengguna membatalkan setorannya dari dompet. waitForTransactionReceipt selesai dengan status success. Mengapa?', pilihan: [
+    { teks: 'viem salah membaca statusnya', alasan: 'Statusnya benar. Transaksi pengganti memang berhasil.' },
+    { teks: 'Pembatalannya terlambat, dan setorannya sudah masuk blok', alasan: 'Kalau terlambat, tidak ada penggantian, jadi onReplaced tidak dipanggil.' },
+    { teks: 'Itu receipt transaksi pengganti', benar: true, alasan: 'Setorannya tidak pernah masuk blok. Yang berhasil adalah kiriman 0 ke diri sendiri.' },
+  ] },
+]} />
+
+`onReplaced` memberi tahu alasannya lewat `reason`:
+
+| `reason` | Yang terjadi | Tulis |
+|---|---|---|
+| `cancelled` | Diganti kiriman kosong ke diri sendiri | "Dibatalkan" |
+| `replaced` | Diganti transaksi lain | "Digantikan transaksi lain" |
+| `repriced` | Isinya sama, biayanya dinaikkan, hash-nya baru | Ikuti status receipt, dengan hash baru |
+
+### Mencoba dulu tanpa mengirim
+
+`simulateContract` menjalankan panggilan di RPC tanpa membuat transaksi. Kalau kontrak akan menolak, kamu tahu sebelum dompet terbuka, dan tidak ada gas yang terpakai. Namun simulasi memakai keadaan chain saat itu. Keadaannya bisa berubah sebelum transaksi masuk blok, jadi hasil simulasi bukan janji. Kamu akan melihatnya sendiri di percobaan 5 proyek.
+
+---
+
+Tempat yang bagus untuk berhenti. Bagian berikutnya dimulai dari HyperEVM dan berakhir di Lab 1.
+
+## 6. HyperEVM di layar
+
+Semua yang di atas berlaku di chain EVM mana pun. HyperEVM menambah tiga hal.
+
+### Chain yang benar
+
+Mainnet HyperEVM memakai chain ID 999, testnet 998. Dompet menjawab `eth_chainId` dalam heksadesimal: `0x3e7` dan `0x3e6`.
+
+**Tebak dulu:** apa hasil `parseInt('0x3e7', 10)` dan `Number('0x3e7')`?
+
+<details>
+<summary>Cek hasil</summary>
+
+0 dan 999. Dengan basis 10, `parseInt` membaca `0`, bertemu `x`, lalu berhenti tanpa galat. `int('0x3e7', 10)` di Python akan melempar `ValueError`. Di TypeScript kamu mendapat angka yang salah, dan halaman menganggap semua pengguna ada di chain 0.
+
+</details>
+
+Kalau chain-nya tidak cocok, minta dompet berpindah lewat `wallet_switchEthereumChain`. Pengguna boleh menolak. Kalau dompet menjawab 4902, chain itu belum dikenalnya, dan halaman bisa menawarkan `wallet_addEthereumChain`. Inilah yang dikirim viem dari `addChain({ chain: hyperEvm })`:
+
+```json
+{
+  "method": "wallet_addEthereumChain",
+  "params": [
+    {
+      "chainId": "0x3e7",
+      "chainName": "HyperEVM",
+      "nativeCurrency": {
+        "name": "HYPE",
+        "symbol": "HYPE",
+        "decimals": 18
+      },
+      "rpcUrls": [
+        "https://rpc.hyperliquid.xyz/evm"
+      ],
+      "blockExplorerUrls": [
+        "https://hyperevmscan.io"
+      ]
+    }
+  ]
+}
+```
+
+`hyperEvm` dan `hyperliquidEvmTestnet` sudah tersedia di `viem/chains`. Docs menamai jaringannya `Hyperliquid`, viem menamainya `HyperEVM`. Yang menentukan adalah ID-nya.
+
+Pengguna bisa berpindah chain kapan saja dari dompet. Jadi periksa chain saat tombol kirim ditekan, tidak cukup saat dompet disambungkan.
+
+### Menunggu bisa lama
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sudah 40 detik sejak hash muncul, dan belum ada receipt. Apa yang ditulis layar?', pilihan: [
+    { teks: 'Masih menunggu, jangan kirim ulang', benar: true, alasan: 'Belum ada receipt berarti belum ada kabar. Di HyperEVM, 40 detik masih bisa normal.' },
+    { teks: 'Gagal, silakan coba lagi', alasan: 'Tidak ada bukti kegagalan. Kalau pengguna mengirim lagi, kedua setoran bisa berjalan.' },
+    { teks: 'Berhasil, karena hash-nya sudah ada', alasan: 'Hash hanya berarti terkirim.' },
+  ] },
+]} />
+
+[Modul 11](/modul/11-hyperevm/) menjelaskan dua ukuran blok: blok kecil tiap detik, dan blok besar tiap menit. Akun yang menyalakan `usingBigBlocks` menunggu blok besar.
+
+Misalkan pengguna seperti itu mengklik di detik :08, dan hash-nya muncul di :12,2. Blok besar berikutnya ada di :00. Receipt baru datang sekitar 48 detik sesudah hash, padahal tidak ada yang rusak.
+
+Dua akibat untuk kodemu:
+
+- Definisi HyperEVM di viem tidak menyebut waktu blok, jadi atur sendiri jarak antar pertanyaannya. Proyek memakai `pollingInterval: 1_000`.
+- RPC resmi tidak punya websocket. Halaman bertanya berulang, dan tidak bisa menunggu diberi tahu.
+
+### Berhasil di EVM, lalu ditolak di HyperCore
+
+Vault di [modul 13](/modul/13-tulis-ke-hypercore/) mengirim aksi lewat CoreWriter. Apa yang dilihat pengguna kalau aksinya gagal? Jawab satu pertanyaan di visual ini, lalu bandingkan empat aturan layar pada lima skenario.
+
+<SiapaTahuApa client:only="react" />
+
+Kata akhir di visual ini hanya "Berhasil" atau "Gagal", jadi setoran yang dibatalkan tertulis "Gagal" di sana, sedangkan status di Lab 1 lebih rinci dan menyebutnya "Dibatalkan", seperti di bagian 5.
+
+Coba tiga hal:
+
+1. Skenario yang dibatalkan, dengan layar B lalu C. Apa yang dibaca C tetapi tidak dibaca B?
+2. Skenario blok besar, dengan "menyerah sesudah 30 detik" menyala. Aturan layarnya sama, tetapi kata akhirnya berubah.
+3. Cari satu layar yang tidak menyesatkan di semua skenario saat sakelarnya mati.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Transaksi yang memanggil CoreWriter mendapat receipt success. Kapan layar boleh menulis "Berhasil"?', pilihan: [
+    { teks: 'Sesudah satu blok lagi, supaya aksinya sempat berjalan', alasan: 'Blok EVM berikutnya tidak membuktikan bahwa HyperCore menerima aksinya.' },
+    { teks: 'Sesudah hasilnya terbaca di HyperCore', benar: true, alasan: 'Hanya state HyperCore yang memperlihatkan apakah aksinya benar-benar berjalan.' },
+    { teks: 'Sekarang', alasan: 'Receipt hanya bercerita tentang bagian EVM.' },
+  ] },
+]} />
+
+Kejadian ini nyata. Sebuah transaksi di blok mainnet 54951682 berstatus 1, artinya berhasil, dan menerbitkan satu aksi CoreWriter. HyperCore menolaknya 483 milidetik kemudian dengan `Insufficient balance for withdrawal.` Receipt-nya tidak berubah, dan tidak akan pernah berubah.
+
+Jadi layar butuh satu keadaan tambahan di antara receipt dan "berhasil". Di lab namanya `menungguCore`. Hasilnya dibaca dari state HyperCore, seperti pola kirim, tunggu, periksa di modul 13. Kalau kabarnya lama tidak datang, tulis "belum ada kabar".
+
+### Sebelum Lab 1
+
+Tiga bentuk yang akan kamu pakai:
+
+```ts
+type Pintu = { tahap: 'tutup' } | { tahap: 'buka'; id: number; lampu: boolean };
+function baca(p: Pintu) {
+  return 'id' in p ? p.id : 'tanpa id';
+}
+const p: Pintu = { tahap: 'buka', id: 7, lampu: false };
+const q = { ...p, lampu: true };
+console.log(baca(p), baca({ tahap: 'tutup' }), p.lampu, q.lampu);
+```
+
+```text
+7 tanpa id false true
+```
+
+- `'id' in p` sama dengan `'id' in d` untuk dict. TypeScript juga memakainya untuk mempersempit tipe: sesudah pemeriksaan ini, ia tahu `p.id` ada.
+- `{ ...p, lampu: true }` membuat salinan dengan satu field diganti, seperti `{**p, 'lampu': True}`. Reducer selalu mengembalikan objek baru, dan tidak mengubah yang lama.
+- `galat as { code?: unknown; cause?: unknown }` berkata kepada compiler: anggap bentuknya begini. Tidak ada yang diperiksa saat kode berjalan. Nilainya masih bisa `null` atau teks.
+
+### Lab 1: mesin status transaksi
+
+Tulis tiga fungsi:
+
+1. `ditolakPengguna(galat)`: benar kalau `code` 4001 ada di galat itu, atau di salah satu `cause` di dalamnya. Jangan mencocokkan teks pesannya.
+2. `bolehKirim(k)`: benar di `siap`, `salahJaringan`, `berhasil`, dan `gagal`. Di keadaan lain masih ada transaksi yang berjalan.
+3. `berikutnya(k, e)`: keadaan berikutnya menurut tabel. Kejadian yang tidak cocok mengembalikan keadaan lama.
+
+| Dari | Kejadian | Ke |
+|---|---|---|
+| Semua yang `bolehKirim` | `kirim`, chain cocok | `tandaTangan` dengan `id` baru |
+| Semua yang `bolehKirim` | `kirim`, chain berbeda | `salahJaringan` |
+| `tandaTangan` | `galatDompet`, ditolak pengguna | `siap` |
+| `tandaTangan` | `galatDompet`, sebab lain | `gagal`, alasan `dompet` |
+| `tandaTangan` | `hash` | `terkirim`, `lama: false` |
+| `terkirim` | `waktuHabis` | `terkirim`, `lama: true` |
+| `terkirim` | `receipt`, `diganti: 'cancelled'` | `gagal`, alasan `dibatalkan` |
+| `terkirim` | `receipt`, `diganti: 'replaced'` | `gagal`, alasan `digantikan` |
+| `terkirim` | `receipt`, `reverted` | `gagal`, alasan `revert` |
+| `terkirim` | `receipt`, `success`, memakai Core | `menungguCore` |
+| `terkirim` | `receipt`, `success`, tanpa Core | `berhasil` |
+| `menungguCore` | `core`, `ok` benar atau salah | `berhasil`, atau `gagal` dengan alasan `core` |
+
+Dua aturan tambahan. Sesudah receipt, simpan hash dari receipt itu, karena `repriced` mengganti hash. Lalu, setiap percobaan punya `id`. Kejadian dengan `id` lain adalah kabar dari percobaan lama, dan diabaikan. Ini gagasan yang sama dengan `batal` di bagian 3.
+
+| Tes | Yang diperiksa |
+|---|---|
+| `jalan_mulus` | `siap` sampai `berhasil` |
+| `jaringan_dibaca_sebagai_heks` | `0x3e6` cocok dengan 998, `0x1` tidak, dan bisa mencoba lagi |
+| `mengenali_penolakan` | 4001 di luar dan di dalam. Teks "rejected" saja tidak cukup |
+| `ditolak_bukan_gagal` | Tolak kembali ke `siap` |
+| `klik_dua_kali` | Tombol mati selama ada transaksi, dan reducer ikut menolak |
+| `receipt_reverted_bukan_berhasil` | `reverted` menjadi `gagal` |
+| `transaksi_diganti` | Ketiga alasan penggantian |
+| `waktu_habis_bukan_gagal` | Receipt yang datang belakangan tetap diterima |
+| `menunggu_hypercore` | Berhasil hanya sesudah kabar `core`, juga sesudah `waktuHabis` |
+| `kabar_dari_percobaan_lama` | `id` lama diabaikan |
+| `urutan_kejadian` | Kejadian di tahap yang salah diabaikan |
+| `keadaan_lama_tidak_diubah` | Reducer mengembalikan objek baru. Kalau objek lama yang diubah, React tidak menggambar ulang |
+
+Kode awal gagal di 10 dari 12 tes. `kabar_dari_percobaan_lama` dan `keadaan_lama_tidak_diubah` hijau sejak awal, karena fungsi kosong tidak melakukan apa pun. Hijau yang itu belum membuktikan apa pun.
+
+<Lab client:only="react" bahasa="ts" id="15-frontend-dapp:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Sekarang rusak.** Tebak tes mana yang gagal, lalu ubah satu per satu:
+
+1. Chain dibaca dengan `parseInt(..., 10)`.
+2. `berikutnya` tidak lagi memeriksa `bolehKirim`. Tombolnya tetap dimatikan.
+3. `cancelled` tidak ditangani khusus, jadi receipt-nya dibaca seperti biasa.
+4. `id` tidak diperiksa.
+5. `waktuHabis` menjadi `gagal`.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Enam tes: `jalan_mulus`, `jaringan_dibaca_sebagai_heks`, `ditolak_bukan_gagal`, `klik_dua_kali`, `menunggu_hypercore`, dan `urutan_kejadian`. Semua percobaan berhenti di `salahJaringan`, jadi setiap tes yang mulai dengan menekan tombol ikut gagal.
+2. Hanya `klik_dua_kali`. Tombol yang mati baru tampil sesudah render berikutnya. Reducer menjaga selagi render itu belum terjadi.
+3. `transaksi_diganti` dan `menunggu_hypercore`. Setoran yang dibatalkan dilaporkan berhasil, atau menunggu HyperCore selamanya.
+4. Hanya `kabar_dari_percobaan_lama`, tes yang tadinya hijau tanpa usaha. Sekarang terlihat gunanya.
+5. `waktu_habis_bukan_gagal` dan `menunggu_hypercore`. Receipt yang datang belakangan tidak diterima lagi.
+
+</details>
+
+Simpan kode labmu. Proyek di bagian 10 memakainya tanpa perubahan.
+
+Mesin ini punya batas. Ia mengikuti satu transaksi, tidak mengenal transaksi yang dibuang dari antrean, dan lupa semuanya kalau halaman dimuat ulang.
+
+## 7. Izin, harga, dan batas minimum
+
+Setoran ke vault butuh lebih dari satu tombol. Vault mengambil token lewat `transferFrom`, jadi pengguna harus memberi izin dulu. Besarnya izin yang tercatat disebut **allowance** ([modul 6](/modul/06-token-dan-komposisi/)). Harga share juga bisa bergeser, jadi setoran perlu batas minimum ([modul 10](/modul/10-defi-umum/), bagian 6).
+
+Yang baru di sini adalah urutannya. Halaman menghitung **satu** langkah berikutnya dari data yang ada sekarang, dan menghitungnya lagi setiap kali data berubah. Harga ditanyakan lewat `previewDeposit`, dan jawabannya kita sebut **penawaran**: jumlah share pada satu waktu, untuk satu jumlah setoran.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Urutan pemeriksaan mana yang benar?', pilihan: [
+    { teks: 'Jumlah, saldo, harga, izin, setor', alasan: 'Hampir. Dua langkah di tengah tertukar. Pikirkan berapa lama masing-masing berlangsung.' },
+    { teks: 'Jumlah, saldo, izin, harga, setor', benar: true, alasan: 'Setiap langkah hanya dikerjakan kalau yang sebelumnya sudah beres. Alasan letak izin dan harga ditanyakan sesudah urutan lengkapnya.' },
+    { teks: 'Izin, jumlah, saldo, harga, setor', alasan: 'Izin diminta sebesar jumlah setoran, jadi jumlahnya harus sah dan terjangkau lebih dulu.' },
+  ] },
+]} />
+
+<details>
+<summary>Buka urutan lengkapnya sesudah menjawab</summary>
+
+1. Jumlahnya sah dan lebih dari nol?
+2. Saldonya cukup?
+3. Izinnya cukup? Kalau tidak, minta izin sebesar jumlah setoran.
+4. Ada penawaran yang masih segar untuk jumlah ini? Kalau tidak, tanya `previewDeposit`.
+5. Setor, dengan minimum dari penawaran itu.
+
+Penawaran menyimpan jumlah yang ditanyakan. Tanpa itu, harga untuk 100 pUSD bisa terpakai sesudah pengguna mengganti isian menjadi 1.000.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Mengapa izin diperiksa sebelum meminta harga?', pilihan: [
+    { teks: 'Karena previewDeposit hanya bisa dipanggil sesudah ada izin', alasan: 'previewDeposit hanya membaca. Siapa pun bisa memanggilnya tanpa izin.' },
+    { teks: 'Tidak ada bedanya, asalkan keduanya selesai sebelum setor', alasan: 'Dengan urutan terbalik, pengguna sering harus meminta harga dua kali.' },
+    { teks: 'Penawaran bisa basi selama menunggu transaksi izin', benar: true, alasan: 'Izin adalah transaksi: pengguna membaca, menyetujui, lalu menunggu blok. Harga sebaiknya diambil sesudahnya.' },
+  ] },
+]} />
+
+### Minimum yang melindungi
+
+Toleransi ditulis dalam *basis poin* (bps), dan 1 bps adalah 0,01%. Modul ini memakai 50 bps, atau 0,5%. Penawaran dianggap basi sesudah 10 detik. Keduanya pilihan modul ini, tanpa aturan resmi di baliknya.
+
+**Hitung dulu.** Penawarannya 1.000 share, atau 1.000.000.000 unit. Berapa minimumnya? Lalu, seperti contoh di modul 10, 10.000 pUSD masuk ke vault berisi 40.000 share sebelum setoranmu berjalan. Apa yang terjadi?
+
+<details>
+<summary>Cek hasil</summary>
+
+Minimumnya `1.000.000.000 * 9.950 / 10.000 = 995.000.000` unit, atau 995 share.
+
+Sesudah 10.000 pUSD masuk, setoranmu hanya menghasilkan 800 share. Kontrak menolaknya dengan `TooFewShares(800000000, 995000000)`. Pengguna kehilangan biaya gas, tetapi tidak menerima harga yang belum ia setujui.
+
+</details>
+
+Satu kasus lagi: penawarannya 1 unit share. Hitungannya `1 * 9.950 / 10.000`, dan pembagian bilangan bulat memberi 0. Minimum 0 tidak melindungi apa pun, karena hasil berapa pun akan diterima. Halaman yang jujur berhenti di sini dan menulis bahwa jumlahnya terlalu kecil.
+
+## 8. Permit
+
+Izin lalu setor berarti dua transaksi. Banyak token menawarkan jalan lain dari standar ERC-2612, bernama **permit**. Pengguna menandatangani pesan yang berisi izin itu. Kontrak lain, misalnya vault, menyerahkan tanda tangannya ke token lewat `permit(...)`, dan token mencatat izinnya.
+
+Pengguna tetap menyetujui dua kali di dompet: satu tanda tangan dan satu transaksi. Yang hilang adalah satu kali menunggu blok. Gasnya di chain lokal:
+
+| Cara | Transaksi | Gas |
+|---|---|---|
+| `approve`, lalu setor | 2 | 46.353 + 72.522 = 118.875 |
+| Permit di dalam setoran | 1 | 106.102 |
+
+Pesannya memakai EIP-712, seperti pesanan di [modul 14](/modul/14-api-dan-bot/) bagian 5. Di sana `domain` berisi keterangan yang mengikat tanda tangan ke satu tempat. Salah satu isinya `verifyingContract`, alamat kontrak yang memeriksa tanda tangannya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'verifyingContract di pesan permit diisi alamat apa?', pilihan: [
+    { teks: 'Token', benar: true, alasan: 'Fungsi permit ada di token, dan token yang memeriksa tanda tangannya.' },
+    { teks: 'Vault, karena vault yang menerima tanda tangannya', alasan: 'Vault hanya meneruskan. Alamatnya masuk ke field spender.' },
+    { teks: 'Pemilik token', alasan: 'Pemilik ditulis di field owner.' },
+  ] },
+]} />
+
+<details>
+<summary>Buka isi semua field sesudah menjawab. Kamu memerlukannya di Lab 2</summary>
+
+| Field | Isi | Kalau salah |
+|---|---|---|
+| `domain.name`, `domain.version` | Dari `eip712Domain()` milik token | Hash berbeda, tanda tangan dianggap milik alamat lain |
+| `domain.chainId` | Chain tempat token berada | Sama |
+| `domain.verifyingContract` | Alamat token | Sama |
+| `owner` | Pemilik token | Ditolak |
+| `spender` | Vault | Izin jatuh ke alamat lain |
+| `value` | Jumlah yang disetor | Izin berlebih |
+| `nonce` | `nonces(owner)` dari token | Ditolak |
+| `deadline` | Batas waktu dalam detik | Kalau milidetik, berlaku puluhan ribu tahun |
+
+Tipe pesannya `Permit`, dengan lima field berurutan: `address owner`, `address spender`, `uint256 value`, `uint256 nonce`, `uint256 deadline`. Urutannya ikut masuk ke hash.
+
+Contoh deadline: `Date.now()` memberi 1.798.156.800.999 milidetik, atau 1.798.156.800 detik sesudah dibulatkan ke bawah. Ditambah 20 menit, hasilnya 1.798.158.000.
+
+</details>
+
+### Tanda tangan yang bisa dibawa siapa saja
+
+`permit` tidak memeriksa siapa yang mengirimnya. Siapa pun yang melihat tanda tangannya boleh menyerahkannya ke token. Vault latihan menulis ini di `depositWithPermit`:
+
+```solidity
+try ERC20Permit(asset()).permit(msg.sender, address(this), assets, deadline, v, r, s) {} catch {}
+return depositWithMin(assets, receiver, minShares);
+```
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Seseorang melihat permit-mu di antrean dan mengirimnya ke token lebih dulu. Apa akibatnya untuk setoranmu lewat depositWithPermit?', pilihan: [
+    { teks: 'Tokenmu dicuri, karena ia memegang izinmu', alasan: 'Izin itu tertulis untuk vault. Pengirim permit tidak mendapat apa-apa.' },
+    { teks: 'Setoranmu revert, karena nonce permit sudah terpakai', alasan: 'Panggilan permit di dalamnya memang revert. Lihat lagi apa yang dilakukan try dan catch dengan kegagalan itu.' },
+    { teks: 'Setoranmu tetap berhasil', benar: true, alasan: 'Izinnya sudah tercatat, dan kegagalan permit yang kedua diabaikan.' },
+  ] },
+]} />
+
+`catch {}` yang kosong biasanya pertanda buruk, seperti `except: pass`. Di sini aman, karena baris berikutnya memeriksa hal yang sama dengan cara lain. Kalau izinnya memang tidak ada, `deposit` yang menolak.
+
+Dua hal lagi sebelum memakainya:
+
+- **Tanda tangan permit gratis dan tidak meninggalkan jejak.** Tidak ada transaksi sampai seseorang mengirimnya, jadi korban tidak melihat apa pun di riwayatnya. Karena itu permit disukai penipu. Batasi jumlah dan deadline-nya.
+- **Tidak semua token punya permit.** DAI memakai versi lama dengan field yang berbeda. Sediakan selalu jalan `approve`.
+
+### Sebelum Lab 2
+
+- `/^\d+$/.test(s)` sama dengan `re.fullmatch(r"\d+", s) is not None`. Tanda `^` dan `$` mengikat awal dan akhir teks. Tanpa keduanya, `-12` ikut cocok karena mengandung `12`.
+- `/^([a-z]+)-(\d+)$/.exec('blok-52')` mengembalikan array: seluruh teks, lalu isi tiap kurung, jadi `[1]` adalah `'blok'` dan `[2]` adalah `'52'`. Kalau tidak cocok, hasilnya `null`.
+- `'5'.padEnd(6, '0')` sama dengan `'5'.ljust(6, '0')`, yaitu `'500000'`.
+- `BigInt('500')` sama dengan `int('500')`. Pembagian `7n / 2n` memberi `3n`, seperti `7 // 2`.
+
+### Lab 2: langkah setoran dan pesan permit
+
+Tulis empat fungsi:
+
+1. `bacaJumlah(teks, desimal)`: teks menjadi unit terkecil. Hanya `12` atau `12.5` yang diterima. Selain itu, atau kalau desimalnya terlalu banyak, lempar galat.
+2. `minimumShare(share, toleransiBps)`: dibulatkan ke bawah.
+3. `langkahBerikut(m)`: satu langkah, dengan urutan di bagian 7. Penawaran berumur 10.000 ms atau lebih dianggap basi. Izin diminta sebesar jumlah setoran. Minimum 0 menjadi `perbaiki` dengan sebab `terlaluKecil`.
+4. `pesanPermit(p)`: data EIP-712 yang berlaku 20 menit sejak `sekarang`.
+
+| Tes | Yang diperiksa |
+|---|---|
+| `jumlah_tepat` | `8.2`, `0.000001`, dan angka 18 desimal |
+| `jumlah_ditolak` | Kosong, minus, koma, `1.000,50`, `1e3`, `0x10`, `.5`, tujuh desimal |
+| `minimum_share` | Nilai, pembulatan, toleransi 0, dan 18 desimal |
+| `masukan_diperiksa_dulu` | Kosong, nol, saldo kurang satu unit, saldo persis cukup |
+| `izin_seperlunya` | Izin 0, kurang satu unit, persis, dan lebih |
+| `izin_sebelum_harga` | Tanpa izin dan tanpa penawaran |
+| `penawaran_basi` | 9.999 ms segar, 10.000 ms basi |
+| `penawaran_untuk_jumlah_lain` | Harga untuk jumlah lain tidak dipakai |
+| `minimum_dari_penawaran` | Minimum mengikuti penawaran, toleransi, dan desimal dari masukan |
+| `permit_isi` | Setiap field, satu per satu |
+| `permit_sama_dengan_kontrak` | Hash sama dengan hitungan kontrak token |
+
+Kode awal gagal di semua tes. Tes terakhir membandingkan pesanmu dengan hash yang dihitung kontrak sungguhan di anvil. Kalau cocok, token akan mengenali tanda tangannya.
+
+<Lab client:only="react" bahasa="ts" id="15-frontend-dapp:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Sekarang rusak.** Tebak tes mana yang gagal, lalu ubah satu per satu:
+
+1. `minimumShare` membagi dengan 10.000 dulu, baru mengalikan.
+2. Izin diminta sebesar kekurangannya saja, yaitu jumlah setoran dikurangi izin yang ada.
+3. Jumlah di dalam penawaran tidak dibandingkan dengan isian.
+4. `verifyingContract` diisi alamat vault.
+5. `nonce` selalu 0.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Hanya `minimum_share`. 999 share menjadi 0, padahal seharusnya 994. Tes setoran 800 share tetap lulus, karena 800.000.000 habis dibagi 10.000. Angka bulat menyembunyikan bug pembulatan.
+2. Hanya `izin_seperlunya`. `approve` menimpa izin lama dan tidak menambahnya. Meminta kekurangan 1 unit berarti izinnya menjadi 1 unit.
+3. Hanya `penawaran_untuk_jumlah_lain`. Harga untuk 100 pUSD memberi minimum 99,5 share pada setoran 1.000 pUSD, jadi hampir tidak ada perlindungan.
+4. `permit_isi` dan `permit_sama_dengan_kontrak`.
+5. Hanya `permit_sama_dengan_kontrak`. Contoh di `permit_isi` memang memakai nonce 0. Di dunia nyata, permit pertama pengguna berhasil dan yang kedua ditolak.
+
+</details>
+
+---
+
+Kedua lab selesai. Dari sini kamu tidak menulis logika baru sampai proyeknya berjalan di laptopmu.
+
+## 9. Antarmuka yang aman
+
+Pengguna hanya bisa menyetujui apa yang bisa ia baca. Periksa empat hal di setiap antarmuka, termasuk milikmu sendiri.
+
+### Besar izin
+
+Dua permintaan `approve` ini ditujukan ke vault yang sama. **Tebak dulu:** apa bedanya, dan mana yang sebaiknya kamu setujui?
+
+<div class="berdampingan">
+
+```text
+0x095ea7b3
+000000000000000000000000
+e7f1725e7734ce288f8367e1
+bb143e90bb3f0512
+000000000000000000000000
+000000000000000000000000
+000000003b9aca00
+```
+
+```text
+0x095ea7b3
+000000000000000000000000
+e7f1725e7734ce288f8367e1
+bb143e90bb3f0512
+ffffffffffffffffffffffff
+ffffffffffffffffffffffff
+ffffffffffffffff
+```
+
+</div>
+
+<details>
+<summary>Cek hasil</summary>
+
+Selector dan penerimanya sama. Yang kiri mengizinkan `0x3b9aca00`, yaitu 1.000.000.000 unit atau tepat 1.000 pUSD. Yang kanan `type(uint256).max`: 115792089237316195423570985008687907853269984665640564039457584007913129,639935 pUSD.
+
+Di token OpenZeppelin, izin sebesar itu tidak pernah berkurang saat dipakai. Kalau vault itu diretas tahun depan, saldo pengguna saat itu masih bisa dikuras.
+
+</details>
+
+Minta izin sebesar kebutuhan, dan sediakan tombol untuk mencabutnya. Mencabut berarti `approve(vault, 0)`, dan memakai 24.417 gas di chain lokal.
+
+### Alamat dan chain
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Sebuah approve terkirim ke alamat yang salah. Receipt-nya success, memakai 21.572 gas, tanpa satu event pun. Apa yang terjadi?', pilihan: [
+    { teks: 'Izinnya tercatat, tetapi tokennya tidak menerbitkan event', alasan: 'ERC-20 menerbitkan event Approval saat izin tercatat. Di sini tidak ada event sama sekali.' },
+    { teks: 'Tidak ada kode yang dijalankan, karena alamat itu tidak punya kode', benar: true, alasan: 'Memanggil alamat kosong tidak gagal. Transaksinya berhasil mengerjakan nol hal.' },
+    { teks: 'Tokennya hilang', alasan: 'approve tidak memindahkan token, dan di alamat itu tidak ada kontrak.' },
+  ] },
+]} />
+
+Halaman yang hanya membaca status akan menulis "Izin berhasil", lalu meminta izin lagi tanpa akhir. `simulateContract` menangkapnya sebelum terkirim, dengan pesan "returned no data".
+
+Penyebab yang mudah terjadi adalah alamat testnet yang dipakai di mainnet. Simpan alamat kontrak per chain di dalam kode. Jangan mengambilnya dari URL atau isian pengguna, karena tautan dari penipu bisa mengisi alamat miliknya.
+
+### Isi yang ditandatangani
+
+Dompet latihan di proyek menerjemahkan calldata menjadi teks seperti `approve(0xe7f1..., 1000000000)`. Kalau fungsinya tidak dikenal, ia menulis `FUNGSI TIDAK DIKENAL` di atas byte mentahnya. Peringatan yang jujur lebih berguna daripada jendela yang tampak rapi.
+
+Untuk permit, baca dua field: `spender`, siapa yang mendapat izin, dan `value`, berapa besarnya. Halaman yang baik menulis keduanya sebelum jendela dompet terbuka, supaya pengguna tahu apa yang harus dicocokkan.
+
+### Teks dari luar
+
+Siapa pun bisa membuat token bernama `<img src=x onerror=...>`. React menampilkannya sebagai teks, selama kamu tidak memakai `dangerouslySetInnerHTML`, yang memasukkan HTML mentah ke halaman.
+
+Hal yang sama berlaku untuk daftar dompet. Dulu dompet-dompet yang terpasang berebut satu tempat, `window.ethereum`. EIP-6963 menggantinya dengan event browser, dan tiap dompet memperkenalkan diri dengan nama dan ikon. Nama dan ikon itu bisa dipalsukan, jadi jangan menganggapnya sebagai bukti.
+
+Satu aturan tanpa pengecualian: halaman yang sah tidak pernah meminta seed phrase atau private key. Halaman yang memintanya adalah penipuan.
+
+## 10. Proyek: `vault-ui`
+
+Sekarang jalankan semuanya. Halamannya sudah jadi, kecuali dua file: mesin status dan langkah setoran. Keduanya kode labmu.
+
+Vault-nya latihan. "Imbal hasil"-nya hanyalah token yang dicetak ke alamat vault. Dompetnya juga latihan: bentuknya sama dengan dompet asli dan punya jendela konfirmasi, tetapi tidak menyimpan kunci. anvil, chain lokal dari [modul 8](/modul/08-pindah-ke-foundry/), yang menandatangani.
+
+### Menyiapkan
+
+Di PowerShell, sekali saja. Kalau `Copy-Item` diulang, foldernya bersarang.
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3 | Out-Null
+Copy-Item -Recurse "C:\1. MLDL Project\HyperLearn\src\modules\15-frontend-dapp\proyek\vault-ui" C:\web3\vault-ui
+Set-Location C:\web3\vault-ui
+npm install
+```
+
+Lalu buat dua file dari kode labmu:
+
+- `src\status.ts`: seluruh kode Lab 1.
+- `src\setoran.ts`: seluruh kode Lab 2.
+
+Jalankan `npm run periksa`. Vite hanya membuang tipe tanpa memeriksanya, jadi perintah ini menjalankan `tsc` lebih dulu. Kalau muncul `Cannot find module './status'`, filenya belum ada atau salah nama. Dua peringatan boleh diabaikan: `node:worker_threads has been externalized`, dan berkas lebih dari 500 kB.
+
+Buka tiga terminal di `C:\web3\vault-ui`:
+
+| Terminal | Perintah | Yang terlihat |
+|---|---|---|
+| 1 | `npm run rantai` | anvil di `127.0.0.1:8545`, satu blok per detik |
+| 2 | `npm run siapkan` | `Siap.`, dua alamat, lalu `Pengguna 0x7099... punya 5.000 pUSD` |
+| 3 | `npm run dev` | Alamat lokal. Buka di browser |
+
+anvil menyimpan chain-nya di memori. Kalau dimatikan, jalankan `npm run siapkan` lagi.
+
+### Peta file
+
+| File | Isi | Bagian |
+|---|---|---|
+| `kontrak/Latihan.sol` | Token dan vault latihan | 7, 8 |
+| `src/rantai.ts` | Chain, alamat, ABI, klien baca | 1 |
+| `src/dompet-latihan.ts` | Dompet dengan jendela konfirmasi | 1, 9 |
+| `src/App.tsx` | Sambung dan pindah jaringan | 1, 6 |
+| `src/Vault.tsx` | Membaca saldo, menulis status | 3, 5 |
+| `src/useKirim.ts` | Mengirim dan mengikuti transaksi | 5 |
+| `src/Setor.tsx` | Isian dan satu tombol yang berganti langkah | 4, 7 |
+
+Baca `useKirim.ts` sebelum mulai. Cari setiap `kabari(...)`, dan cocokkan dengan tabel Lab 1.
+
+### Setoran pertama
+
+Halaman ini memakai titik sebagai tanda desimal dan tidak memisahkan ribuan. Jadi 5.000 di teks ini tampil sebagai `5000`, dan 803,921568 tampil sebagai `803.921568`.
+
+1. Tekan "Sambungkan dompet latihan", lalu setujui. Dompet ini sengaja mulai di chain 1, jadi muncul `Dompet ada di chain 1.` dan tombol pindah.
+2. Jangan pindah dulu. Tekan `1. Izinkan 1000 pUSD`. Dompet tidak terbuka, dan layar menulis `Dompet ada di jaringan lain. Pindahkan dulu.` Itu `salahJaringan` dari kodemu.
+3. Pindah jaringan, tekan Izinkan, lalu pilih Tolak. Layar menulis `Izin 1000 pUSD: kamu menolak di dompet`, dan tombolnya hidup lagi.
+4. Izinkan, lihat hasil, lalu setor. Setujui semuanya. Perkiraannya 1.000 share, paling sedikit 995. Saldo turun dari 5.000 ke 4.000.
+
+### Sekarang rusak
+
+`npm run hasil` memasukkan 10.000 pUSD ke vault, sehingga harga share naik. Siapkan perintah itu di terminal 2 sebelum mulai, karena penawaran basi sesudah 10 detik.
+
+**Tebak dulu** akhir dari setiap percobaan, lalu kerjakan berurutan:
+
+- **Percobaan 5.** Izinkan 1.000 lagi, lihat hasil, dan tekan Setor. Selagi jendela dompet terbuka, jalankan `npm run hasil`. Lalu setujui.
+- **Percobaan 6.** Lihat hasil sekali lagi untuk 1.000 pUSD. Kalau tombolnya masih `3. Setor`, tunggu sampai penawaran lama basi, paling lama 10 detik.
+- **Percobaan 7.** Lihat hasil, jalankan `npm run hasil`, lalu tekan Setor sebelum 10 detik.
+- **Percobaan 8.** Ketik `1.000`, lalu `1,5`, lalu `9999`.
+
+<details>
+<summary>Cek hasil</summary>
+
+- **5.** `Gagal.` Transaksinya masuk blok lalu revert, jadi gasnya terpakai. Saldo tetap 4.000. Share lamamu, 1.000, sekarang senilai 1.243,902439 pUSD.
+- **6.** 803,921568 share, paling sedikit 799,90196. Izinmu masih ada, karena transaksi yang revert membatalkan semua perubahannya.
+- **7.** `Kontrak menolak: TooFewShares`. Dompet tidak terbuka, dan tidak ada yang dikirim.
+- **8.** Dibaca 1 pUSD, ditolak dengan contoh, lalu saldo tidak cukup.
+
+Percobaan 5 dan 7 mengalami perubahan harga yang sama. Di percobaan 7 harganya berubah sebelum simulasi, jadi simulasi menangkapnya. Di percobaan 5 harganya berubah sesudah simulasi, dan hanya kontrak yang masih bisa menolak. Itulah alasan minimum harus diperiksa di kontrak.
+
+</details>
+
+**Percobaan 9: chain yang macet.** Ketik `2000` supaya langkah izin muncul lagi. Hentikan blok dari terminal 2:
+
+```powershell
+cast rpc --rpc-url http://127.0.0.1:8545 evm_setIntervalMining 0
+```
+
+Kirim izinnya, setujui, dan tunggu satu menit lebih sedikit. Lalu nyalakan lagi bloknya:
+
+```powershell
+cast rpc --rpc-url http://127.0.0.1:8545 evm_setIntervalMining 1
+```
+
+**Tebak dulu** dua tulisan yang muncul.
+
+<details>
+<summary>Cek hasil</summary>
+
+Sesudah sekitar 60 detik muncul `Lebih lama dari biasanya. Ini belum berarti gagal, jangan kirim ulang.` Sesudah bloknya jalan lagi, tulisannya menjadi `Berhasil.` Bayangkan kalau halaman menulis "Gagal, coba lagi" di menit pertama.
+
+</details>
+
+### Bagian yang kamu tulis
+
+Lima tugas, dari yang paling ringan. Yang tertulis adalah kriterianya. Caranya kamu tentukan sendiri.
+
+| # | Tugas | Selesai kalau |
+|---|---|---|
+| 1 | Dengarkan `accountsChanged` di `App`. Daftar kosong berarti terputus. Bersihkan pendengarnya, dan beri `Vault` sebuah `key` dari akun | `dompetLatihan.gantiAkun()` di konsol browser mengganti alamat ke `0x3C44...`, saldonya 0, dan status transaksi akun lama hilang. `dompetLatihan.putus()` mengembalikan pilihan dompet |
+| 2 | Ambil penawaran otomatis, 300 ms sesudah pengguna berhenti mengetik | Langkah 2 tidak perlu ditekan. Mengetik cepat tidak pernah menampilkan harga untuk jumlah lama |
+| 3 | Tampilkan izin yang tersisa, dan tombol "Cabut izin" | Sesudah dicabut, langkah 1 muncul lagi |
+| 4 | Tambahkan `redeemWithMin(shares, receiver, minAssets)` dan `error TooFewAssets(uint256 assets, uint256 minAssets)` ke kontrak, ABI, dan halaman | Pada chain baru: setor 1.000, tarik semua, saldo kembali 5.000 dan share 0. Alamat vault tidak berubah |
+| 5 | Jalur permit: baca `eip712Domain()` dan `nonces`, susun dengan `pesanPermit`, tanda tangani, `parseSignature`, lalu `depositWithPermit` dengan `v = yParity + 27` | Satu tanda tangan, satu transaksi, dan izin yang tersisa 0 |
+
+- **Tugas 1:** `key` adalah props khusus. Kalau nilainya berganti, React membuang komponen itu bersama semua state-nya, lalu membuat yang baru. Penawaran dan status milik akun lama ikut hilang.
+- **Tugas 2:** pola di bagian 3 sudah cukup. Pikirkan apa yang harus dibersihkan setiap kali isian berubah.
+- **Tugas 4:** kontraknya berubah, jadi nyalakan ulang anvil lalu jalankan `npm run siapkan`.
+- **Tugas 5:** pakai `klien.signTypedData(isi)`, jangan memanggil `eth_signTypedData_v4` sendiri. EIP-712 mewajibkan `EIP712Domain` di dalam `types` untuk metode mentahnya, dan viem menambahkannya untukmu. anvil tetap menerima pesan tanpa itu, jadi kesalahan ini baru ketahuan di dompet lain. `minShares` dihitung seperti di jalur biasa. Tiga fungsi ini belum ada di `rantai.ts`. Dua yang pertama milik token, dan `depositWithPermit` bisa kamu salin dari `Latihan.sol`:
+
+  ```ts
+  'function eip712Domain() view returns (bytes1 fields, string name, string version, uint256 chainId, address verifyingContract, bytes32 salt, uint256[] extensions)',
+  'function nonces(address owner) view returns (uint256)',
+  ```
+
+### Batas proyek ini
+
+- Muat ulang halaman menghilangkan transaksi yang sedang berjalan dari layar. Menyimpan hash di `localStorage` adalah perluasan yang bagus.
+- Transaksi yang dibuang dari antrean ditunggu tanpa akhir.
+- Vault latihan tidak memakai CoreWriter, jadi `menungguCore` hanya kamu latih di Lab 1 dan visual.
+
+## 11. wagmi dan dompet asli
+
+Lowongan frontend web3 sering menyebut **wagmi**, kumpulan hook React di atas viem. Pustaka ini tidak dipasang di sini, dan kodenya belum dicoba untuk modul ini. Tabel berikut disusun dari dokumentasinya:
+
+| Yang kamu punya di `vault-ui` | Di wagmi |
+|---|---|
+| `Dompet`, `sambung`, `chainChanged` | `WagmiProvider`, `createConfig` dengan *connector* untuk tiap jenis dompet, dan `useConnection` |
+| `useEffect` dengan `batal` dan `versi` | TanStack Query: menyimpan jawaban, dan menyegarkannya saat akun, chain, atau blok berubah |
+| `writeContract` dan `useKirim` | `useWriteContract`, lalu `useWaitForTransactionReceipt` |
+| `berikutnya`: diganti, lama, HyperCore | Tetap tugasmu |
+
+Baris terakhir yang paling penting. Contoh resmi wagmi untuk menunggu transaksi hanya menampilkan menunggu, terkonfirmasi, dan galat. Arti setiap keadaan untuk penggunamu tetap harus kamu tulis.
+
+Kalau membaca tutorial lama, `useConnection` bernama `useAccount` sebelum versi 3.
+
+wagmi cocok untuk aplikasi dengan banyak dompet dan banyak halaman, atau tim yang sudah memakainya. Untuk satu halaman dengan satu kontrak, viem cukup.
+
+### Pilihan: memakai dompetmu sendiri
+
+Langkah ini belum dicoba dengan ekstensi sungguhan, jadi tampilannya bisa berbeda. Lewati kalau kamu tidak punya dompet browser.
+
+1. Tambahkan jaringan anvil secara manual di dompet: RPC `http://127.0.0.1:8545`, chain ID 31337. Lewat `wallet_addEthereumChain` dompet seharusnya menolak, karena standarnya melarang URL `http:`.
+2. Isi alamatmu dengan 1 HYPE dan 5.000 pUSD latihan. Jalankan di Git Bash, dan ganti `<alamat>` dengan alamat publikmu:
+
+   ```bash
+   R=http://127.0.0.1:8545
+   cast rpc --rpc-url $R anvil_setBalance <alamat> $(cast to-hex 1000000000000000000)
+   cast send --rpc-url $R --unlocked --from 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 0x5FbDB2315678afecb367f032d93F642f64180aa3 "mint(address,uint256)" <alamat> 5000000000
+   ```
+
+3. Muat ulang halaman, lalu tekan "Sambungkan dompet browser". Tombol itu muncul kalau `window.ethereum` ada.
+
+Jangan mengimpor kunci anvil ke dompet itu. Kuncinya publik, jadi dana yang masuk ke akun yang sama di jaringan asli bisa diambil siapa saja. Jangan pula memasang kontrak latihan di jaringan asli, karena semua orang bisa mencetak tokennya.
+
+Di modul 16 kamu menulis vault sendiri. Membuat halamannya tidak wajib di sana, tetapi sesudah modul ini kamu sudah bisa.
+
+## Tiga hal yang perlu diingat
+
+1. **Hash berarti terkirim.** Berhasil dibaca dari receipt, dan untuk CoreWriter dari HyperCore.
+2. **"Belum ada kabar" berbeda dari "gagal".** Menyuruh pengguna mengirim ulang bisa menggandakan setoran.
+3. **Minta secukupnya, tampilkan seluruhnya.** Izin sebesar kebutuhan, isi tanda tangan yang bisa dibaca, dan tidak pernah meminta kunci.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="15-frontend-dapp:1" tanya="Pengguna menekan Setor. Ceritakan semua keadaan yang ditampilkan halamanmu." poin={[
+  'Chain diperiksa saat tombol ditekan, lalu menunggu dompet.',
+  'Ditolak pengguna bukan kegagalan. Hash berarti terkirim.',
+  'Status receipt dibaca, dan transaksi pengganti dikenali.',
+  'Lama bukan gagal, dan HyperCore punya hasil sendiri.',
+]} />
+
+<Wawancara client:only="react" id="15-frontend-dapp:2" tanya="Bagaimana kamu mencegah setoran ganda?" poin={[
+  'Tombol mati selama ada transaksi berjalan.',
+  'Reducer juga menolak kejadian kirim yang kedua.',
+  'Batas tunggu yang habis tidak menawarkan kirim ulang.',
+  'id percobaan menyaring kabar lama.',
+]} />
+
+<Wawancara client:only="react" id="15-frontend-dapp:3" tanya="approve tanpa batas atau secukupnya?" poin={[
+  'Tanpa batas menghemat transaksi, tetapi risikonya bertahan sampai dicabut.',
+  'Secukupnya sebagai bawaan.',
+  'Permit kalau tokennya mendukung.',
+  'Sediakan tombol cabut izin.',
+]} />
+
+<Wawancara client:only="react" id="15-frontend-dapp:4" tanya="Apa risiko permit?" poin={[
+  'Tanda tangan tanpa transaksi mudah dipancing penipu.',
+  'Siapa pun boleh mengirim permit yang sudah ditandatangani.',
+  'Batasi jumlah dan deadline, dan tampilkan spender.',
+  'Permit yang didahului orang lain tidak boleh menggagalkan setoran.',
+]} />
+
+<Wawancara client:only="react" id="15-frontend-dapp:5" tanya="Mengapa jumlah token tidak boleh lewat number?" poin={[
+  'number adalah float 64 bit.',
+  '8.2 * 1e6 sedikit di bawah 8200000, jadi dibulatkan ke bawah menjadi 8199999.',
+  'Olah teksnya, lalu simpan sebagai bigint.',
+]} />
+
+<Wawancara client:only="react" id="15-frontend-dapp:6" tanya="Transaksi EVM berhasil, tetapi pengguna bilang pesanannya tidak ada. Apa yang kamu periksa?" poin={[
+  'Aksi CoreWriter berjalan sesudah blok EVM.',
+  'Aksi itu bisa gagal tanpa mengubah receipt.',
+  'Baca state HyperCore, lalu tampilkan hasilnya terpisah dari status EVM.',
+]} />
+
+<Wawancara client:only="react" id="15-frontend-dapp:7" tanya="Kapan kamu memakai wagmi, dan kapan cukup viem?" poin={[
+  'wagmi untuk banyak dompet, cache, dan penyegaran di aplikasi React.',
+  'viem cukup untuk skrip atau satu halaman.',
+  'Makna status transaksi tetap ditulis sendiri.',
+]} />

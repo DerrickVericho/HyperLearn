@@ -1,0 +1,202 @@
+diff --git a/kontrak/Latihan.sol b/kontrak/Latihan.sol
+index 99fa6f3..95f356f 100644
+--- a/kontrak/Latihan.sol
++++ b/kontrak/Latihan.sol
+@@ -29,6 +29,13 @@ contract PracticeVault is ERC4626 {
+         if (shares < minShares) revert TooFewShares(shares, minShares);
+     }
+ 
++    error TooFewAssets(uint256 assets, uint256 minAssets);
++
++    function redeemWithMin(uint256 shares, address receiver, uint256 minAssets) external returns (uint256 assets) {
++        assets = redeem(shares, receiver, msg.sender);
++        if (assets < minAssets) revert TooFewAssets(assets, minAssets);
++    }
++
+     function depositWithPermit(
+         uint256 assets,
+         address receiver,
+diff --git a/src/App.tsx b/src/App.tsx
+index bbd1e51..b67f3a3 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -15,8 +15,16 @@ export function App() {
+ 
+   useEffect(() => {
+     if (!dompet) return;
++    const gantiAkun = ([alamat]: Address[]) => {
++      setAkun(alamat);
++      if (!alamat) setDompet(undefined);
++    };
+     dompet.on('chainChanged', setChainDompet);
+-    return () => dompet.removeListener('chainChanged', setChainDompet);
++    dompet.on('accountsChanged', gantiAkun);
++    return () => {
++      dompet.removeListener('chainChanged', setChainDompet);
++      dompet.removeListener('accountsChanged', gantiAkun);
++    };
+   }, [dompet]);
+ 
+   async function sambung(d: Dompet) {
+@@ -49,7 +57,7 @@ export function App() {
+         <p>Dompet ada di chain {Number(chainDompet)}. <button onClick={pindah}>Pindah ke chain {rantai.id}</button></p>
+       )}
+       <p role="alert">{pesan}</p>
+-      {dompet && akun && <Vault dompet={dompet} akun={akun} chainDompet={chainDompet} />}
++      {dompet && akun && <Vault key={akun} dompet={dompet} akun={akun} chainDompet={chainDompet} />}
+     </main>
+   );
+ }
+diff --git b/src/Lain.tsx b/src/Lain.tsx
+new file mode 100644
+index 0000000..d0a5ceb
+--- /dev/null
++++ b/src/Lain.tsx
+@@ -0,0 +1,30 @@
++import { createWalletClient, custom, formatUnits } from 'viem';
++import type { Address, Hex } from 'viem';
++import type { Dompet } from './dompet-latihan';
++import { TOKEN, VAULT, publik, rantai, tokenAbi, vaultAbi } from './rantai';
++import { minimumShare } from './setoran';
++import type { Data } from './Vault';
++
++type Sifat = { dompet: Dompet; akun: Address; data: Data; siap: boolean; kirim: (nama: string, keDompet: () => Promise<Hex>) => Promise<void> };
++
++export function Izin({ dompet, akun, data, siap, kirim }: Sifat) {
++  if (data.allowance === 0n) return null;
++  const klien = createWalletClient({ account: akun, chain: rantai, transport: custom(dompet) });
++  return (
++    <p>Vault boleh mengambil {formatUnits(data.allowance, data.desimal)} pUSD.{' '}
++      <button disabled={!siap} onClick={() => kirim('Cabut izin', () => klien.writeContract({ address: TOKEN, abi: tokenAbi, functionName: 'approve', args: [VAULT, 0n] }))}>Cabut izin</button>
++    </p>
++  );
++}
++
++export function Tarik({ dompet, akun, data, siap, kirim }: Sifat) {
++  if (data.share === 0n) return null;
++  const klien = createWalletClient({ account: akun, chain: rantai, transport: custom(dompet) });
++  const min = minimumShare(data.nilai, 50n);
++  return (
++    <p><button disabled={!siap} onClick={() => kirim('Tarik semua', async () => {
++      const { request } = await publik.simulateContract({ account: akun, address: VAULT, abi: vaultAbi, functionName: 'redeemWithMin', args: [data.share, akun, min] });
++      return klien.writeContract(request);
++    })}>Tarik semua</button> Paling sedikit {formatUnits(min, data.desimal)} pUSD</p>
++  );
++}
+diff --git a/src/Setor.tsx b/src/Setor.tsx
+index 0cc4187..4710eae 100644
+--- a/src/Setor.tsx
++++ b/src/Setor.tsx
+@@ -1,9 +1,9 @@
+ import { useEffect, useState } from 'react';
+-import { createWalletClient, custom, formatUnits } from 'viem';
++import { createWalletClient, custom, formatUnits, parseSignature } from 'viem';
+ import type { Address, Hex } from 'viem';
+ import type { Dompet } from './dompet-latihan';
+ import { TOKEN, VAULT, publik, rantai, tokenAbi, vaultAbi } from './rantai';
+-import { langkahBerikut } from './setoran';
++import { UMUR_PENAWARAN_MS, bacaJumlah, langkahBerikut, pesanPermit } from './setoran';
+ import type { Penawaran } from './setoran';
+ import type { Data } from './Vault';
+ 
+@@ -27,7 +27,24 @@ export function Setor({ dompet, akun, data, siap, kirim }: {
+     return () => clearInterval(jam);
+   }, []);
+ 
+-  const masukan = { teks, desimal: data.desimal, saldo: data.saldo, allowance: data.allowance, penawaran, toleransiBps: 50n };
++  const [permit, setPermit] = useState(false);
++  let aset: bigint | undefined;
++  try { aset = bacaJumlah(teks, data.desimal); } catch { aset = undefined; }
++  const basi = !penawaran || penawaran.aset !== aset || sekarang - penawaran.waktu >= UMUR_PENAWARAN_MS;
++  const perluTanya = basi && !!aset && aset <= data.saldo;
++  useEffect(() => {
++    if (!perluTanya || aset === undefined) return;
++    let batal = false;
++    const jeda = setTimeout(() => {
++      publik.readContract({ address: VAULT, abi: vaultAbi, functionName: 'previewDeposit', args: [aset] }).then(
++        (share) => { if (!batal) { setPenawaran({ aset, share, waktu: Date.now() }); setSekarang(Date.now()); } },
++        (g) => { if (!batal) setPesan((g as Error).message); },
++      );
++    }, 300);
++    return () => { batal = true; clearTimeout(jeda); };
++  }, [aset, perluTanya]);
++
++  const masukan = { teks, desimal: data.desimal, saldo: data.saldo, allowance: permit ? 2n ** 256n - 1n : data.allowance, penawaran, toleransiBps: 50n };
+   const langkah = langkahBerikut({ ...masukan, sekarang });
+   const pusd = (n: bigint) => `${formatUnits(n, data.desimal)} pUSD`;
+ 
+@@ -48,7 +65,21 @@ export function Setor({ dompet, akun, data, siap, kirim }: {
+       await kirim(`Izin ${pusd(l.jumlah)}`, () =>
+         klien.writeContract({ address: TOKEN, abi: tokenAbi, functionName: 'approve', args: [VAULT, l.jumlah] }));
+     }
+-    if (l.jenis === 'setor') {
++    if (l.jenis === 'setor' && permit && data.allowance < l.aset) {
++      await kirim(`Setor ${pusd(l.aset)} dengan permit`, async () => {
++        const [[, namaToken, versiToken, chainId], nonce] = await Promise.all([
++          publik.readContract({ address: TOKEN, abi: tokenAbi, functionName: 'eip712Domain' }),
++          publik.readContract({ address: TOKEN, abi: tokenAbi, functionName: 'nonces', args: [akun] }),
++        ]);
++        const isi = pesanPermit({ namaToken, versiToken, chainId: Number(chainId), token: TOKEN, pemilik: akun, vault: VAULT, jumlah: l.aset, nonce, sekarang: Date.now() });
++        const { r, s, yParity } = parseSignature(await klien.signTypedData(isi));
++        const { request } = await publik.simulateContract({
++          account: akun, address: VAULT, abi: vaultAbi, functionName: 'depositWithPermit',
++          args: [l.aset, akun, l.minShare, isi.message.deadline, yParity + 27, r, s],
++        });
++        return klien.writeContract(request);
++      });
++    } else if (l.jenis === 'setor') {
+       await kirim(`Setor ${pusd(l.aset)}`, async () => {
+         const { request } = await publik.simulateContract({
+           account: akun, address: VAULT, abi: vaultAbi, functionName: 'depositWithMin', args: [l.aset, akun, l.minShare],
+@@ -71,6 +102,7 @@ export function Setor({ dompet, akun, data, siap, kirim }: {
+       {langkah.jenis === 'setor' && penawaran && (
+         <p>Perkiraan {formatUnits(penawaran.share, data.desimal)} share. Paling sedikit {formatUnits(langkah.minShare, data.desimal)} share, atau transaksi dibatalkan.</p>
+       )}
++      <label><input type="checkbox" checked={permit} onChange={(e) => setPermit(e.target.checked)} /> Pakai permit</label>
+       <p role="alert">{pesan}</p>
+     </form>
+   );
+diff --git a/src/Vault.tsx b/src/Vault.tsx
+index 34a41c1..701d925 100644
+--- a/src/Vault.tsx
++++ b/src/Vault.tsx
+@@ -6,6 +6,7 @@ import { TOKEN, VAULT, publik, tokenAbi, vaultAbi } from './rantai';
+ import { Setor } from './Setor';
+ import { bolehKirim } from './status';
+ import type { Keadaan } from './status';
++import { Izin, Tarik } from './Lain';
+ import { useKirim } from './useKirim';
+ 
+ export type Data = { desimal: number; saldo: bigint; allowance: bigint; share: bigint; nilai: bigint };
+@@ -63,6 +64,8 @@ export function Vault({ dompet, akun, chainDompet }: { dompet: Dompet; akun: Add
+           <p>Saldo: {formatUnits(data.saldo, data.desimal)} pUSD</p>
+           <p>Di vault: {formatUnits(data.share, data.desimal)} share, senilai {formatUnits(data.nilai, data.desimal)} pUSD</p>
+           <Setor dompet={dompet} akun={akun} data={data} siap={segar && bolehKirim(keadaan)} kirim={kirim} />
++          <Izin dompet={dompet} akun={akun} data={data} siap={segar && bolehKirim(keadaan)} kirim={kirim} />
++          <Tarik dompet={dompet} akun={akun} data={data} siap={segar && bolehKirim(keadaan)} kirim={kirim} />
+         </>
+       )}
+       <p role="status">
+diff --git a/src/rantai.ts b/src/rantai.ts
+index 755420d..822cc3b 100644
+--- a/src/rantai.ts
++++ b/src/rantai.ts
+@@ -12,6 +12,8 @@ export const tokenAbi = parseAbi([
+   'function balanceOf(address owner) view returns (uint256)',
+   'function allowance(address owner, address spender) view returns (uint256)',
+   'function approve(address spender, uint256 value) returns (bool)',
++  'function nonces(address owner) view returns (uint256)',
++  'function eip712Domain() view returns (bytes1 fields, string name, string version, uint256 chainId, address verifyingContract, bytes32 salt, uint256[] extensions)',
+   'error ERC20InsufficientAllowance(address spender, uint256 allowance, uint256 needed)',
+   'error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)',
+ ]);
+@@ -21,6 +23,9 @@ export const vaultAbi = parseAbi([
+   'function previewDeposit(uint256 assets) view returns (uint256)',
+   'function previewRedeem(uint256 shares) view returns (uint256)',
+   'function depositWithMin(uint256 assets, address receiver, uint256 minShares) returns (uint256)',
++  'function redeemWithMin(uint256 shares, address receiver, uint256 minAssets) returns (uint256)',
++  'function depositWithPermit(uint256 assets, address receiver, uint256 minShares, uint256 deadline, uint8 v, bytes32 r, bytes32 s) returns (uint256)',
++  'error TooFewAssets(uint256 assets, uint256 minAssets)',
+   'error TooFewShares(uint256 shares, uint256 minShares)',
+   // Error dari token ikut lewat vault, jadi harus dikenal di sini juga.
+   'error ERC20InsufficientAllowance(address spender, uint256 allowance, uint256 needed)',

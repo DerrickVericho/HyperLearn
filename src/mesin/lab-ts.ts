@@ -15,6 +15,7 @@ const MODUL: Record<string, object> = {
     keccak256: viem.keccak256, toHex: viem.toHex, toBytes: viem.toBytes, hexToBytes: viem.hexToBytes,
     bytesToHex: viem.bytesToHex, concat: viem.concat, hashTypedData: viem.hashTypedData,
     recoverTypedDataAddress: viem.recoverTypedDataAddress, parseSignature: viem.parseSignature,
+    parseUnits: viem.parseUnits, formatUnits: viem.formatUnits,
   },
   'viem/accounts': { privateKeyToAccount: akun.privateKeyToAccount },
 };
