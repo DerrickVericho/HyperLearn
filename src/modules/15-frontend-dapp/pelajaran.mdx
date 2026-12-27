@@ -443,7 +443,7 @@ Pengguna bisa berpindah chain kapan saja dari dompet. Jadi periksa chain saat to
   ] },
 ]} />
 
-[Modul 11](/modul/11-hyperevm/) menjelaskan dua ukuran blok: blok kecil tiap detik, dan blok besar tiap menit. Akun yang menyalakan `usingBigBlocks` menunggu blok besar.
+[Modul 11](../11-hyperevm/) menjelaskan dua ukuran blok: blok kecil tiap detik, dan blok besar tiap menit. Akun yang menyalakan `usingBigBlocks` menunggu blok besar.
 
 Misalkan pengguna seperti itu mengklik di detik :08, dan hash-nya muncul di :12,2. Blok besar berikutnya ada di :00. Receipt baru datang sekitar 48 detik sesudah hash, padahal tidak ada yang rusak.
 
@@ -454,7 +454,7 @@ Dua akibat untuk kodemu:
 
 ### Berhasil di EVM, lalu ditolak di HyperCore
 
-Vault di [modul 13](/modul/13-tulis-ke-hypercore/) mengirim aksi lewat CoreWriter. Apa yang dilihat pengguna kalau aksinya gagal? Jawab satu pertanyaan di visual ini, lalu bandingkan empat aturan layar pada lima skenario.
+Vault di [modul 13](../13-tulis-ke-hypercore/) mengirim aksi lewat CoreWriter. Apa yang dilihat pengguna kalau aksinya gagal? Jawab satu pertanyaan di visual ini, lalu bandingkan empat aturan layar pada lima skenario.
 
 <SiapaTahuApa client:only="react" />
 
@@ -569,7 +569,7 @@ Mesin ini punya batas. Ia mengikuti satu transaksi, tidak mengenal transaksi yan
 
 ## 7. Izin, harga, dan batas minimum
 
-Setoran ke vault butuh lebih dari satu tombol. Vault mengambil token lewat `transferFrom`, jadi pengguna harus memberi izin dulu. Besarnya izin yang tercatat disebut **allowance** ([modul 6](/modul/06-token-dan-komposisi/)). Harga share juga bisa bergeser, jadi setoran perlu batas minimum ([modul 10](/modul/10-defi-umum/), bagian 6).
+Setoran ke vault butuh lebih dari satu tombol. Vault mengambil token lewat `transferFrom`, jadi pengguna harus memberi izin dulu. Besarnya izin yang tercatat disebut **allowance** ([modul 6](../06-token-dan-komposisi/)). Harga share juga bisa bergeser, jadi setoran perlu batas minimum ([modul 10](../10-defi-umum/), bagian 6).
 
 Yang baru di sini adalah urutannya. Halaman menghitung **satu** langkah berikutnya dari data yang ada sekarang, dan menghitungnya lagi setiap kali data berubah. Harga ditanyakan lewat `previewDeposit`, dan jawabannya kita sebut **penawaran**: jumlah share pada satu waktu, untuk satu jumlah setoran.
 
@@ -630,7 +630,7 @@ Pengguna tetap menyetujui dua kali di dompet: satu tanda tangan dan satu transak
 | `approve`, lalu setor | 2 | 46.353 + 72.522 = 118.875 |
 | Permit di dalam setoran | 1 | 106.102 |
 
-Pesannya memakai EIP-712, seperti pesanan di [modul 14](/modul/14-api-dan-bot/) bagian 5. Di sana `domain` berisi keterangan yang mengikat tanda tangan ke satu tempat. Salah satu isinya `verifyingContract`, alamat kontrak yang memeriksa tanda tangannya.
+Pesannya memakai EIP-712, seperti pesanan di [modul 14](../14-api-dan-bot/) bagian 5. Di sana `domain` berisi keterangan yang mengikat tanda tangan ke satu tempat. Salah satu isinya `verifyingContract`, alamat kontrak yang memeriksa tanda tangannya.
 
 <Kuis client:only="react" soal={[
   { tanya: 'verifyingContract di pesan permit diisi alamat apa?', pilihan: [
@@ -816,7 +816,7 @@ Satu aturan tanpa pengecualian: halaman yang sah tidak pernah meminta seed phras
 
 Sekarang jalankan semuanya. Halamannya sudah jadi, kecuali dua file: mesin status dan langkah setoran. Keduanya kode labmu.
 
-Vault-nya latihan. "Imbal hasil"-nya hanyalah token yang dicetak ke alamat vault. Dompetnya juga latihan: bentuknya sama dengan dompet asli dan punya jendela konfirmasi, tetapi tidak menyimpan kunci. anvil, chain lokal dari [modul 8](/modul/08-pindah-ke-foundry/), yang menandatangani.
+Vault-nya latihan. "Imbal hasil"-nya hanyalah token yang dicetak ke alamat vault. Dompetnya juga latihan: bentuknya sama dengan dompet asli dan punya jendela konfirmasi, tetapi tidak menyimpan kunci. anvil, chain lokal dari [modul 8](../08-pindah-ke-foundry/), yang menandatangani.
 
 ### Menyiapkan
 

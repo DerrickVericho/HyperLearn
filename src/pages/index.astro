@@ -21,7 +21,7 @@ const TAHAP = [
         <ul>
           {daftar.map((m) => (
             <li>
-              <a href={`/modul/${m.id}/`}>{m.data.judul}</a> <strong data-selesai={m.id} hidden>sudah paham</strong>
+              <a href={`${import.meta.env.BASE_URL}modul/${m.id}/`}>{m.data.judul}</a> <strong data-selesai={m.id} hidden>sudah paham</strong>
               <br />{m.data.ringkasan}
             </li>
           ))}

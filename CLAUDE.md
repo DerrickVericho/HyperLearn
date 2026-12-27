@@ -7,6 +7,7 @@ Baca `STATUS.md` di awal sesi. Kurikulum: `rencana-belajar-hyperliquid.md`. Cara
 ## Perintah
 
 - `npm run dev`: buka web di http://localhost:4321
+- Setiap push ke `main` menerbitkan web ke https://derrickvericho.github.io/HyperLearn/ (publik) lewat `.github/workflows/deploy.yml`.
 - `npm run cek`: semua pemeriksaan. Wajib lulus sebelum modul ditandai `diuji` atau di-commit.
 
 ## Struktur
@@ -25,6 +26,7 @@ Impor dari `../../komponen/`. Selalu pakai `client:only="react"`, karena klik se
 - `<Kuis soal={[{ tanya, pilihan: [{ teks, benar?, alasan }] }]} />`: pilihan ganda. Juga dipakai untuk "tebak dulu".
 - `<Wawancara id tanya poin />`: pertanyaan terbuka. Poin jawaban terbuka setelah pelajar menulis.
 - Dua blok kode bersebelahan: bungkus dengan `<div class="berdampingan">`, dengan baris kosong sebelum dan sesudah tiap blok kode.
+- Tautan ke modul lain ditulis relatif, misalnya `[modul 11](../11-hyperevm/)`, karena di GitHub Pages situsnya ada di `/HyperLearn/`.
 - Kotak "sudah paham" dan tautan modul berikutnya ditambahkan otomatis.
 
 Lab bisa satu (`lab/tes.sol`) atau bertahap (`lab/1-nama/tes.sol`). Setiap folder lab berisi `awal.sol`, `solusi.sol`, `tes.sol`, `petunjuk.md`, dan minimal satu `salah-*.sol`.

@@ -6,7 +6,7 @@ const menunggu = new Map<number, { selesai: (o: string) => void; gagal: (e: Erro
 
 function ambilWorker(): Worker {
   if (worker) return worker;
-  const w = new Worker('/solc-worker.js');
+  const w = new Worker(`${import.meta.env.BASE_URL}solc-worker.js`);
   w.onmessage = ({ data }) => {
     const p = menunggu.get(data.id);
     menunggu.delete(data.id);

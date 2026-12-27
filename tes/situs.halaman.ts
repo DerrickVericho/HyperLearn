@@ -27,6 +27,8 @@ for (const m of modul) {
   test(`modul ${m} terbuka`, async ({ page }) => {
     await page.goto(`/modul/${m}/`);
     await expect(page.locator('h1')).toBeVisible();
+    // Di GitHub Pages situsnya ada di /HyperLearn/, jadi tautan yang diawali / akan rusak.
+    await expect(page.locator('main a[href^="/"]')).toHaveCount(0);
     // Astro menghapus atribut ssr setelah komponen interaktif selesai dimuat.
     await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 15_000 });
     await page.waitForLoadState('networkidle');

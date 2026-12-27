@@ -32,7 +32,7 @@ Angka dan aturan Hyperliquid di sini dicek pada 27 Desember 2026, dan aturannya 
 
 ## 1. Satu vault, tiga tempat
 
-Proyek akhirmu bernama `HypeVault`. Orang menyetor HYPE dan menerima share, yaitu bagian kepemilikan seperti di [modul 6](/modul/06-token-dan-komposisi/). Sebagian isinya lalu dibawa ke HyperCore dan ditukar di pasar spot HYPE/USDC.
+Proyek akhirmu bernama `HypeVault`. Orang menyetor HYPE dan menerima share, yaitu bagian kepemilikan seperti di [modul 6](../06-token-dan-komposisi/). Sebagian isinya lalu dibawa ke HyperCore dan ditukar di pasar spot HYPE/USDC.
 
 ```text
         HyperEVM                               HyperCore
@@ -110,7 +110,7 @@ Tidak ada uang yang hilang di kedua kesalahan. Uangnya hanya berpindah antar pem
 
 ### Dua arah, dua waktu
 
-Kiriman EVM ke Core masuk tepat sesudah blok EVM-nya. Arah sebaliknya lebih panjang: aksimu ditunda dulu beberapa detik, lalu HYPE yang keluar dari Core menunggu blok EVM berikutnya ([modul 13](/modul/13-tulis-ke-hypercore/)). Jadi ada saat uangnya sudah tidak di Core dan belum di EVM.
+Kiriman EVM ke Core masuk tepat sesudah blok EVM-nya. Arah sebaliknya lebih panjang: aksimu ditunda dulu beberapa detik, lalu HYPE yang keluar dari Core menunggu blok EVM berikutnya ([modul 13](../13-tulis-ke-hypercore/)). Jadi ada saat uangnya sudah tidak di Core dan belum di EVM.
 
 Beda ini penting saat kamu membaca kode orang. [Rigoblock](https://docs.rigoblock.com/api/protocol/libraries/hyperliquidlib) menambahkan nilai di jalan hanya di blok EVM pengirimannya. Untuk kiriman ke Core itu cocok. Untuk arah pulang, satu blok tidak cukup, karena aksinya sendiri baru jalan kemudian.
 
@@ -136,7 +136,7 @@ Bug ini nyata. Di [OpenVaultsX](https://github.com/OpenVaultsX/app/issues/1), te
 
 Kontrak ini menerbitkan utang dolar dengan jaminan UBTC, yaitu BTC dalam bentuk token di Hyperliquid. Jaminannya tersebar di EVM dan Core, dan beberapa kiriman boleh berjalan bersamaan. Berapa jaminannya sekarang, paling sedikit dan paling banyak?
 
-Yang sudah diberikan: `toCore` memanggil `_beforeSend` lalu mengirim UBTC. `payOut` membayar orang dari Core, dan menolak dengan `InFlight` kalau `confirm()` false. `_coreBalance` dan `_read` membaca Core dengan batas gas, seperti di [modul 12](/modul/12-baca-hypercore/). Variabel `expected` adalah saldo Core sesudah semua kiriman tiba, dan 0 berarti tidak ada kiriman.
+Yang sudah diberikan: `toCore` memanggil `_beforeSend` lalu mengirim UBTC. `payOut` membayar orang dari Core, dan menolak dengan `InFlight` kalau `confirm()` false. `_coreBalance` dan `_read` membaca Core dengan batas gas, seperti di [modul 12](../12-baca-hypercore/). Variabel `expected` adalah saldo Core sesudah semua kiriman tiba, dan 0 berarti tidak ada kiriman.
 
 Aturannya, dengan nomor yang sama seperti di kode:
 
@@ -212,7 +212,7 @@ Aksi bisa gagal tanpa kabar, jadi harus ada **tenggat**: batas tunggu, dan sesud
 
 Contoh baris terakhir: vault 1.000 HYPE menarik 200 dari Core, dan aksinya baru jalan sesudah catatannya ditutup. Nilainya terbaca 800 selama uang itu di jalan, lalu 1.000 lagi. Selama saat itu, share dijual terlalu murah. Ini risiko yang dipilih, jadi tempatnya di `RISK.md`.
 
-Tenggatnya 60 blok, dihitung dengan `block.number` karena yang ditunggu adalah blok. Itu kira-kira satu menit: blok kecil datang tiap detik, ditambah satu blok besar per menit ([modul 11](/modul/11-hyperevm/)). Angka 60 adalah pilihan, bukan jaminan. Docs hanya menulis bahwa aksi bisa tertunda "beberapa detik".
+Tenggatnya 60 blok, dihitung dengan `block.number` karena yang ditunggu adalah blok. Itu kira-kira satu menit: blok kecil datang tiap detik, ditambah satu blok besar per menit ([modul 11](../11-hyperevm/)). Angka 60 adalah pilihan, bukan jaminan. Docs hanya menulis bahwa aksi bisa tertunda "beberapa detik".
 
 ## 5. Dua harga, bukan satu
 
@@ -237,7 +237,7 @@ Aturan yang dipakai `HypeVault` cukup satu kalimat: **pihak yang memilih waktu t
 | Setor | Tinggi, jadi share yang didapat lebih sedikit | Ke bawah |
 | Pembayaran penarikan | Rendah, jadi HYPE yang didapat lebih sedikit | Ke bawah |
 
-Yang dilindungi adalah pemegang yang diam. Mereka tidak melakukan apa pun, jadi mereka tidak boleh membayar. Arah pembulatan mengikuti alasan yang sama, seperti di [modul 9](/modul/09-keamanan/).
+Yang dilindungi adalah pemegang yang diam. Mereka tidak melakukan apa pun, jadi mereka tidak boleh membayar. Arah pembulatan mengikuti alasan yang sama, seperti di [modul 9](../09-keamanan/).
 
 **Hati-hati menyalin dari Lab 1.** Di sana UBTC dihitung menjadi dolar, jadi harga terendah memberi nilai terendah. `HypeVault` menghitung dolar menjadi HYPE, dan arahnya terbalik. Tentukan sisinya di kertas dengan angka langkah 3 dari bagian 1, sebelum menulis kode.
 
@@ -385,8 +385,8 @@ Bayangkan invariant dengan `fail_on_revert = false`, dan handler yang selalu mem
 
 Dua pemeriksaan mencegahnya:
 
-1. **Keterjangkauan**, yaitu bukti bahwa tes acak sungguh sampai ke keadaan yang diuji. Tulis invariant yang sengaja salah, misalnya "belum pernah ada order yang terisi", dan pastikan ia **gagal**. Kamu sudah melakukannya di [modul 8](/modul/08-pindah-ke-foundry/).
-2. **Mutasi**, yaitu satu kerusakan kecil yang disengaja. Kalau semua tes tetap hijau, ada yang belum diuji. Skripnya sama dengan di [modul 10](/modul/10-defi-umum/).
+1. **Keterjangkauan**, yaitu bukti bahwa tes acak sungguh sampai ke keadaan yang diuji. Tulis invariant yang sengaja salah, misalnya "belum pernah ada order yang terisi", dan pastikan ia **gagal**. Kamu sudah melakukannya di [modul 8](../08-pindah-ke-foundry/).
+2. **Mutasi**, yaitu satu kerusakan kecil yang disengaja. Kalau semua tes tetap hijau, ada yang belum diuji. Skripnya sama dengan di [modul 10](../10-defi-umum/).
 
 Yang pertama bertanya apakah tesnya sampai ke sana. Yang kedua bertanya apakah tesnya memperhatikan.
 

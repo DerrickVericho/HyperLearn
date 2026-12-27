@@ -15,7 +15,7 @@ const { Content } = await render(m);
   <Content />
   <footer>
     <Selesai client:only="react" id={m.id} />
-    {lanjut && <p>Berikutnya: <a href={`/modul/${lanjut.id}/`}>{lanjut.data.judul}</a></p>}
+    {lanjut && <p>Berikutnya: <a href={`../${lanjut.id}/`}>{lanjut.data.judul}</a></p>}
   </footer>
 </Dasar>
 <style>

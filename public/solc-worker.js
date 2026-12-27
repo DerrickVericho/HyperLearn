@@ -1,7 +1,7 @@
 // Worker klasik (bukan module) karena soljson.js dimuat lewat importScripts.
 // ponytail: memanggil solidity_compile langsung tanpa solc/wrapper. Semua sumber
 // harus ikut di standard JSON; tambah wrapper kalau butuh import callback.
-importScripts('/soljson.js');
+importScripts('soljson.js');
 
 const siap = new Promise((selesai) => {
   if (Module.calledRun) selesai();

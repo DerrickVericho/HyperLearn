@@ -43,10 +43,11 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 2026-12-27 | Agent `pewawancara` hanya boleh membaca, dan LULUS berarti 12 dari 18 dengan tiga kriteria wajib, dua kali berturut-turut | Penguasaan kode, keamanan, dan kejujuran tidak bisa ditutup nilai lain |
 | 2026-12-27 | Batas waktu tiap tes Vitest dinaikkan ke 30 detik, dan folder `lab` serta `proyek` tidak ikut diperiksa tipenya oleh Astro | Kompilasi Solidity pertama bisa lebih dari 5 detik saat laptop sibuk. Lab diperiksa mesin lab, dan `vault-ui` punya pemeriksaannya sendiri |
 | 2026-12-27 | Pesanan testnet di modul 14 opsional. Portofolio 2 bisa dibuktikan dengan data mainnet yang hanya dibaca | Dana testnet memerlukan akun yang sudah pernah deposit di mainnet |
+| 2026-12-27 | Web juga diterbitkan ke GitHub Pages, publik, otomatis tiap push ke `main` | Permintaan pengguna, supaya bisa dibuka tanpa laptop ini. Progres tetap tersimpan di browser masing-masing |
 
 ## Belum beres
 
-- `npm audit` melaporkan 9 kerentanan di paket turunan (alat baris perintah solc dan alat build). Perbaikan otomatisnya menurunkan solc ke 0.8.36. Web hanya jalan lokal, jadi dibiarkan dan dicek lagi tiap fase. Terakhir dicek 2026-12-27, masih sama.
+- `npm audit` melaporkan 9 kerentanan di paket turunan (alat baris perintah solc dan alat build). Perbaikan otomatisnya menurunkan solc ke 0.8.36. Yang diterbitkan hanya hasil build statis, jadi dibiarkan dan dicek lagi tiap fase. Terakhir dicek 2026-12-27, masih sama.
 - Mesin lab meniru semua read precompile (`0x800` sampai `0x814`) dan memasang CoreWriter asli. Aksi CoreWriter hanya menerbitkan event, tidak mengubah saldo.
 
 ## Titik lanjut (2026-12-27)

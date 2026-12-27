@@ -147,7 +147,7 @@ Jenis lain yang sering dipakai bot:
 | `userFillsByTime` | Fill mulai dari satu waktu, terlama dulu, 2.000 per jawaban |
 | `orderStatus` | Keadaan satu pesanan, dicari dengan `oid` atau cloid |
 
-**Fill** adalah satu kali pengisian: sebagian atau seluruh pesananmu bertemu lawan. **oid** adalah nomor pesanan dari server, sedangkan cloid kamu buat sendiri ([modul 13](/modul/13-tulis-ke-hypercore/)).
+**Fill** adalah satu kali pengisian: sebagian atau seluruh pesananmu bertemu lawan. **oid** adalah nomor pesanan dari server, sedangkan cloid kamu buat sendiri ([modul 13](../13-tulis-ke-hypercore/)).
 
 Testnet memakai kode yang sama, hanya alamatnya `https://api.hyperliquid-testnet.xyz`.
 
@@ -1119,7 +1119,7 @@ Tutup setiap tahap dengan tes hijau dan satu commit.
 | P3 | Satu cloid menghasilkan paling banyak satu pesanan, walau jawabannya hilang | Unit dengan bursa tiruan |
 | P4 | URL mainnet tidak pernah menerima aksi, apa pun pengaturannya | Unit |
 | P5 | Kunci agent tidak pernah muncul di log, jawaban, atau pesan galat | Unit dengan kunci uji |
-| P6 | Pesanan yang melanggar tick, lot, atau nilai minimum ([modul 13](/modul/13-tulis-ke-hypercore/)) ditolak sebelum dikirim, dengan alasan | Unit |
+| P6 | Pesanan yang melanggar tick, lot, atau nilai minimum ([modul 13](../13-tulis-ke-hypercore/)) ditolak sebelum dikirim, dengan alasan | Unit |
 | P7 | Sambungan yang menggantung tanpa pesan ditutup dan diganti | Unit dengan soket tiruan |
 | P8 | Layanan hanya mendengarkan di `127.0.0.1`. `POST` dan `DELETE` memerlukan token | Unit |
 
