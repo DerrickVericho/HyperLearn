@@ -1,0 +1,75 @@
+/* Visual modul 16. Huruf terkecil 0.875rem (14 piksel). */
+.v16-akar { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.45; min-width: 0; }
+/* Kelas ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman. */
+.v16-akar.v16-akar :is(p, ul, h3, h4, dl, dd, li) { max-width: none; margin: 0; overflow-wrap: break-word; }
+.v16-akar.v16-akar :is(p, fieldset, aside, h3, .v16-nav, .v16-wadah, .v16-banding, .v16-kartu, .v16-geser, .v16-siap, .v16-garis):not(:first-child) { margin-top: var(--j2); }
+.v16-akar.v16-akar :is([role='status'], .v13-kabar):empty { margin: 0; }
+.v16-akar :is(h3, h4) { font-size: 1rem; }
+.v16-akar small { font-size: 0.875rem; color: var(--tinta-pudar); }
+.v16-akar ul { padding: 0; list-style: none; }
+
+.v16-akar fieldset { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 0; border: 0; }
+.v16-akar legend { padding: 0; font: 600 1rem/1.35 var(--huruf-judul); }
+.v16-akar label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
+.v16-akar input:is([type='radio'], [type='checkbox']) { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+.v16-akar button { min-height: 2.75rem; padding: 0.3rem 0.8rem; font-size: 1rem; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); cursor: pointer; }
+.v16-akar button:is(:disabled, [aria-disabled='true']) { color: var(--tinta-pudar); border: 1px dashed var(--tinta-pudar); cursor: not-allowed; }
+.v16-akar button[aria-pressed='true']:not(:disabled) { border: 3px solid var(--tinta); background: color-mix(in srgb, var(--sorot) 45%, var(--permukaan)); text-decoration: underline; }
+/* Tebak dipinjam dari modul 13, gayanya di sini. */
+.v16-akar fieldset.v13-tebak { margin-top: var(--j2); padding: 0.5rem 0.75rem; background: var(--latar); border-left: 4px solid var(--sorot); }
+.v16-akar fieldset.v13-tebak legend { float: left; width: 100%; }
+.v16-akar fieldset.v13-tebak button { align-self: flex-start; }
+.v16-akar .v13-kabar p { margin-top: var(--j1); padding-left: 0.6rem; border-left: 4px solid var(--beli); }
+
+.v16-nav, .v16-siap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--j1); }
+.v16-kejadian { font-weight: 700; min-height: 2.9em; }
+
+.v16-wadah { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--j1); }
+.v16-wadah li { display: flex; flex-direction: column; justify-content: space-between; gap: 0.25rem; padding: 0.4rem; text-align: center; font-family: var(--huruf-judul); border: 2px solid var(--tinta); }
+.v16-akar .v16-wadah li.v16-jalan { border-style: dashed; }
+.v16-wadah strong { font-size: 1.5rem; }
+.v16-isi { display: block; height: 0.75rem; background: var(--garis); }
+.v16-isi span { display: block; height: 100%; background: var(--tinta); transform-origin: left; transition: transform 0.5s ease; }
+
+.v16-banding, .v16-kartu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--j1); }
+.v16-banding > div, .v16-kartu > div { padding: 0.5rem 0.75rem; border: 1px solid var(--garis); min-width: 0; }
+.v16-banding dt { font-family: var(--huruf-judul); }
+.v16-banding dd { font: 700 1.5rem var(--huruf-judul); }
+.v16-banding dd small { display: block; font-weight: 400; }
+.v16-akar .v16-banding > div.v16-salah { border: 3px dashed var(--jual); }
+.v16-kartu dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.5rem; }
+.v16-akar.v16-akar .v16-kartu dl { margin-top: var(--j1); }
+.v16-kartu dd { text-align: right; font-weight: 700; font-family: var(--huruf-judul); }
+.v16-tiga { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.v16-akar .v16-kartu > div.v16-berhenti { border: 3px dashed var(--jual); }
+.v16-tertutup { padding: 0.5rem 0.75rem; border: 2px dashed var(--tinta-pudar); }
+
+.v16-istilah dt { font: 600 1rem var(--huruf-judul); }
+.v16-akar.v16-akar .v16-istilah dd { margin: 0 0 0.25rem 1rem; }
+.v16-geser input { display: block; width: 100%; min-height: 2.75rem; margin: 0; accent-color: var(--tinta); }
+.v16-geser output { font-weight: 700; font-family: var(--huruf-judul); }
+
+.v16-garis li { padding: 0.25rem 0; }
+.v16-sumbu { display: block; position: relative; height: 1.25rem; margin: 0 0.5rem; background: linear-gradient(var(--garis), var(--garis)) center / 100% 2px no-repeat; }
+.v16-sumbu i { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--jual); }
+/* Tiap harga punya barisnya sendiri dan bentuknya sendiri. */
+.v16-sumbu b { position: absolute; top: 50%; width: 0.9rem; height: 0.9rem; translate: -50% -50%; background: var(--tinta); transition: left 0.3s ease; }
+.v16-sumbu b.v16-oracle { width: 0.3rem; height: 1.25rem; }
+.v16-sumbu b.v16-bid { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.v16-sumbu b.v16-ask { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.v16-sumbu b.v16-pasar { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+
+.v16-suara { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.v16-akar.v16-akar p.v16-suara { margin: 0; }
+.v16-akar.v16-akar .v16-sederhana { padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+.v16-akar.v16-akar .v16-sederhana h3 { margin-top: 0; }
+.v16-akar .v16-sederhana ul { padding-left: 1.2rem; list-style: disc; }
+
+@media (max-width: 40rem) {
+  .v16-kartu, .v16-tiga { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 26rem) {
+  .v16-akar { padding: 0.6rem; }
+  .v16-wadah strong { font-size: 1.25rem; }
+  .v16-akar .v16-wadah li { padding: 0.4rem 0.15rem; font-size: 0.875rem; }
+}

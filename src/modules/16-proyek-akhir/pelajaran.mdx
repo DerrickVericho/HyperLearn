@@ -1,0 +1,835 @@
+---
+judul: Proyek akhir
+ringkasan: Merancang vault yang uangnya berada di dua tempat, lalu membangun dan mengujinya sendiri sebagai Portofolio 3.
+tahap: 4
+---
+import { Code } from 'astro:components';
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import { DiManaUangnya } from './visual/DiManaUangnya';
+import { HargaMana } from './visual/HargaMana';
+import awal1 from './lab/1-cadangan/awal.sol?raw';
+import tes1 from './lab/1-cadangan/tes.sol?raw';
+import petunjuk1 from './lab/1-cadangan/petunjuk.md?raw';
+import awal2 from './lab/2-pembeli/awal.sol?raw';
+import tes2 from './lab/2-pembeli/tes.sol?raw';
+import petunjuk2 from './lab/2-pembeli/petunjuk.md?raw';
+import fakeCore from './proyek/FakeCore.sol?raw';
+
+Di modul 12 kontrakmu membaca HyperCore, dan di modul 13 ia mengirim perintah ke sana. Sekarang keduanya dipakai untuk menjaga uang orang banyak, di vault yang isinya tersebar di dua tempat.
+
+Tidak ada aksi atau precompile baru di sini. Yang baru adalah keputusan yang muncul saat semuanya digabung, dan hampir semuanya berputar di satu pertanyaan: berapa nilai vault sekarang, kalau sebagian uangnya sedang di jalan?
+
+| Bagian | Isi |
+|---|---|
+| 1 sampai 4 | Menghitung uang yang tersebar, dan aturan supaya hitungannya tetap benar. Lab 1 |
+| 5 sampai 7 | Harga, antrean penarikan, dan order dari kontrak. Lab 2 |
+| 8 dan 9 | Yang terjadi saat sesuatu mati, dan cara mengujinya |
+| 10 dan 11 | Portofolio 3, dan menulis risikonya dengan jujur |
+
+Angka dan aturan Hyperliquid di sini dicek pada 27 Desember 2026, dan aturannya bisa berubah. Vault di halaman ini adalah bahan latihan, bukan saran investasi atau strategi trading.
+
+## 1. Satu vault, tiga tempat
+
+Proyek akhirmu bernama `HypeVault`. Orang menyetor HYPE dan menerima share, yaitu bagian kepemilikan seperti di [modul 6](/modul/06-token-dan-komposisi/). Sebagian isinya lalu dibawa ke HyperCore dan ditukar di pasar spot HYPE/USDC.
+
+```text
+        HyperEVM                               HyperCore
+ +----------------------+              +-------------------------+
+ | setoran --> kas HYPE |--> jalan --> |                         |
+ |                      |              | HYPE <- order -> USDC   |
+ | antrean <-- kas HYPE |<-- jalan <-- |                         |
+ +----------------------+              +-------------------------+
+```
+
+Yang menggerakkan uangnya adalah **operator**: alamat yang boleh memindahkan uang vault antar sisi dan memasang order. Ia tidak punya fungsi untuk mengirim uang ke dirinya sendiri.
+
+Empat istilah yang dipakai terus:
+
+| Istilah | Artinya |
+|---|---|
+| NAV (*net asset value*) | Nilai seluruh isi vault, di sini dalam HYPE |
+| Di jalan | Sudah keluar dari satu sisi, belum terlihat di sisi lain |
+| Operasi tertunda | Permintaan yang sudah dikirim dan hasilnya belum diketahui |
+| Kas bebas | HYPE di EVM yang belum dijanjikan kepada pemegang yang keluar |
+
+Kontrak bisa membaca saldonya di EVM, dan saldonya di Core lewat precompile. Untuk uang di jalan tidak ada yang bisa ditanya.
+
+### Perjalanan lengkap
+
+Ini satu vault dari awal sampai hampir kosong. Harga acuannya sama di semua langkah: oracle 70,0000, bid 69,99, ask 70,01, dan biaya taker 0,07%. Satuannya HYPE, kecuali kolom USDC. "Kas" berarti kas bebas. Di layar sempit, geser tabelnya ke samping untuk melihat kolom nilai.
+
+Ada dua kolom nilai karena isi vault yang berbentuk USDC harus dihitung dengan suatu harga, dan harganya lebih dari satu. **Nilai rendah** memakai harga paling pelit, **nilai tinggi** memakai harga paling murah hati. Alasannya ada di bagian 5.
+
+| Langkah | Kas | HYPE di Core | USDC di Core | Nilai rendah | Nilai tinggi | Share beredar |
+|---|---|---|---|---|---|---|
+| 1. Ani menyetor 1.000 | 1.000 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| 2. 400 ke Core | 600 | 400 | 0 | 1.000 | 1.000 | 1.000 |
+| 3. Jual 100 pada 69,99 | 600 | 300 | 6.994,1007 | 999,901453 | 999,93 | 1.000 |
+| 4. Budi menyetor 100 | 700 | 300 | 6.994,1007 | 1.099,901453 | 1.099,93 | 1.100,007000 |
+| 5. Ani meminta 900 share, Budi semuanya | 700 | 300 | 6.994,1007 | tetap | tetap | tetap |
+| 6. Antrean diproses | 0 | 300 | 6.994,1007 | 399,901453 | 399,93 | 399,939828 |
+| 7. 300 pulang ke EVM | 300 | 0 | 6.994,1007 | 399,901453 | 399,93 | 399,939828 |
+| 8. Antrean diproses lagi | 0,088952 | 0 | 6.994,1007 | 99,990405 | 100,018952 | 100 |
+
+Ambil kertas dan cari sendiri asal angka di langkah 3, 4, dan 8 sebelum membuka ini.
+
+<details>
+<summary>Dari mana angkanya</summary>
+
+- Langkah 3: 100 x 69,99 = 6.999 USDC, dikurangi biaya 0,07% menjadi 6.994,1007. Sebagai HYPE lagi: dibagi 70,01 = 99,901453 (rendah), dibagi 69,99 = 99,93 (tinggi).
+- Langkah 4: Budi mendapat 100 x 1.000 / 999,93 = 100,007 share. Lebih dari 100, karena satu share kini bernilai sedikit di bawah 1 HYPE.
+- Langkah 6: kas 700 tidak cukup untuk Ani. Ia dibayar 700 lebih dulu dan tetap di kepala antrean. Budi belum mendapat apa-apa.
+- Langkah 8: Ani menerima total 899,913643 dan Budi 99,997405. Budi masuk lalu keluar, dan rugi 0,002595.
+
+</details>
+
+Tabel ini nanti menjadi salah satu tes proyekmu. Delapan barisnya harus keluar dari kontrakmu.
+
+## 2. Uang yang tidak kelihatan
+
+Ingat rumus dari modul 6. Penyetor mendapat `setoran x share beredar / nilai vault`, dan yang menarik menerima `share x nilai vault / share beredar`. Kedua rumus memakai nilai vault, jadi nilai yang salah langsung menjadi pembayaran yang salah.
+
+Di bawah ini 400 HYPE menyeberang ke Core, lalu 200 kembali. Pilih cara kontrak menghitung, maju satu langkah, dan tebak akibatnya sebelum membukanya.
+
+<DiManaUangnya client:only="react" />
+
+Sesudah menebak, cari langkah tempat cara "terus ditambah" memberi angka paling salah. Lalu nyalakan "penarikan gagal diam-diam", dan lihat berapa lama angka yang salah itu bertahan.
+
+<details>
+<summary>Cek hasil</summary>
+
+- **Lupa yang di jalan** membuat nilai terbaca terlalu kecil. Di langkah 1, share terjual murah: Budi untung 57,1429 HYPE, dan Ani yang membayarnya. Sebaliknya, Citra yang menarik di saat itu hanya menerima 60.
+- **Terus ditambah** membuat nilai terbaca terlalu besar. Paling parah di langkah 2, saat terbaca 1.400: Budi rugi 26,6667, dan Citra menerima 140 untuk share yang bernilai 100.
+- Kalau penarikannya gagal, angka 1.200 bertahan sampai catatannya ditutup.
+
+</details>
+
+Tidak ada uang yang hilang di kedua kesalahan. Uangnya hanya berpindah antar pemegang, tanpa transaksi yang terlihat aneh. Karena itu bug seperti ini sulit ditemukan dari melihat saldo.
+
+### Dua arah, dua waktu
+
+Kiriman EVM ke Core masuk tepat sesudah blok EVM-nya. Arah sebaliknya lebih panjang: aksimu ditunda dulu beberapa detik, lalu HYPE yang keluar dari Core menunggu blok EVM berikutnya ([modul 13](/modul/13-tulis-ke-hypercore/)). Jadi ada saat uangnya sudah tidak di Core dan belum di EVM.
+
+Beda ini penting saat kamu membaca kode orang. [Rigoblock](https://docs.rigoblock.com/api/protocol/libraries/hyperliquidlib) menambahkan nilai di jalan hanya di blok EVM pengirimannya. Untuk kiriman ke Core itu cocok. Untuk arah pulang, satu blok tidak cukup, karena aksinya sendiri baru jalan kemudian.
+
+## 3. Yang tiba harus dicatat tiba
+
+Lab 2 di modul 13 sudah menunjukkan bahwa uang di jalan ditambahkan hanya selama belum terlihat di Core. Kelihatannya itu cukup dengan satu rumus: simpan saldo Core yang diharapkan, lalu pakai yang lebih besar antara saldo sekarang dan yang diharapkan.
+
+Saldo Core mula-mula 5. Kamu mengirim 2, jadi yang diharapkan 7:
+
+| Kejadian | Saldo Core | Diharapkan | Menurut rumus | Benar |
+|---|---|---|---|---|
+| Kirim 2 | 5 | 7 | 7 | 7 |
+| Kiriman tiba | 7 | 7 | 7 | 7 |
+| 1,5 dibayarkan dari Core | 5,5 | 7 | **7** | 5,5 |
+
+Kelebihannya 1,5, selamanya. Rumusnya mengira kiriman lama kembali ke jalan, padahal saldonya turun karena alasan lain.
+
+Bug ini nyata. Di [OpenVaultsX](https://github.com/OpenVaultsX/app/issues/1), temuan C-1, setoran yang sudah tiba tidak pernah dicatat tiba. Sesudah vault menarik dari Core, setoran itu terhitung di jalan lagi. Di contoh serangan utamanya, NAV terbaca 150.999 padahal 50.999, dan penyerangnya untung 10.993,99.
+
+"Pernah tiba" adalah sesuatu yang terjadi, dan tidak bisa disimpulkan dari saldo hari ini. Dalam Python kamu akan menyebutnya *state*, bukan *property* yang dihitung ulang. Obatnya: pada saat 7 terlihat, catat tiba dan lupakan angka 7.
+
+### Lab 1: `ReserveDesk`
+
+Kontrak ini menerbitkan utang dolar dengan jaminan UBTC, yaitu BTC dalam bentuk token di Hyperliquid. Jaminannya tersebar di EVM dan Core, dan beberapa kiriman boleh berjalan bersamaan. Berapa jaminannya sekarang, paling sedikit dan paling banyak?
+
+Yang sudah diberikan: `toCore` memanggil `_beforeSend` lalu mengirim UBTC. `payOut` membayar orang dari Core, dan menolak dengan `InFlight` kalau `confirm()` false. `_coreBalance` dan `_read` membaca Core dengan batas gas, seperti di [modul 12](/modul/12-baca-hypercore/). Variabel `expected` adalah saldo Core sesudah semua kiriman tiba, dan 0 berarti tidak ada kiriman.
+
+Aturannya, dengan nomor yang sama seperti di kode:
+
+1. **`_beforeSend(uint256 amount)`** dipanggil sebelum UBTC keluar. Kalau saldo Core sudah mencapai `expected`, kiriman lama sudah tiba, jadi mulai lagi dari saldo sekarang. Lalu tambahkan jumlah baru. 1 UBTC adalah 10^8 di EVM dan 10^10 di Core.
+2. **`holdings()`** menjawab semua UBTC dengan 10 desimal, termasuk yang di jalan.
+3. **`confirm()`** boleh dipanggil siapa pun. True kalau tidak ada kiriman di jalan, dan pada saat itu catatannya dihapus. False kalau masih ada, tanpa mengubah apa pun.
+4. **`reserves()`** menjawab `(low, high)` dalam dolar 8 desimal. `low` memakai harga terendah antara oracle dan bid, dibulatkan ke bawah. `high` memakai harga tertinggi antara oracle dan ask, dibulatkan ke atas. Harga nol diperlakukan sebagai bacaan gagal, dengan alamat precompile-nya.
+5. **`borrow(uint256 usd)`**, hanya pemilik: seluruh utang sesudahnya tidak boleh melebihi `low` (`NotEnough`). Tepat di batas boleh.
+6. **`mustHalt()`** true hanya kalau jaminan pasti kurang, yaitu `high` di bawah utang.
+
+Skala mentahnya: oracle BTC dikali 100 menjadi sama dengan `bbo` UBTC (dolar x 10^3). Jumlah 10 desimal x harga 3 desimal, dibagi 10^5, menghasilkan dolar 8 desimal.
+
+| Kelompok tes | Yang diperiksa |
+|---|---|
+| `test_satuan`, `test_kiriman_di_jalan`, `test_dua_kiriman`, `test_kiriman_sesudah_tiba_tanpa_confirm` | total di setiap titik, dengan satu dan dua kiriman |
+| `test_keluar_sesudah_tiba`, `test_keluar_ditahan_selama_di_jalan`, `test_confirm_oleh_siapa_pun` | kasus OpenVaultsX, dan `confirm()` yang dipanggil terlalu awal |
+| `test_confirm_tanpa_kiriman`, `test_receh_tidak_menahan_confirm` | `confirm()` yang bisa macet |
+| `test_dua_sisi`, `test_pembulatan`, `test_utang_pakai_nilai_rendah`, `test_berhenti_pakai_nilai_tinggi` | sisi harga, arah pembulatan, dan batas utang |
+| `test_harga_mati`, `test_saldo_mati` | bacaan yang gagal, dan fungsi yang tetap jalan |
+
+Mulai dari aturan 1 sampai 3, lalu 4 sampai 6.
+
+<Lab client:only="react" id="16-proyek-akhir:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+**Sekarang rusak.** Sesudah semuanya hijau, coba satu per satu. Tebak dulu tes mana yang merah, lalu kembalikan.
+
+1. Di `holdings()`, jumlahkan saldo EVM dan saldo Core saja.
+2. Di `confirm()`, jawab true saat kiriman tiba, tetapi jangan hapus catatannya.
+3. Di `borrow()`, bandingkan utang dengan `high`.
+4. Di `reserves()`, pakai harga oracle untuk kedua sisi.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. Empat tes: `test_kiriman_di_jalan`, `test_dua_kiriman`, `test_kiriman_sesudah_tiba_tanpa_confirm`, dan `test_confirm_oleh_siapa_pun`.
+2. Hanya `test_keluar_sesudah_tiba`. Inilah kasus OpenVaultsX. Tes lainnya tetap hijau, jadi tanpa satu tes itu kamu tidak akan tahu.
+3. Hanya `test_utang_pakai_nilai_rendah`.
+4. Empat tes: `test_dua_sisi`, `test_pembulatan`, `test_utang_pakai_nilai_rendah`, dan `test_berhenti_pakai_nilai_tinggi`.
+
+</details>
+
+---
+
+**Tempat yang bagus untuk berhenti.** Di hari berikutnya, mulai dengan menjelaskan tanpa membaca: mengapa saldo Core yang turun bisa membuat kiriman lama seolah belum tiba?
+
+## 4. Satu operasi pada satu waktu
+
+`ReserveDesk` yang lulus semua tes masih punya satu lubang. Sebelum membaca tabel di bawah, coba cari sendiri. Petunjuknya: `payOut` juga aksi yang tertunda.
+
+EVM berisi 10 UBTC dan Core 5:
+
+| Kejadian | EVM | Core | `expected` | `holdings()` | Benar |
+|---|---|---|---|---|---|
+| `payOut` 1,5 dikirim, aksinya belum jalan | 10 | 5 | 0 | 15 | 15 |
+| 2 dikirim ke Core | 8 | 5 | 7 | 15 | 15 |
+| Kiriman tiba, lalu `payOut` jalan | 8 | 5,5 | 7 | **15** | 13,5 |
+
+Kalau `confirm()` tidak sempat dipanggil di antara keduanya, saldo Core tidak akan mencapai 7 dengan sendirinya. `confirm()` terus menjawab false, dan `payOut` terkunci `InFlight`.
+
+Tidak ada rumus yang bisa memperbaikinya. Dua sebab mengubah satu angka, dan dari angka itu saja kamu tidak bisa tahu sebab yang mana. Yang bisa diperbaiki adalah aturannya: **satu operasi pada satu waktu**. Operasi berikutnya ditolak `Busy` sampai yang lama ditutup, seperti di `StakeDesk` modul 13.
+
+`HypeVault` menambah satu aturan lagi. Selama ada operasi tertunda, setoran dan pembayaran antrean ditutup. Dengan begitu tidak ada share yang dihargai saat nilainya masih kabur. Biayanya adalah waktu tunggu, paling lama kira-kira satu menit.
+
+### Kapan catatan ditutup tanpa bukti
+
+Aksi bisa gagal tanpa kabar, jadi harus ada **tenggat**: batas tunggu, dan sesudahnya catatan ditutup walau buktinya tidak ada. `StakeDesk` tidak memberi tenggat untuk jembatan. Vault orang banyak memberi tenggat untuk semuanya, dan keduanya masuk akal:
+
+| | `StakeDesk` (modul 13) | Vault banyak orang |
+|---|---|---|
+| Jembatan yang belum terlihat sesudah lama | Tetap tertunda, tetap dihitung | Catatan ditutup sesudah 60 blok, lalu saldo yang menentukan |
+| Akibat kalau bukti tidak pernah datang | Pemilik terkunci dari uangnya sendiri | Semua orang akan terkunci, jadi tidak boleh |
+| Akibat kalau aksi datang terlambat | Tidak ada | Nilai bisa turun sesaat. Contoh: 1.000 menjadi 800, lalu 1.000 lagi |
+
+Contoh baris terakhir: vault 1.000 HYPE menarik 200 dari Core, dan aksinya baru jalan sesudah catatannya ditutup. Nilainya terbaca 800 selama uang itu di jalan, lalu 1.000 lagi. Selama saat itu, share dijual terlalu murah. Ini risiko yang dipilih, jadi tempatnya di `RISK.md`.
+
+Tenggatnya 60 blok, dihitung dengan `block.number` karena yang ditunggu adalah blok. Itu kira-kira satu menit: blok kecil datang tiap detik, ditambah satu blok besar per menit ([modul 11](/modul/11-hyperevm/)). Angka 60 adalah pilihan, bukan jaminan. Docs hanya menulis bahwa aksi bisa tertunda "beberapa detik".
+
+## 5. Dua harga, bukan satu
+
+Isi vault yang berbentuk USDC harus diterjemahkan ke HYPE. Kamu punya tiga calon harga:
+
+| Harga | Dari mana |
+|---|---|
+| Oracle | Median tertimbang dari validator, diperbarui kira-kira tiap 3 detik |
+| Bid | Harga beli tertinggi yang menunggu di buku |
+| Ask | Harga jual terendah yang menunggu di buku |
+
+Ketiganya tidak selalu sama. Di blok 55005334, oracle HYPE 69,2285, sedangkan bid 69,231 dan ask 69,232. Jadi oracle bisa berada di luar bid dan ask.
+
+Coba ketiga cara menghitung ini. Tebak dulu, lalu geser pasar dan bukunya.
+
+<HargaMana client:only="react" />
+
+Aturan yang dipakai `HypeVault` cukup satu kalimat: **pihak yang memilih waktu tidak boleh memilih harga.** Penyetor dan penarik memilih kapan mereka datang, jadi mereka mendapat sisi yang kurang enak:
+
+| Tindakan | Nilai yang dipakai | Pembulatan |
+|---|---|---|
+| Setor | Tinggi, jadi share yang didapat lebih sedikit | Ke bawah |
+| Pembayaran penarikan | Rendah, jadi HYPE yang didapat lebih sedikit | Ke bawah |
+
+Yang dilindungi adalah pemegang yang diam. Mereka tidak melakukan apa pun, jadi mereka tidak boleh membayar. Arah pembulatan mengikuti alasan yang sama, seperti di [modul 9](/modul/09-keamanan/).
+
+**Hati-hati menyalin dari Lab 1.** Di sana UBTC dihitung menjadi dolar, jadi harga terendah memberi nilai terendah. `HypeVault` menghitung dolar menjadi HYPE, dan arahnya terbalik. Tentukan sisinya di kertas dengan angka langkah 3 dari bagian 1, sebelum menulis kode.
+
+Pagar terakhirnya: kalau bid atau ask berselisih lebih dari 2% dari oracle, vault berhenti memberi harga. Berhenti lebih baik daripada membayar dengan harga yang tidak kamu percaya.
+
+Semua ini memperkecil celah, tidak menutupnya. Dua tombol terakhir di visual menunjukkan caranya: pasar bergerak, buku digeser balik ke arah oracle, dan kedua sumber sepakat pada harga yang salah. Untuk HYPE, kedua sumber itu juga tidak sepenuhnya terpisah. Docs menulis bahwa untuk perp yang likuiditas spot utamanya di Hyperliquid, sumber luar tidak dipakai sampai likuiditasnya cukup. Jadi oracle HYPE bisa ikut bergerak bersama buku Hyperliquid.
+
+## 6. Antrean penarikan
+
+ERC-4626, standar vault dari modul 6, menganggap penarikan bisa dibayar saat itu juga. Vault ini tidak bisa berjanji begitu, karena uangnya mungkin sedang di Core. Jadi penarikannya dua tahap: minta, lalu dibayar saat kasnya ada.
+
+Ani dan Budi masing-masing memegang 100 dari 200 share. Vault berisi 200 HYPE: 150 di Core dan 50 di kas. Keduanya meminta semuanya, Ani lebih dulu:
+
+| Kejadian | Ani menerima | Budi menerima |
+|---|---|---|
+| Antrean diproses, kas 50 | 50 | 0 |
+| 150 pulang dari Core | | |
+| Antrean diproses lagi | 50, total 100 | 100 |
+
+Empat keputusan di baliknya:
+
+- **Bayar sebagian.** Tanpa itu, permintaan besar di depan menahan semua orang sampai seluruh uangnya pulang.
+- **Share dikunci, bukan dibakar.** Share Ani pindah ke vault dan tetap masuk hitungan share beredar sampai uangnya keluar. Coba hitung harga share kalau 100 share itu dibakar saat 200 HYPE-nya masih utuh.
+- **Harga ditentukan saat dibayar.** Selama menunggu, Ani masih ikut untung dan rugi seperti pemegang lain. Konsekuensinya, ia tidak tahu jumlah pastinya sampai dibayar. Itu harus kamu tulis di `RISK.md`.
+- **Uang diambil sendiri.** Pembayaran hanya mencatat hak. HYPE baru keluar saat pemiliknya memanggil `claim()`.
+
+Keputusan terakhir mungkin terlihat merepotkan. Audit Nethermind atas [Hyperbeat](https://nethermind.io/blog/hardening-liquid-staking-infrastructure-on-hyperliquid) menunjukkan mengapa perlu: penerima yang menolak HYPE bisa menghentikan seluruh antrean penarikan selamanya. Di `HypeVault`, kontrak seperti itu hanya merugikan dirinya sendiri.
+
+Ada standar untuk vault dua tahap, [ERC-7540](https://eips.ethereum.org/EIPS/eip-7540). Ia juga menuntut share keluar dari kendali pemiliknya saat diminta, dan membolehkan kurs yang belum tetap. Bentuk vault-mu mirip, tetapi README-nya tidak boleh mengaku patuh pada ERC-4626 maupun ERC-7540.
+
+## 7. Order dari kontrak
+
+Kalau kontrak memasang order, siapa yang memilih harganya? Operator yang jujur butuh kebebasan. Operator yang nakal, atau yang kuncinya dicuri, akan memakai kebebasan yang sama. Ia tidak bisa menarik uang, tetapi ia bisa menjual HYPE vault terlalu murah kepada akunnya yang lain.
+
+Setiap batas menahan satu bahaya:
+
+| Batas | Bahaya yang ditahannya |
+|---|---|
+| Harga dalam 1% dari oracle | Menjual murah kepada diri sendiri |
+| Satu order per jam | Mengulanginya terus |
+| Hanya IOC, yaitu terisi saat itu juga atau batal | Order yang tertinggal di buku saat harga berubah |
+| Jembatan hanya ke akun vault sendiri | Mengirim uang keluar |
+
+Sekarang ukur sisanya. Satu pasang jual-beli yang selalu 1% lebih buruk dari oracle menyisakan (0,99 x 0,9993) x (0,9993 / 1,01), dengan 0,9993 dari biaya taker. Untuk vault 1.000 HYPE yang seluruhnya di Core:
+
+| Order sehari | Tersisa sesudah sehari | Rugi |
+|---|---|---|
+| 24 | 773,51 HYPE | 22,6% |
+| 12 | kira-kira 879,5 HYPE | 12,0% |
+
+Batas itu memperlambat operator nakal, tidak menghentikannya. Pemegang mendapat waktu untuk keluar, bukan jaminan.
+
+Hasil order juga tidak boleh ditebak. IOC bisa terisi penuh, sebagian, atau tidak sama sekali, dan kontrak tidak diberi tahu. Yang bisa dipercaya hanya saldo sebelum dan sesudahnya.
+
+### Lab 2: `SteadyBuyer`
+
+Kontrak ini membeli UBTC dengan USDC di Core, paling banyak sekali sehari. Siapa pun boleh memicunya, jadi harga dan ukurannya ditentukan kontrak. Pemicu tidak memilih apa pun.
+
+Yang sudah diberikan: konstanta, semua variabel dan galat, serta pembaca `_usdc()` dan `_read`. `budget` adalah USDC per hari dengan 8 desimal. Cara menyusun aksi 1 ada di modul 13.
+
+Aturannya, dengan nomor yang sama seperti di kode:
+
+1. **`quote()`** menjawab `(limitPx, sz)`, keduanya berskala 10^8. Batas harga adalah oracle x 1,01, dibulatkan ke bawah ke dolar penuh. Ask nol atau di atas batas: `PriceOff`. Ukuran adalah uang yang dipakai, yaitu yang terkecil antara saldo dan anggaran, dibagi batas harga, lalu dibulatkan ke bawah ke lot 0,00001 UBTC. Nilainya di bawah 10 USDC: `TooSmall`.
+2. **`buy()`**, siapa pun. Order sebelumnya belum jelas: `Busy`. Belum waktunya: `TooEarly`. Catat saldo USDC dan waktu, lalu kirim aksi 1: asset 10142, beli, IOC, bukan reduce-only, tanpa cloid. Simpan catatan sebelum mengirim.
+3. **`settle()`**, siapa pun, mengembalikan USDC yang terpakai. USDC turun berarti terisi sebanyak selisihnya, dan jatah hari itu terpakai sejak order dikirim. Tidak turun: tunggu sampai 60 detik (`StillWaiting`), sesudah itu tutup tanpa menghabiskan jatah. Tidak ada order: `Nothing`.
+4. Bacaan yang gagal tidak pernah dianggap nol.
+
+Tenggat di lab ini memakai detik, seperti di modul 13. `HypeVault` memakai blok.
+
+| Kelompok tes | Yang diperiksa |
+|---|---|
+| `test_quote`, `test_uang_tinggal_sedikit`, `test_harga_menyimpang` | batas harga, ukuran, dan minimum |
+| `test_isi_order`, `test_satu_order`, `test_jarak_sehari` | byte yang dikirim, `Busy`, dan jarak antar pembelian |
+| `test_terisi`, `test_terisi_sebagian`, `test_tidak_terisi` | hasil dari saldo |
+| `test_bukti_lebih_kuat_dari_tenggat`, `test_kiriman_masuk`, `test_baca_gagal` | bukti yang terlambat dibaca, saldo yang naik, dan bacaan yang gagal |
+
+<Lab client:only="react" id="16-proyek-akhir:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+**Sekarang rusak.** Tebak dulu, jalankan, lalu kembalikan.
+
+1. Di `settle()`, kalau USDC turun, laporkan seluruh anggaran sebagai yang terpakai.
+2. Anggap order terisi hanya kalau USDC turun **dan** 60 detik belum lewat.
+3. Hitung jarak sehari dari saat `settle()` dipanggil.
+4. Anggap setiap perubahan saldo, naik atau turun, sebagai order yang terisi.
+
+<details>
+<summary>Cek hasil</summary>
+
+1. `test_terisi`, `test_terisi_sebagian`, dan `test_jarak_sehari`.
+2. `test_bukti_lebih_kuat_dari_tenggat` dan `test_baca_gagal`. Order yang sungguh terisi dilaporkan gagal, hanya karena tidak ada yang sempat memanggil `settle()`.
+3. Hanya `test_jarak_sehari`. Siapa pun bisa memundurkan pembelian berikutnya dengan menunda `settle()`.
+4. Hanya `test_kiriman_masuk`. Orang lain cukup mengirim sedikit USDC untuk memalsukan hasil.
+
+</details>
+
+---
+
+**Tempat yang bagus untuk berhenti.** Di hari berikutnya, mulai dengan menjelaskan tanpa membaca: apa yang dibaca lebih dulu oleh `settle()`, jam atau saldo, dan siapa yang rugi kalau urutannya dibalik?
+
+## 8. Kalau sesuatu mati
+
+Untuk setiap fungsi, tanyakan: kalau ini berhenti, siapa yang terjebak? Setoran yang berhenti hanya membuat orang menunggu di luar. Pengambilan yang berhenti menahan uang yang sudah menjadi hak orang.
+
+| Keadaan | Setor | Minta tarik | Proses antrean | Ambil uang |
+|---|---|---|---|---|
+| Ada operasi tertunda | Berhenti | Jalan | Berhenti | Jalan |
+| Precompile harga atau saldo gagal | Berhenti | Jalan | Berhenti | Jalan |
+| Harga oracle dan buku berselisih lebih dari 2% | Berhenti | Jalan | Berhenti | Jalan |
+| Operator hilang | Jalan | Jalan | Jalan, sebatas kas | Jalan |
+
+Dua kolom selalu berisi "Jalan". Minta tarik hanya memindahkan share, dan ambil uang hanya membayar hak yang sudah dicatat. Keduanya tidak butuh harga atau saldo Core.
+
+Empat keadaan yang perlu kamu tangani:
+
+- **Precompile gagal.** Ia menghabiskan semua gas yang diberikan (modul 12), jadi setiap bacaan diberi batas gas.
+- **Akun Core belum aktif.** Akun yang belum aktif tidak bisa mengirim aksi. Kontrak memeriksanya sebelum uang keluar, bukan sesudahnya.
+- **Operator hilang.** Antrean tetap jalan sebatas kas. Kalau kepala antrean menunggu lebih dari 3 hari, siapa pun boleh memanggil `unwind()`, yang membawa isi vault pulang sedikit demi sedikit.
+- **HYPE pulang dari Core.** Kiriman dari `0x2222…2222` hanya menyisakan kira-kira 9.000 gas untuk `receive()`. Kalau ia menulis storage, uangnya tidak bisa masuk.
+
+### Bukti yang terlalu menuntut
+
+Dua kejadian kecil ini nyata, dan tidak ada penyerang di yang pertama.
+
+**Receh yang disapu.** Saldo spot di bawah 1 lot dan bernilai paling banyak 1 dolar disapu tiap 00:00 UTC. Kalau itu terjadi saat kirimanmu di jalan, saldo sesudahnya sedikit kurang dari yang diharapkan. Bukti yang menuntut angka tepat akan menganggap kirimannya hilang.
+
+**Kiriman 0,00000001 HYPE.** Vault menarik 100 HYPE dari Core. Di saat yang sama, orang lain mengirim 0,00000001 HYPE ke akun Core vault. Saldonya turun 99,99999999, bukan 100. Bukti yang menuntut tepat 100 tidak pernah terpenuhi, dan vault tertutup sampai tenggat. Tidak ada uang yang hilang, tetapi vault berhenti selama itu hanya karena kiriman sekecil itu.
+
+Adakah bukti yang lebih baik? Itu bagian dari proyekmu.
+
+## 9. Menguji HyperCore yang diam
+
+Di Foundry tidak ada HyperCore. Fork pun hanya menjawab bacaan, dan saldo Core-nya tidak pernah berubah karena transaksimu. Pilihannya tiga:
+
+| Cara | Yang bisa diuji | Yang tidak | Dipakai untuk |
+|---|---|---|---|
+| `FakeCore` (diberikan) | Gagal diam-diam, isi sebagian, terlambat, uang di jalan, precompile mati | Anggapan tentang chain asli | Semua sifat |
+| `hyper-evm-lib` v1.1, MIT | Lebih banyak jenis aksi, dan pustaka penyusun aksi | Isi sebagian dan kedalaman buku | Tidak dipakai. Baca kodenya sebagai pembanding |
+| Fork mainnet, hanya membaca | Nomor token dan pasar, bentuk jawaban, desimal, gas | Apa pun yang menunggu Core berubah | Satu tahap akhir |
+
+`FakeCore` diberikan jadi, karena yang dinilai adalah vault-mu, bukan peniru HyperCore. Kekuatan tesmu berhenti di sini: **tes hanya sekuat tiruannya.** Vault yang lulus dengan `FakeCore` belum terbukti di mainnet.
+
+### Hijau yang kosong
+
+Bayangkan invariant dengan `fail_on_revert = false`, dan handler yang selalu memasang order dengan harga di luar tick. Setiap order gagal, Foundry mengabaikan revert-nya, dan semua invariant hijau. Tidak pernah ada satu order pun.
+
+Dua pemeriksaan mencegahnya:
+
+1. **Keterjangkauan**, yaitu bukti bahwa tes acak sungguh sampai ke keadaan yang diuji. Tulis invariant yang sengaja salah, misalnya "belum pernah ada order yang terisi", dan pastikan ia **gagal**. Kamu sudah melakukannya di [modul 8](/modul/08-pindah-ke-foundry/).
+2. **Mutasi**, yaitu satu kerusakan kecil yang disengaja. Kalau semua tes tetap hijau, ada yang belum diuji. Skripnya sama dengan di [modul 10](/modul/10-defi-umum/).
+
+Yang pertama bertanya apakah tesnya sampai ke sana. Yang kedua bertanya apakah tesnya memperhatikan.
+
+## 10. Portofolio 3: `HypeVault`
+
+**Kamu menulis semua kodenya sendiri.** Tidak ada kunci jawaban di halaman ini. Kode dari kedua lab boleh dipakai ulang, karena itu tulisanmu. Claude boleh bertanya, memberi petunjuk, dan me-review, tetapi tidak menuliskan kontrak, handler, atau tesnya.
+
+**Vault ini belum diaudit dan bukan untuk uang sungguhan.** Seluruh proyek berjalan tanpa wallet dan tanpa dana. Tidak ada langkah yang meminta private key atau seed phrase.
+
+Bagian ini panjang karena ia spesifikasi, bukan bacaan sekali duduk. Baca "Yang dibuat" dan "Tahap kerja" dulu. Buka sisanya saat tahapnya tiba.
+
+### Yang dibuat
+
+Repo publik di `C:\web3\hype-vault`, berisi vault HYPE dengan share. Sebagian isinya ditukar di pasar spot HYPE/USDC oleh operator dengan kuasa terbatas.
+
+Yang sengaja tidak dibuat: perp dan leverage, USDC di EVM, lebih dari satu pasar, biaya pengelola, pergantian operator, pembatalan permintaan, upgrade, proxy, whitelist, dan tampilan web. Tulis daftar ini di README.
+
+Operator tidak bisa diganti, dan tidak ada pemilik. Kekuasaan yang tidak ada tidak perlu dijelaskan. Kalau operator hilang, ada jalan keluar tanpa dia.
+
+### Tahap kerja
+
+Setiap tahap ditutup dengan `forge test` yang hijau dan satu commit. Handler untuk invariant dimulai di tahap 1 dan bertambah di setiap tahap, tidak ditulis sekaligus di akhir. Nomor S dan K dijelaskan di bawah.
+
+| Tahap | Yang dibuat | Yang membuktikan |
+|---|---|---|
+| 0 | Repo, `FakeCore`, dan satu tes asap: vault contoh kosong menerima HYPE dari `0x2222` | `forge test` jalan tanpa jaringan |
+| 1 | Vault yang seluruh uangnya di EVM: setor, minta, proses, ambil | S2 sampai S5, dan K1 sampai K3 |
+| 2 | Membaca Core dan harga: nilai rendah dan tinggi | S7, K4, K5, dan nilai di langkah 3 "Perjalanan lengkap" dengan saldo dari `setBalance` |
+| 3 | Dua arah jembatan, catatan tertunda, `settle` | S1, S9, S11, dan K6 sampai K10 |
+| 4 | Order dan batas operator | S6, K11 sampai K13, K17, dan seluruh tabel "Perjalanan lengkap" |
+| 5 | Kas tidak cukup, antrean terlambat, `unwind` | S8, S10, K14 sampai K16 |
+| 6 | Handler lengkap seperti "isi handler minimum", keterjangkauan, mutasi, CI | `MUTATIONS.md` dan README |
+| 7 | Fork hanya-baca | Tiga tes di folder `fork/` |
+| 8 | README dan `RISK.md` | Kriteria lulus |
+
+### Siapkan repo
+
+Alatnya sama dengan proyek sebelumnya: Foundry 1.11.0, Solidity 0.8.39 dengan target Cancun, dan OpenZeppelin 5.6.1. Buka PowerShell baru:
+
+```powershell
+New-Item -ItemType Directory -Force C:\web3 | Out-Null
+Set-Location C:\web3
+forge init hype-vault
+Set-Location hype-vault
+forge install OpenZeppelin/openzeppelin-contracts@v5.6.1
+Copy-Item "C:\1. MLDL Project\HyperLearn\src\modules\16-proyek-akhir\proyek\FakeCore.sol" test\
+Copy-Item "C:\1. MLDL Project\HyperLearn\src\modules\10-defi-umum\proyek\mutate.ps1" .
+New-Item -ItemType Directory mutants, fork
+Set-Content .gitattributes '* text=auto eol=lf'
+```
+
+Di `foundry.toml`, tambahkan ini tepat di bawah baris `libs`:
+
+```toml
+solc = "0.8.39"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+remappings = ["@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]
+
+[profile.fork]
+test = "fork"
+
+[fuzz]
+runs = 256
+
+[invariant]
+runs = 256
+depth = 50
+fail_on_revert = true
+
+[rpc_endpoints]
+hyperevm = "https://rpc.hyperliquid.xyz/evm"
+```
+
+Lalu jalankan `forge fmt` dan `forge test`, dan buat commit pertamamu. Hapus ketiga file `Counter` sesudah file pertamamu sendiri ada. Pasang CI seperti di bagian 16 modul 10, termasuk pemeriksaan riwayat Git sebelum push.
+
+**Rangkaian perintah ini belum pernah dijalankan di laptop ini.** Kalau ada yang gagal, simpan pesannya dan bawa ke Claude.
+
+### Perilaku
+
+Nama fungsi dan galat di tabel ini tetap, supaya tes dan review bisa dibicarakan. Isi dan struktur datanya bebas. Nilai dan jumlah EVM dalam wei. Jumlah Core dan harga order memakai skala 10^8.
+
+<details>
+<summary>Semua fungsi, siapa yang boleh memanggil, dan galatnya</summary>
+
+| Fungsi | Siapa | Perilaku | Galat |
+|---|---|---|---|
+| `constructor(address operator)` | | Operator tetap selamanya | |
+| `deposit(uint256 minShares) payable returns (uint256 shares)` | siapa pun | Mencetak share memakai nilai tinggi sebelum uang ini masuk, dibulatkan ke bawah | `Busy`, `BadAmount` kalau 0, `Slippage(shares)` kalau 0 share atau kurang dari `minShares` |
+| `requestRedeem(uint256 shares) returns (uint256 id)` | pemegang | Share pindah ke vault dan masuk ke belakang antrean. Selalu boleh, juga saat precompile mati | `BadAmount` |
+| `processQueue(uint256 max) returns (uint256 done)` | siapa pun | Menyentuh paling banyak `max` permintaan dari depan, memakai nilai rendah, dibulatkan ke bawah. Kas kurang: kepala antrean dibayar sebagian, lalu berhenti. `done` menghitung yang dibayar sebagian juga | `Busy` |
+| `claim() returns (uint256 amount)` | pemegang | Mengambil HYPE yang sudah menjadi haknya. Selalu boleh, juga saat precompile mati | `BadAmount` kalau 0, `SendFailed` |
+| `totalAssets() view returns (uint256 low, uint256 high)` | siapa pun | Nilai vault, tanpa uang yang sudah dijanjikan. `low` dibulatkan ke bawah, `high` ke atas | `ReadFailed(address)`, `BadPrice` |
+| `reserved()`, `claimable(address)` | siapa pun | Uang yang sudah menjadi hak pemegang: semuanya, dan milik satu alamat | |
+| `bridgeToCore(uint256 amount)` | operator | Minimal 1 HYPE, kelipatan 10^10 wei, paling banyak kas bebas | `BadAmount`, `QueueWaiting` kalau ada yang mengantre |
+| `bridgeToEvm(uint64 amount)` | operator | Minimal 1 HYPE, paling banyak saldo Core yang tidak terkunci | `BadAmount` |
+| `placeOrder(bool isBuy, uint64 limitPx, uint64 sz)` | operator | IOC di asset 10107, satu kali per jam | `BadPrice` kalau lebih dari 1% dari oracle atau di luar tick, `BadAmount` kalau di luar lot, di bawah 10 USDC, atau melebihi saldo bebas, `CoolingDown` |
+| `settle() returns (bool success)` | siapa pun | Menutup operasi tertunda. True kalau terbukti jalan, juga kalau order terisi sebagian. False kalau 60 blok lewat tanpa bukti | `NothingPending`, `StillWaiting` |
+| `unwind()` | siapa pun | Kalau kepala antrean menunggu lebih dari 3 hari dan kas tidak cukup, vault pulang sedikit demi sedikit: membeli HYPE dengan USDC, atau menarik HYPE dari Core. Parameternya dipilih kontrak | `NotOverdue`, `BadAmount` kalau tidak ada yang bisa dibawa pulang |
+| `receive()` | `0x2222…2222` | Menerima HYPE dari Core. Selain itu ditolak | `OnlyBridge` |
+
+</details>
+
+<details>
+<summary>Aturan yang berlaku di semua fungsi</summary>
+
+- Ketiga fungsi operator: pemanggil lain ditolak `NotOperator`. Operasi lain masih tertunda: `Busy`. Akun Core vault belum ada: `NoCoreAccount`. Sesudah kepala antrean menunggu lebih dari 3 hari: `Overdue`, sampai antrean itu selesai.
+- `unwind()` tunduk pada batas order yang sama, yaitu 1% dan satu kali per jam. `Busy` dan `NoCoreAccount` berlaku juga.
+- Harga ditolak dengan `BadPrice` kalau nol, bid di atas ask, atau bid maupun ask berselisih lebih dari 2% dari oracle. Bacaan yang gagal: `ReadFailed` dengan alamat precompile-nya.
+- Setiap bacaan precompile diberi batas gas.
+- Kalau beberapa galat berlaku sekaligus, urutannya bebas. Tes hanya memeriksa keadaan yang melanggar satu aturan.
+- Share adalah token ERC-20 dari OpenZeppelin yang bisa dipindahtangankan. Desimalnya 24: 18 desimal HYPE ditambah virtual share 10^6.
+- Harga order paling banyak 5 angka penting dan 6 desimal, dan bilangan bulat selalu boleh. Untuk harga antara 10 dan 100, tick-nya 0,001 USDC, yaitu 100.000 di skala 10^8. Ukuran order kelipatan 0,01 HYPE, yaitu 1.000.000.
+- Minimum 1 HYPE hanya berlaku untuk kedua jembatan milik operator. `unwind()` boleh membawa pulang sisa yang lebih kecil.
+- Setiap perubahan keadaan menerbitkan event. Bentuknya keputusanmu.
+
+</details>
+
+Sebelum dipakai di jaringan sungguhan, akun Core kontrak harus diaktifkan lebih dulu. Proyek ini tidak melakukannya. Di tes, panggil `core.activate(address(vault))`.
+
+### Memakai `FakeCore`
+
+Buat di `setUp()` dengan `new FakeCore()`, sebelum vault. Ia memasang dirinya di `0x3333…3333`, `0x2222…2222`, `0x801`, `0x807`, `0x80e`, dan `0x810`. Sesudah itu vault-mu memanggil alamat yang sama seperti di mainnet.
+
+<details>
+<summary>Panggilan yang tersedia</summary>
+
+| Panggilan | Gunanya |
+|---|---|
+| `nextBlock()` | Menutup blok: kiriman ke Core tiba, aksi yang jatuh tempo jalan, lalu HYPE dari Core tiba satu blok sesudah keluar |
+| `setFailNext(n)` | `n` aksi berikutnya ditolak tanpa kabar |
+| `setFillBps(n)` | Bagian order yang terisi. 10.000 berarti penuh |
+| `setDelay(n)` | Aksi berikutnya terlambat `n` blok |
+| `setPrices(oracle, bid, ask)` | Harga mentah. Awalnya 700000, 69990000, 70010000 |
+| `setBroken(precompile, true)` | Precompile gagal dan menghabiskan gas |
+| `setBalance`, `setHold` | Kiriman orang lain, receh yang disapu, dan saldo terkunci |
+| `actual`, `inTransit` | Keadaan sebenarnya, untuk membandingkan jawaban vault |
+| `actionCount`, `actions(i)`, `split` | Aksi yang sungguh dikirim vault |
+
+</details>
+
+Dua hal yang mudah salah:
+
+- `nextBlock()` memakai `vm.prank`, jadi jangan memanggilnya di dalam `vm.startPrank`.
+- Kalau vault menolak HYPE yang datang, `nextBlock()` revert. Itu berarti `receive()`-nya salah atau terlalu boros gas. `FakeCore` memberinya 9.000 gas, sama seperti di mainnet.
+
+**Yang tidak ditirunya:** penolakan harga yang jauh dari oracle, kedalaman buku, biaya aktivasi, biaya gas Core ke EVM, dan penyapuan otomatis.
+
+<details>
+<summary>Kode lengkap FakeCore.sol</summary>
+
+<Code code={fakeCore} lang="solidity" theme="github-light-high-contrast" />
+
+</details>
+
+### Sifat yang harus dibuktikan
+
+**Invariant** harus benar sesudah urutan panggilan acak apa pun, dan **fuzz** mencoba banyak masukan untuk satu tes (modul 8). `afterInvariant` adalah fungsi yang dijalankan Foundry di akhir setiap urutan acak.
+
+<details>
+<summary>S1 sampai S11</summary>
+
+| # | Sifat | Jenis tes |
+|---|---|---|
+| S1 | `totalAssets()` sama dengan nilai yang dihitung dari `FakeCore.actual`, `FakeCore.inTransit`, dan kas bebas, sesudah urutan apa pun. Selisih paling banyak 2 wei di tiap sisi | invariant |
+| S2 | HYPE di kontrak selalu cukup untuk `reserved()`, dan `reserved()` sama dengan jumlah semua `claimable` | invariant |
+| S3 | Share di vault sama dengan jumlah share di antrean. Share beredar sama dengan jumlah semua saldo | invariant |
+| S4 | Setor, minta, proses, `settle`, dan ambil tidak pernah menurunkan nilai per share, baik sisi rendah maupun tinggi | invariant, diperiksa di handler sebelum dan sesudah |
+| S5 | Setor lalu keluar di harga yang sama tidak pernah menghasilkan lebih dari yang disetor | fuzz |
+| S6 | Aksi yang keluar hanya nomor 1 dan 13. Nomor 1 selalu IOC di 10107, dengan tick, lot, dan minimum yang sah. Nomor 13 selalu HYPE ke `0x2222…2222` | invariant atas `actions(i)` |
+| S7 | `claim()` jalan saat semua precompile mati | unit |
+| S8 | Antrean dibayar sesuai urutan, juga saat kepala antrean dibayar sebagian | unit |
+| S9 | Hasil `settle()` sesuai kejadian sebenarnya. Bukti menang atas tenggat | unit |
+| S10 | Dari keadaan apa pun, semua pemegang bisa keluar tanpa operator. Sisa di vault kurang dari 0,2 HYPE | `afterInvariant` |
+| S11 | Sesudah 60 blok, `settle()` selalu berhasil menutup catatan selama saldo bisa dibaca | unit dan invariant |
+
+</details>
+
+<details>
+<summary>Batas sahnya, wajib ditulis di repo</summary>
+
+- Nilai per share di S4 dihitung dengan virtual share: `(nilai + 1) / (share beredar + 10^6)`. Perubahan harga dan hasil order bukan bagian S4.
+- S1, S9, dan S10 berlaku kalau aksi terlambat kurang dari 60 blok dan orang lain tidak mengirim apa pun ke akun Core vault saat ada operasi tertunda. Keadaan di luar itu diuji sendiri di K9 dan K10.
+- S10 memakai `setFailNext(0)`, `setDelay(0)`, isi penuh, dan harga antara 60 dan 80. Order yang terus gagal membuat jalan pulang menunggu.
+
+</details>
+
+<details>
+<summary>Isi handler minimum</summary>
+
+Tiga pemegang. Setoran 0,001 sampai 1.000 HYPE. Meminta, memproses, mengambil. Dua arah jembatan. Order jual dan beli di dalam 1%. Blok baru dengan kegagalan, isi 10 sampai 100%, dan keterlambatan 0 sampai 3 blok. Harga 60 sampai 80. `settle`. Lompatan 60 blok ditambah satu jam. Galat operator yang wajar boleh ditangkap di handler, tetapi setiap jenis yang berhasil dihitung.
+
+</details>
+
+### Kegagalan yang wajib diuji
+
+<details>
+<summary>K1 sampai K17</summary>
+
+| # | Keadaan | Yang harus terjadi |
+|---|---|---|
+| K1 | Penyetor pertama 1 wei, lalu 100 HYPE masuk ke vault tanpa `deposit`, lalu korban menyetor 10 HYPE | Korban bisa keluar dengan paling sedikit 9,99 HYPE |
+| K2 | Penerima yang menolak HYPE berada di kepala antrean | `processQueue` jalan untuk semua orang. Hanya `claim()` miliknya yang gagal |
+| K3 | Penerima memanggil vault lagi saat dibayar | Tidak ada pembayaran kedua |
+| K4 | `0x801`, `0x807`, atau `0x80e` mati | Setor dan proses ditolak `ReadFailed` dengan alamat yang benar. Meminta dan mengambil tetap jalan. Panggilan `totalAssets()` dengan 1 juta gas menyisakan paling sedikit 800.000 |
+| K5 | Oracle nol, bid nol, ask nol, bid di atas ask, buku 2,1% dari oracle | `BadPrice` |
+| K6 | Setiap langkah jembatan, sebelum dan sesudah tiba, sebelum dan sesudah `settle` | Nilai tetap 1.000 di semua titik |
+| K7 | Penarikan dari Core gagal tanpa kabar | `StillWaiting` sampai blok ke-59, lalu false di blok ke-60. Nilai tidak berubah |
+| K8 | Akun Core vault belum aktif | `bridgeToCore` ditolak `NoCoreAccount`. `bridgeToEvm` dan `placeOrder` juga ditolak. Tidak ada uang yang keluar |
+| K9 | Aksi berjalan sesudah catatannya ditutup gagal | Nilai boleh turun sampai uangnya tiba, lalu kembali. Vault tidak terkunci |
+| K10 | Saat 100 HYPE ditarik, orang lain mengirim 0,00000001 HYPE ke akun Core vault. Secara terpisah: di Core ada receh 0,005 HYPE, 400 dikirim, lalu receh itu disapu sebelum kiriman tiba | Vault terbuka lagi paling lambat sesudah 60 blok, dan nilainya benar kembali. Untuk receh yang disapu, `settle()` harus true tanpa menunggu tenggat |
+| K11 | Order terisi 0%, 30%, dan 100% | `settle()` false, true, true, dan nilainya sesuai saldo |
+| K12 | Setiap batas operator, tepat di batas dan satu langkah di luarnya | Yang tepat di batas diterima, yang di luar ditolak dengan galat yang benar |
+| K13 | Sebagian saldo terkunci (`setHold`) | Order dan jembatan dibatasi saldo bebas |
+| K14 | Kas 50, dua permintaan masing-masing 100, 150 di Core | Pertama 50 dan 0, lalu 100 dan 100 |
+| K15 | Operator hilang dengan sebagian isi vault dalam USDC | Siapa pun bisa membawa pulang semuanya lewat `unwind()` |
+| K16 | Operator masih aktif, tetapi kepala antrean sudah 3 hari | Fungsi operator ditolak `Overdue` |
+| K17 | Bukan operator memanggil ketiga fungsi operator. Alamat selain `0x2222…2222` mengirim HYPE. `minShares` satu lebih besar dari share yang akan didapat | `NotOperator`, `OnlyBridge`, dan `Slippage` |
+
+Untuk K1, uang tanpa `deposit` dibuat dengan `vm.deal`. Di jaringan asli uang seperti itu bisa datang dari Core lewat `0x2222`.
+
+Untuk K9, beri `setDelay(70)`, tarik 200 dari vault 1.000 yang 400-nya di Core, tutup sesudah 60 blok, lalu lanjutkan sampai aksinya jalan. Nilai turun menjadi 800, lalu kembali 1.000.
+
+</details>
+
+### Bukti bahwa tesnya bisa gagal
+
+<details>
+<summary>Sembilan bukti keterjangkauan dan 16 mutasi</summary>
+
+1. **Keterjangkauan.** Tambahkan sementara invariant yang sengaja salah: tidak pernah ada kiriman ke Core, kiriman ke EVM, order beli, order jual, `settle` true, `settle` false, pembayaran antrean, pengambilan, dan uang di jalan. **Kesembilannya harus gagal.** Simpan satu urutan panggilan untuk tiap baris di README, lalu hapus invariant itu.
+2. **Mutasi.** Paling sedikit 16 kerusakan di `mutants\*.patch`, satu untuk tiap baris di bawah. `mutate.ps1` harus melaporkan semuanya tertangkap. Tulis hasilnya di `MUTATIONS.md`: apa yang dirusak, dan tes mana yang menangkapnya.
+
+| Kerusakan yang wajib ada |
+|---|
+| Uang di jalan ke Core dilupakan |
+| Uang di jalan ke EVM dilupakan |
+| Uang yang sudah tiba masih dihitung di jalan |
+| Setoran memakai nilai rendah |
+| Pembayaran memakai nilai tinggi |
+| Setoran ikut menghitung uangnya sendiri |
+| Uang yang sudah dijanjikan ikut dihitung sebagai isi vault |
+| Setoran dibuka saat ada operasi tertunda |
+| Pembulatan share dibalik |
+| Tenggat mengalahkan bukti |
+| Tenggat dihapus |
+| Bacaan yang gagal dianggap nol |
+| Batas harga operator dihapus |
+| Kas kurang tidak dibayar sebagian |
+| Urutan antrean dibalik |
+| Pemeriksaan operator dihapus |
+
+Kalau satu mutasi lolos, perbaiki tesnya, bukan mutasinya. Kecuali perubahannya memang tidak mengubah perilaku apa pun: ganti dengan kerusakan lain di baris yang sama.
+
+</details>
+
+Cara membuat patch dan membaca keluaran `mutate.ps1` ada di bagian 17 modul 10. Commit dulu sebelum merusak apa pun, karena `git restore src` membuang perubahan yang belum di-commit.
+
+### Fork hanya-baca
+
+<details>
+<summary>Tiga tes di folder fork/</summary>
+
+Profil `fork` dan folder `fork/`, seperti di modul 12 dan 13, tanpa wallet:
+
+1. Precompile `0x80a`, `0x80b`, dan `0x80c` menjawab nama "HYPE" untuk perp 159, "@107" dengan token 150 dan 0 untuk pasar 107, dan "HYPE" untuk token 150.
+2. Setor 10 HYPE di fork, lalu `totalAssets()` menjawab 10 HYPE di kedua sisi dengan harga mainnet. Keluar lagi dan terima tepat 10 HYPE.
+3. `bridgeToCore` ditolak `NoCoreAccount`, karena alamat kontrak itu belum ada di Core.
+
+Jalankan dengan profilnya, lalu kembalikan:
+
+```powershell
+$env:FOUNDRY_PROFILE = 'fork'
+forge test --fork-url hyperevm
+Remove-Item Env:FOUNDRY_PROFILE
+```
+
+Kalau muncul "No tests found", profilnya belum aktif. Kalau muncul `HTTP error 429`, tunggu satu menit.
+
+</details>
+
+Fork tidak memeriksa jembatan atau order, karena Core tidak bergerak. Tulis batas ini di README.
+
+### README
+
+README ditulis dalam bahasa Inggris, karena pembacanya calon pemberi kerja:
+
+1. Satu paragraf: apa ini, dan "Not audited. Do not use with real funds."
+2. Gambar alur uang: EVM, Core, dan yang di jalan.
+3. Keputusan rancangan dan alasannya, termasuk satu yang ditolak.
+4. Cara menjalankan tes, dari `git clone` sampai hijau.
+5. Tabel sifat S1 sampai S11 dengan nama tesnya.
+6. Bukti keterjangkauan dan ringkasan mutasi.
+7. Yang sengaja tidak dibuat.
+
+Isi `RISK.md` ada di bagian 11.
+
+### Kriteria lulus
+
+Tiap baris diperiksa dengan perintah atau file, bukan perasaan.
+
+1. Di komputer bersih, `forge test` hijau sesudah `git clone --recurse-submodules`. Tesnya sendiri jalan tanpa jaringan dan tanpa variabel rahasia.
+2. `forge fmt --check` bersih, dan CI di GitHub hijau.
+3. Setiap S1 sampai S11 dan K1 sampai K17 punya tes yang namanya tertulis di README.
+4. Seluruh delapan baris "Perjalanan lengkap" menjadi satu tes, dengan selisih paling banyak 10^-6 HYPE.
+5. Fuzz paling sedikit 256 putaran. Invariant paling sedikit 256 putaran dengan kedalaman 50, dan `fail_on_revert = true`.
+6. Sembilan bukti keterjangkauan ada, dan setiap baris tabel mutasi tertangkap.
+7. Ketiga tes di profil `fork` pernah hijau, dan README mencatat perintahnya, tanggalnya, dan nomor bloknya. Tes ini tidak dijalankan di CI.
+8. `RISK.md` membahas semua risiko wajib, dan setiap angkanya berasal dari tes atau sumber bertanggal.
+9. Kontrak muat di blok kecil: biaya deploy di `forge test --gas-report` di bawah 3 juta gas.
+10. Kamu bisa menjawab semua pertanyaan pemandu tanpa membuka kode.
+
+### Pertanyaan pemandu
+
+Jawabannya tidak ada di halaman ini. Claude akan menanyakannya saat review, dan meminta jawaban dengan angka. Tulis jawabanmu di catatan sambil membangun.
+
+1. Kontrakmu melihat saldo Core naik 400. Dari mana kamu tahu itu kirimanmu, bukan kiriman orang lain? Apakah bedanya penting?
+2. HYPE sudah keluar dari Core dan belum tiba. Angka apa yang bisa kamu baca untuk membedakannya dari penarikan yang gagal?
+3. Apa yang harus kamu simpan sebelum mengirim aksi, dan apa yang tidak perlu?
+4. Seseorang mengambil uangnya saat penarikan dari Core tertunda. Apakah buktimu tetap benar?
+5. `msg.value` sudah masuk saldo saat fungsimu berjalan. Bagian mana dari hitunganmu yang ikut berubah?
+6. Mengapa setoran memakai nilai tinggi, padahal penyetor akan merasa dirugikan?
+7. Kas 50 dan permintaan senilai 100. Berapa share yang dibakar? Ke mana arah pembulatannya, dan siapa yang menanggung sisanya?
+8. Kalau operatormu ingin mencuri, apa urutan tercepatnya? Berapa hasilnya per hari?
+9. Mengapa `unwind()` boleh dipanggil siapa pun, sedangkan `placeOrder` tidak?
+10. Fungsi mana yang tetap harus jalan kalau semua precompile mati? Buktikan dari urutan bacaannya.
+11. Tes mana yang akan gagal kalau tenggatmu 6 blok, bukan 60? Kalau tidak ada, apa artinya?
+12. Apa yang dianggap benar oleh `FakeCore`, tetapi belum kamu buktikan di mainnet?
+
+### Tinjau sebelum menyebutnya selesai
+
+Periksa sendiri dulu, lalu minta Claude me-review dengan urutan yang sama:
+
+1. Mulai dari `RISK.md` dan daftar sifat, baru membaca kontrak.
+2. Cari uang yang terhitung nol kali atau dua kali di setiap keadaan tertunda.
+3. Periksa arah semua pembulatan dan sisi harga.
+4. Cari fungsi yang bisa dihentikan orang lain: antrean, `settle`, `claim`.
+5. Periksa bahwa `requestRedeem` dan `claim` tidak membaca precompile.
+6. Rusak satu baris yang tidak ada di `MUTATIONS.md`, lalu lihat apakah tes menangkapnya.
+7. Jawab pertanyaan pemandu dengan angka.
+8. Cocokkan setiap kalimat README dengan tes yang membuktikannya.
+
+Kalau macet, tulis dulu kasusnya: keadaan vault, apa yang kamu panggil, angka yang kamu harapkan, dan angka yang keluar. Bawa itu ke Claude.
+
+## 11. Menulis risiko dengan jujur
+
+Bandingkan dua kalimat ini:
+
+- "Vault selalu menghitung uang yang sedang di jalan, sehingga nilainya akurat."
+- "Kalau penarikan 200 HYPE dari vault 1.000 baru jalan sesudah 60 blok, nilainya terbaca 800 sampai uangnya tiba. Setoran 100 HYPE di saat itu mendapat kira-kira 125 share, bukan 100. Tidak ada yang mencegahnya."
+
+Kalimat kedua terdengar lebih buruk, tetapi hanya itu yang bisa diperiksa. Pembaca yang paham akan mencari angka itu sendiri kalau kamu tidak menulisnya.
+
+`RISK.md` berisi tabel dengan kolom: risiko, siapa yang bisa memicunya, kerugian terburuk dalam angka, yang menahannya, dan yang tersisa. Risiko yang wajib dibahas:
+
+- Operator nakal. Angkanya dihasilkan tes sendiri, untuk 24 order sehari.
+- Oracle HYPE yang bergerak bersama buku Hyperliquid, dan buku yang digeser di dalam pagar 2%.
+- USDC dianggap selalu 1 dolar.
+- Aksi yang jalan sesudah tenggat, dan penyeberangan yang lebih lama dari 60 blok.
+- Orang lain menunda `settle()` dengan kiriman receh.
+- Orang lain menahan `bridgeToCore` dengan antrean kecil yang terus diisi.
+- Sisa USDC di bawah 10 dolar yang tidak bisa dijual.
+- Penarik tidak tahu harganya sampai permintaannya dibayar.
+- Precompile, CoreWriter, dan jembatan yang dipercaya begitu saja.
+- Urutan kedatangan HYPE dari Core terhadap transaksi lain di blok yang sama. Docs tidak menulisnya.
+- Hal yang tidak ditiru `FakeCore`.
+
+Bedakan juga yang sudah kamu buktikan, yang kamu pilih, dan yang tidak kamu ketahui. Halaman ini sendiri punya empat hal yang belum pasti:
+
+- Urutan kedatangan HYPE dari Core terhadap transaksi lain di blok EVM yang sama.
+- Berapa lama aksi CoreWriter bisa tertunda.
+- Biaya Core ke EVM. Docs menulis 200.000 gas, sedangkan ledger satu kiriman 160 HYPE menunjukkan nol.
+- Waktu Core ke EVM. Dua halaman docs memberi aturan yang berbeda.
+
+### Periksa pemahamanmu
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Kiriman sudah tiba dan terlihat di Core. Mengapa kontrak tetap harus mencatatnya?', pilihan: [
+    { teks: 'Supaya hemat gas saat dibaca lagi', alasan: 'Tidak ada hubungannya dengan gas. Catatannya justru menambah satu penulisan.' },
+    { teks: 'Karena jawaban precompile terlambat', alasan: 'Keterlambatan tidak menghidupkan kiriman lama. Penyebabnya lain.' },
+    { teks: 'Karena saldo itu bisa turun lagi', benar: true, alasan: 'Sesudah saldonya turun, kiriman lama akan tampak seperti belum tiba, dan terhitung sekali lagi.' },
+  ] },
+  { tanya: 'Hasil order belum jelas dan 60 blok sudah lewat, tetapi saldo menunjukkan order terisi. Apa jawaban settle()?', pilihan: [
+    { teks: 'Terisi', benar: true, alasan: 'Bukti lebih kuat daripada tenggat. Tenggat hanya untuk keadaan tanpa bukti.' },
+    { teks: 'Gagal, karena waktunya habis', alasan: 'Tenggat hanya dipakai kalau tidak ada bukti. Di sini buktinya ada.' },
+    { teks: 'Masih menunggu', alasan: 'Tidak ada lagi yang ditunggu. Buktinya sudah ada di saldo.' },
+  ] },
+  { tanya: 'Mengapa share yang menunggu di antrean tidak langsung dibakar?', pilihan: [
+    { teks: 'Supaya permintaannya masih bisa dibatalkan', alasan: 'Vault ini tidak punya pembatalan.' },
+    { teks: 'Nilai share orang lain akan naik secara semu', benar: true, alasan: 'Uangnya belum keluar. Kalau share-nya hilang lebih dulu, isi yang sama dibagi ke lebih sedikit share.' },
+    { teks: 'ERC-20 melarang pembakaran share milik orang lain', alasan: 'ERC-20 tidak mengatur itu. Lagi pula share-nya sudah pindah ke vault.' },
+  ] },
+  { tanya: 'Operator hanya boleh memasang order dalam 1% dari oracle, satu kali per jam. Apakah uang aman darinya?', pilihan: [
+    { teks: 'Ya, karena ia tidak punya fungsi untuk menarik uang ke alamatnya', alasan: 'Ia bisa berdagang rugi dengan akunnya sendiri. Uangnya tetap berpindah.' },
+    { teks: 'Ya, karena 1% itu kecil', alasan: 'Kecil sekali jalan, tetapi berulang 24 kali sehari.' },
+    { teks: 'Tidak, kerugiannya hanya diperlambat', benar: true, alasan: 'Sampai kira-kira 22,6% per hari. Yang didapat pemegang adalah waktu untuk keluar.' },
+  ] },
+  { tanya: 'Precompile harga mati. Fungsi mana yang tetap wajib jalan?', pilihan: [
+    { teks: 'Setor, supaya vault tidak kehabisan kas', alasan: 'Share-nya tidak bisa dihargai, jadi setoran harus ditolak.' },
+    { teks: 'Mengambil uang yang sudah menjadi hak', benar: true, alasan: 'Jumlahnya sudah dicatat, jadi harga tidak dibutuhkan.' },
+    { teks: 'Memproses antrean', alasan: 'Jumlah yang harus dibayar tidak bisa dihitung tanpa harga.' },
+  ] },
+  { tanya: 'Semua invariant hijau sesudah 256 putaran. Apa yang belum kamu ketahui?', pilihan: [
+    { teks: 'Apakah ada putaran yang sungguh menyeberang, memasang order, dan gagal', benar: true, alasan: 'Itu dibuktikan dengan keterjangkauan: invariant yang sengaja salah harus gagal.' },
+    { teks: 'Tidak ada, karena 256 putaran sudah mencakup semua urutan yang penting', alasan: 'Jumlah putaran tidak menjamin keadaan yang sulit pernah tercapai.' },
+    { teks: 'Apakah kompilernya benar', alasan: 'Bukan itu masalahnya di sini. Yang perlu dicurigai adalah tesmu.' },
+  ] },
+]} />
+
+## Tiga hal yang perlu diingat
+
+- Uang di jalan tetap milik vault. Hitung tepat sekali, dan catat saat ia tiba.
+- Pihak yang memilih waktu tidak boleh memilih harga. Yang dilindungi adalah pemegang yang diam.
+- Pengiriman bukan hasil, dan hijau bukan bukti. Keduanya harus diperiksa.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya. Dua pertanyaan terakhir menunggu angka dari portofoliomu.
+
+<Wawancara client:only="react" id="16-proyek-akhir:1" tanya="Bagaimana kamu menghitung nilai vault yang uangnya berada di HyperEVM dan HyperCore?" poin={[
+  'Kas bebas, saldo Core, dan yang di jalan. Uang yang sudah dijanjikan dikurangkan.',
+  'Kapan satu bagian berpindah kolom, dan bukti apa yang dipakai.',
+  'Dua sisi harga: tinggi untuk setoran, rendah untuk pembayaran.',
+  'Satu bug nyata dari hitung ganda, misalnya OpenVaultsX.',
+]} />
+
+<Wawancara client:only="react" id="16-proyek-akhir:2" tanya="Aksi CoreWriter-mu tidak menghasilkan apa-apa. Apa yang dilakukan kontrakmu?" poin={[
+  'Pengiriman bukan hasil. Catat sebelum mengirim, baca saldo sesudahnya.',
+  'Isi sebagian tetap hasil.',
+  'Tenggat untuk keadaan tanpa bukti, dan bukti menang atas tenggat.',
+  'Apa yang terjadi kalau aksinya datang terlambat.',
+]} />
+
+<Wawancara client:only="react" id="16-proyek-akhir:3" tanya="Siapa yang bisa mengambil uang dari vault-mu, dan berapa?" poin={[
+  'Operator tidak bisa menarik, tetapi bisa berdagang rugi.',
+  'Angka per hari dari tesmu sendiri.',
+  'Batas yang menahan, dan sisanya.',
+  'Jalan keluar tanpa operator.',
+]} />
+
+<Wawancara client:only="react" id="16-proyek-akhir:4" tanya="Bagaimana kamu tahu tesmu berguna?" poin={[
+  'Keterjangkauan dan mutasi.',
+  'Satu contoh mutasi yang awalnya lolos.',
+  'Batas tiruannya, dan apa yang diperiksa lewat fork.',
+]} />
