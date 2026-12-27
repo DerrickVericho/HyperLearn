@@ -19,6 +19,7 @@ Status: dipakai sejak 25 Desember 2026. Progres pembangunan ada di [STATUS.md](S
 ## 2. Apa yang diminta lowongan
 
 Posting yang dibaca pada 25 Desember 2026. Sampelnya kecil, jadi ini petunjuk arah, bukan statistik.
+Pada 27 Desember 2026 dua posting pertama sudah tutup, dan yang ketiga tidak pasti. Daftar yang lebih baru, 22 posting, ada di `src/modules/17-masuk-industri/brief.md`.
 
 | Posting | Yang diminta | Dampak ke kurikulum |
 |---|---|---|

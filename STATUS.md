@@ -1,8 +1,8 @@
 # Status
 
-**Fase sekarang:** Fase 4 selesai dibangun, yaitu Tahap 3 di kurikulum (modul 11-14).
+**Fase sekarang:** Fase 5 selesai dibangun, yaitu Tahap 4 di kurikulum (modul 15-17). Ke-17 modul siap dicoba.
 
-**Berikutnya:** Fase 5, yaitu Tahap 4 (modul 15-17), sesudah pengguna memintanya. `siap-dicoba` tidak menahan fase berikutnya.
+**Berikutnya:** pengguna belajar dari modul 1 dan menulis tiga portofolio. Claude memperbaiki yang membingungkan dan me-review kodenya. Modul menjadi `selesai` sesudah pengguna mencobanya.
 
 ## Modul
 
@@ -26,7 +26,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 14 | API dan bot | 4 | siap-dicoba |
 | 15 | Frontend dApp | 5 | siap-dicoba |
 | 16 | Proyek akhir | 5 | siap-dicoba |
-| 17 | Masuk industri | 5 | dibuat |
+| 17 | Masuk industri | 5 | siap-dicoba |
 
 ## Keputusan
 
@@ -40,6 +40,7 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 | 2026-12-26 | Foundry dikunci di 1.11.0 | Angka gas, pengecilan masukan, dan dukungan precompile berbeda antarversi |
 | 2026-12-26 | Satu sesi per modul, `penulis-modul` dipecah jadi `periset-modul` dan `penulis-pelajaran`, tiga agent lain memakai Sonnet, tiga plugin dimatikan di project ini, connector claude.ai hanya mati di sesi terminal | Pemakaian token terlalu besar. Aplikasi desktop mengabaikan setelan connector dari project. Mutu penguji dengan Sonnet dinilai di modul pertama yang memakainya |
 | 2026-12-27 | Lab TypeScript jalan di browser tanpa dependency baru: `typescript` dan `viem` sudah terpasang, dan penyorot sintaksnya ditulis sendiri | Modul 14 dan 15 memerlukan lab TypeScript |
+| 2026-12-27 | Agent `pewawancara` hanya boleh membaca, dan LULUS berarti 12 dari 18 dengan tiga kriteria wajib, dua kali berturut-turut | Penguasaan kode, keamanan, dan kejujuran tidak bisa ditutup nilai lain |
 | 2026-12-27 | Batas waktu tiap tes Vitest dinaikkan ke 30 detik, dan folder `lab` serta `proyek` tidak ikut diperiksa tipenya oleh Astro | Kompilasi Solidity pertama bisa lebih dari 5 detik saat laptop sibuk. Lab diperiksa mesin lab, dan `vault-ui` punya pemeriksaannya sendiri |
 | 2026-12-27 | Pesanan testnet di modul 14 opsional. Portofolio 2 bisa dibuktikan dengan data mainnet yang hanya dibaca | Dana testnet memerlukan akun yang sudah pernah deposit di mainnet |
 
@@ -50,13 +51,13 @@ Status: `antre`, `brief`, `dibuat`, `diuji`, `siap-dicoba`, `selesai`, `terhamba
 
 ## Titik lanjut (2026-12-27)
 
-- **Berhenti sesudah modul 14** (permintaan pengguna, 2026-12-27). Jangan mulai modul 15 sebelum diminta.
 - **Modul 11:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: langkah testnet (ditandai opsional), `forge install`, browser selain Edge, dan pembaca layar.
 - **Modul 12:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: `forge install`, browser selain Edge, dan pembaca layar.
 - **Modul 13:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: langkah testnet, browser selain Edge, dan pembaca layar. Tiga tautan developers.circle.com tidak bisa dibuka dari komputer ini, jadi pelajarannya menulis "menurut docs Circle".
 - **Modul 14:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Contoh SDK Python di bagian 11 belum pernah dijalankan, karena paketnya perlu diunduh. Belum dicoba juga: langkah testnet, `npm install` di folder Portofolio 2, browser selain Edge, dan pembaca layar. Portofolio 2 adalah `hl-gateway`, dan kodenya ditulis pengguna. Jangan menaruh solusinya di repo. Bukti Tahap 3 menunggu repo itu.
 - **Modul 15:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Belum dicoba: tugas 2 dan 4 proyek, `npm install` di `vault-ui`, dompet sungguhan, kode wagmi, browser selain Edge, dan pembaca layar.
 - **Modul 16:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. `FakeCore` diperketat (9.000 gas untuk `receive()`, aturan 5 angka penting) dan dijalankan lagi dengan prototipe. Belum dicoba: perintah penyiapan repo di komputer bersih, browser selain Edge, dan pembaca layar. Portofolio 3 adalah `hype-vault`, dan kodenya ditulis pengguna. Jangan menaruh solusinya di repo.
+- **Modul 17:** siap dicoba. Temuan penguji sudah diperbaiki, tetapi perbaikannya tidak diuji ulang oleh penguji baru. Agent `pewawancara` sudah menjalani satu wawancara penuh dengan repo karangan, lalu aturan tekanannya diperketat tanpa dicoba lagi. Belum dicoba: repo sebesar portofolio, fork dan PR sungguhan, browser selain Edge, dan pembaca layar. Lowongan dibaca 2026-12-27 dan bisa sudah tutup.
 - **Modul 1:** siap dicoba. Temuan penguji sudah diperbaiki. Modul 13 nanti memuat bagian singkat CCTP.
 - **Modul 5:** siap dicoba. Satu temuan kecil dibiarkan: `transfer` tanpa `returns (bool)` di lab 3 masih lulus tes.
 - **Modul 6:** siap dicoba. Temuan penguji sudah diperbaiki.

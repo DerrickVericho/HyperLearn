@@ -86,7 +86,7 @@ export default function Lab({ id, awal, tes, petunjuk, bahasa = 'solidity' }: Pr
           <button onClick={ulangi}>Kembalikan kode awal</button>
         </div>
         <div role="status">
-          {status.jenis === 'diam' && <p>Lengkapi {bahasa === 'ts' ? 'kodenya' : 'kontraknya'}, lalu jalankan tes.</p>}
+          {status.jenis === 'diam' && <p>Ubah {bahasa === 'ts' ? 'kodenya' : 'kontraknya'}, lalu jalankan tes.</p>}
           {status.jenis === 'gagal' && <p className="salah">{status.pesan}</p>}
           {status.jenis === 'hasil' && <Hasil {...status.hasil} />}
         </div>

@@ -1,0 +1,35 @@
+/* Visual modul 17. Huruf terkecil 0.875rem (14 piksel). */
+.v17-akar { margin: var(--j3) 0; padding: var(--j2); background: var(--permukaan); border: 1px solid var(--garis); font-size: 1rem; line-height: 1.45; min-width: 0; }
+/* Kelas ditulis dua kali supaya mengalahkan batas 68ch dari tata letak halaman. */
+.v17-akar.v17-akar :is(p, ul, ol, h3, li) { max-width: none; margin: 0; overflow-wrap: break-word; }
+.v17-akar.v17-akar :is(h3, fieldset + fieldset, .v17-syarat, .v17-sederhana) { margin-top: var(--j2); }
+.v17-akar h3 { font-size: 1rem; }
+.v17-akar small { font-size: 0.875rem; color: var(--tinta-pudar); }
+
+.v17-akar fieldset { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 0; border: 0; }
+.v17-akar legend { padding: 0; font: 600 1rem/1.35 var(--huruf-judul); }
+.v17-akar label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
+.v17-akar input:is([type='radio'], [type='checkbox']) { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--tinta); }
+.v17-akar label small { display: block; }
+.v17-tahun { display: flex; flex-wrap: wrap; gap: 0 var(--j2); }
+.v17-akar .v17-tahun label { justify-content: space-between; }
+.v17-akar input[type='number'] { width: 4.5rem; min-height: 2.75rem; padding: 0 0.5rem; font: inherit; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); }
+.v17-akar button { align-self: flex-start; min-height: 2.75rem; margin: var(--j1) 0; padding: 0.3rem 0.8rem; font-size: 1rem; color: var(--tinta); background: var(--permukaan); border: 1px solid var(--tinta); cursor: pointer; }
+
+.v17-akar .v17-syarat { padding: 0; list-style: none; }
+/* Tiap status punya ikon, kata, dan gaya garis sendiri. */
+.v17-akar .v17-syarat li { display: flex; gap: 0.6rem; margin-top: var(--j1); padding: 0.5rem 0.6rem; border: 2px solid var(--beli); }
+.v17-akar .v17-syarat li.v17-bisa-dibuat { border: 2px dashed var(--tinta); }
+.v17-akar .v17-syarat li.v17-di-luar { border: 4px double var(--jual); }
+.v17-syarat li > div { min-width: 0; }
+.v17-ikon { flex: none; width: 1.25rem; text-align: center; font: 700 1.25rem/1.2 var(--huruf-judul); }
+.v17-akar .v17-ringkasan { font-weight: 700; }
+.v17-akar ol { padding-left: 1.4rem; }
+
+.v17-suara { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.v17-akar.v17-akar .v17-sederhana { padding-top: var(--j1); border-top: 1px solid var(--garis); font-size: 0.9375rem; }
+.v17-akar .v17-sederhana ul { padding-left: 1.2rem; }
+
+@media (max-width: 26rem) {
+  .v17-akar { padding: 0.6rem; }
+}

@@ -1,0 +1,755 @@
+---
+judul: Masuk industri
+ringkasan: Mengubah tiga portofolio menjadi bukti yang bisa diperiksa orang asing, lalu berlatih take-home dan wawancara.
+tahap: 4
+---
+import Kuis from '../../komponen/Kuis.tsx';
+import Lab from '../../komponen/Lab.tsx';
+import Wawancara from '../../komponen/Wawancara.tsx';
+import { PetaBukti } from './visual/PetaBukti';
+import awal1 from './lab/1-aliran-gaji/awal.sol?raw';
+import tes1 from './lab/1-aliran-gaji/tes.sol?raw';
+import petunjuk1 from './lab/1-aliran-gaji/petunjuk.md?raw';
+import awal2 from './lab/2-buku-saldo/awal.ts?raw';
+import tes2 from './lab/2-buku-saldo/tes.ts?raw';
+import petunjuk2 from './lab/2-buku-saldo/petunjuk.md?raw';
+
+Kamu sudah menulis pasar pinjaman, gateway, dan vault. Sampai sekarang yang memeriksanya hanya tesmu sendiri. Di modul terakhir ini pembacanya orang asing yang punya waktu sedikit dan tidak tahu apa pun tentang kamu.
+
+Portofolio tidak menjamin kamu diterima. Modul ini juga tidak memuat perkiraan peluang atau gaji, karena datanya tidak cukup. Yang bisa dikerjakan adalah membuat karyamu mudah diperiksa, dan melatih dua hal yang belum pernah kamu lakukan di sini: memperbaiki kode orang lain dengan batas waktu, dan mempertahankan kodemu sendiri saat ditanya.
+
+| Bagian | Isi |
+|---|---|
+| 1 dan 2 | Yang diminta lowongan, dan bukti yang kamu punya |
+| 3 dan 4 | README, CV, dan cara menyebut AI |
+| 5 | Kontribusi pertama ke repo orang lain |
+| 6 | Lowongan palsu. Baca sebelum membalas perekrut mana pun |
+| 7 | Take-home, yaitu tugas koding dari perusahaan yang dikerjakan di rumah. Lab 1 dan Lab 2 |
+| 8 dan 9 | Simulasi wawancara, dan rencana empat minggu |
+
+Semua fakta di sini dicek pada 27 Desember 2026. Lowongan bisa ditutup dan aturan repo bisa berubah, jadi periksa lagi sebelum memakainya. Orang, proyek, dan perusahaan yang ditandai "karangan" memang tidak ada.
+
+## 1. Posisi kamu sekarang
+
+Untuk modul ini dibaca 22 lowongan web3 di papan lowongan resmi perusahaannya. Tebak dulu isinya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Dari 22 lowongan itu, keterampilan mana yang paling sering diminta?', pilihan: [
+    { teks: 'Solidity, karena hampir semua perannya menulis kontrak', alasan: 'Disebut di 9 posting, dan hanya 6 yang menjadikannya syarat inti.' },
+    { teks: 'Rust, karena dipakai di banyak infrastruktur blockchain', alasan: 'Disebut di 9 posting, sama seringnya dengan TypeScript.' },
+    { teks: 'Menjelaskan sesuatu, secara tertulis atau lisan', benar: true, alasan: 'Disebut di 13 posting. Tidak ada keterampilan teknis yang menyamainya di sampel ini.' },
+    { teks: 'Pengalaman membangun di Hyperliquid atau HyperEVM', alasan: 'Tidak satu pun dari 22 posting menyebutnya sebagai syarat.' },
+  ] },
+]} />
+
+<details>
+<summary>Buka tabelnya sesudah menebak</summary>
+
+| Diminta | Dari 22 posting |
+|---|---|
+| Minimal 3 tahun pengalaman | 14 |
+| Komunikasi tertulis atau lisan | 13 |
+| Solidity | 9 |
+| TypeScript | 9 |
+| Rust | 9 |
+| Python | 7 |
+| SQL | 6 |
+| Memakai AI dengan benar | 6 |
+
+Satu syarat dihitung sekali per posting, baik ditulis wajib, diutamakan, maupun nilai tambah. Dibaca 27 Desember 2026. Sampelnya kecil dan hanya memuat perusahaan yang papan lowongannya terbuka, jadi ini bukan gambaran seluruh pasar.
+
+</details>
+
+Syarat di lowongan terbagi menjadi tiga kelompok, dan pembagian ini dipakai di seluruh modul:
+
+- **Bisa kamu buktikan sekarang.** Kontrak yang diuji, integrasi dengan API, dan cara berpikir tentang risiko.
+- **Bisa kamu buat dalam hitungan minggu.** Tinjauan kode tertulis berbahasa Inggris, README yang bisa dicoba, dan proyek data dengan SQL.
+- **Tidak bisa diganti portofolio.** Tahun kerja, sistem yang dipakai pengguna sungguhan, dan kadang gelar atau zona waktu. Sembilan posting meminta gelar, dan empat di antaranya menerima pengalaman setara.
+
+Kelompok ketiga itu besar. Dari 22 posting, 17 menyebut lama pengalaman, dan 14 di antaranya meminta 3 tahun atau lebih. Melamar tetap boleh kalau syarat tahunnya kurang sedikit. Hanya saja, jangan menyangka proyek yang bagus otomatis menggantikannya.
+
+### Peran yang paling dekat
+
+Empat posting mencari penulis kontrak, dan semuanya meminta 4 tahun pengalaman atau lebih. Dua posting audit tidak menyebut angka.
+
+Untuk latar Python dan AI, yang paling dekat di sampel ini justru peran lain:
+
+| Peran | Pengalaman | Yang diminta | Wilayah |
+|---|---|---|---|
+| Software Engineer awal karier, Gauntlet | 0 sampai 2 tahun | Satu bahasa modern, tes, dan AI yang diperiksa | Hanya yang bisa bekerja di AS daratan atau Kanada |
+| Junior Software/Data Engineer, CoW DAO | Awal karier | Python, SQL, AI, komunikasi tertulis. Pengalaman blockchain tidak wajib | Hampir seluruh dunia, kecuali AS, Australia, dan Selandia Baru. Diutamakan Eropa, atau selisih paling banyak 5 jam dari CEST |
+| Solutions Engineer, Dune | 1 sampai 3 tahun | SQL, Python, API, AI, komunikasi | AS bagian timur atau Eropa, jarak jauh |
+| Solutions Engineering Associate, Allium | 2 sampai 5 tahun | Python, SQL, JavaScript, alat AI, pemahaman blockchain | Tertulis jarak jauh, tanpa rincian |
+
+**"Remote" tidak berarti dari mana saja.** Baca wilayah dan zona waktunya sebelum menghabiskan waktu untuk melamar. CEST adalah waktu musim panas Eropa Tengah, 5 jam di belakang WIB.
+
+**Solutions engineer** adalah insinyur yang membantu pelanggan memakai produk: menulis contoh kode, mengurus integrasi, dan memperbaiki docs. Pekerjaannya dekat dengan `hl-gateway` di [modul 14](/modul/14-api-dan-bot/).
+
+Jadi latar Python dan AI bukan kekurangan yang harus disembunyikan. Di sampel ini, latar itu justru membuka peran yang tidak meminta bertahun-tahun Solidity.
+
+### Tempat mencarinya
+
+Buka halaman karier perusahaannya, bukan agregator. Agregator adalah situs yang mengumpulkan lowongan dari banyak tempat, dan sebagian isinya sudah mati. Dua lowongan di `cryptocurrencyjobs.co` masih muncul di daftar, padahal halamannya bertuliskan tidak tersedia. Banyak perusahaan memakai papan Ashby, Greenhouse, atau Lever, yang bisa kamu buka dari situs resminya.
+
+## 2. Cocokkan bukti
+
+**Bukti** di modul ini berarti orang asing bisa membukanya lewat tautan, tanpa bertanya kepadamu. Vault yang hanya ada di laptop belum menjadi bukti.
+
+Isi visual ini dengan keadaanmu hari ini, lalu pindah dari satu lowongan ke lowongan lain.
+
+<PetaBukti client:only="react" />
+
+Coba satu percobaan. Centang tiga portofoliomu saja, biarkan tahun kerjanya kosong, lalu pilih lowongan Ondo. **Tebak dulu:** kalau semua bukti kamu centang, berapa syarat Ondo yang masih di luar portofolio?
+
+<details>
+<summary>Cek hasil</summary>
+
+Tetap empat. Dengan tiga portofolio hasilnya 2 ada bukti, 1 bisa dibuat, dan 4 di luar portofolio. Dengan semua bukti, hasilnya 3, 0, dan 4.
+
+Empat yang tersisa adalah protokol yang dipakai orang, 5 tahun software, 3 tahun blockchain, dan gelar. Repo sebanyak apa pun tidak mengubahnya. Bandingkan dengan CoW DAO: di sana semua syaratnya bisa ditunjukkan dengan karya.
+
+</details>
+
+Sekarang lihat "Bukti berikutnya". Dengan tiga portofolio dan 0 tahun pengalaman, urutannya adalah tinjauan kode tertulis berbahasa Inggris (menutup 7 syarat), README berbahasa Inggris (6), lalu proyek data (5). Dua yang teratas tidak butuh kode baru.
+
+**PR open source tidak muncul di daftar itu, tetapi tetap wajib di modul ini.** PR, atau pull request, adalah usulan perubahan ke sebuah repo. Di sampel ini "open source" selalu ditulis sebagai pilihan lain dari proyek sampingan, dan proyek sampingan sudah kamu punya. PR membuktikan hal yang berbeda: kamu bisa bekerja di dalam kode dan aturan milik orang lain.
+
+**Tugas:** pilih satu bukti berikutnya, lalu tulis tanggal selesainya di catatanmu.
+
+## 3. README
+
+README biasanya dibuka lebih dulu daripada kodenya. Dari sana pembaca memutuskan apakah kodenya layak dilihat.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu. Kalimat README mana yang paling berguna untuk pembaca?', pilihan: [
+    { teks: 'Pemantau gas yang cepat, andal, dan aman untuk semua kebutuhan Web3', alasan: 'Tidak ada satu kata pun yang bisa diperiksa.' },
+    { teks: 'Mengecek tiap 12 detik, jadi penurunan yang lebih singkat bisa terlewat', benar: true, alasan: 'Pembaca tahu cara kerjanya dan batasnya. Keduanya bisa dicocokkan dengan kode.' },
+    { teks: 'Siap produksi dan sudah melewati pengujian menyeluruh sebelum dirilis', alasan: 'Klaim besar tanpa bukti. Diuji dengan apa, dan dipakai oleh siapa?' },
+    { teks: 'Dibuat dengan teknologi terbaru', alasan: 'Tidak memberi tahu apa pun tentang yang dikerjakan programnya.' },
+  ] },
+]} />
+
+Menurut GitHub, README menjawab lima hal: apa yang dilakukan proyek, mengapa berguna, cara mulai, tempat bertanya, dan siapa yang merawatnya. Untuk portofolio, modul ini menyarankan urutan yang lebih rinci:
+
+1. Satu kalimat: apa ini dan untuk siapa.
+2. Status dan batasnya.
+3. Cara menjalankan, yang sudah dicoba dari folder kosong.
+4. Cara kerja, singkat saja.
+5. Keputusan rancangan, beserta ruginya.
+6. Pengujian, termasuk yang tidak diuji.
+7. Risiko yang diketahui.
+8. Pemakaian AI.
+9. Lisensi.
+
+Ini dua README untuk proyek yang sama. **Proyek `gas-alarm` dan semua angkanya karangan.** Baca yang pertama, lalu coba jawab: program ini mengerjakan apa?
+
+<div class="berdampingan">
+
+```md
+# Gas Alarm
+
+Revolutionary real-time gas monitoring
+for Web3! Super fast, 100% reliable,
+production-ready and built with
+cutting-edge AI.
+
+## Features
+- Blazing fast
+- Secure
+- AI-powered
+
+## Install
+Coming soon
+```
+
+```md
+# gas-alarm
+
+Prints one line when the Ethereum base fee
+drops below a limit you set. For people who
+send non-urgent transactions from a terminal.
+
+**Status:** a learning project. I use it on
+one laptop. Not audited, no releases.
+
+## Run it
+
+    git clone https://github.com/EXAMPLE/gas-alarm
+    cd gas-alarm
+    python alarm.py --rpc https://YOUR-NODE --below 8
+
+Expected output, one line each time the fee
+crosses the limit downwards:
+
+    2026-11-03 04:12:35  base fee 7.4 gwei, below 8
+
+Needs Python 3.12. No other packages.
+
+## Limits
+
+- Polls every 12 seconds, so it can miss a
+  dip shorter than that.
+- One node. If the node is down, it prints
+  the error and tries again. It does not
+  switch nodes.
+- It does not read or ask for any wallet key.
+
+## Decisions
+
+- Alerts on crossing, not on every cheap
+  block. The first version printed 300 lines
+  in one night.
+- Polling instead of a websocket: one request
+  per block is enough, and there is no
+  reconnect logic to get wrong.
+
+## Tests
+
+`python -m unittest` runs 9 tests. They cover
+the crossing rule, a node timeout, and a
+malformed answer.
+They do not cover a chain reorg.
+
+## Use of AI
+
+I wrote the code. I used an AI assistant to
+explain the JSON-RPC docs and to review my
+tests. It suggested retrying forever without
+a delay. I rejected that, because it would
+flood the node.
+```
+
+</div>
+
+Lima hal yang berubah:
+
+1. **Klaimnya bisa diperiksa.** "Blazing fast" menjadi "every 12 seconds".
+2. **Perintahnya bisa disalin**, lengkap dengan keluaran yang diharapkan. Pembaca tahu kapan ia berhasil.
+3. **Batasnya disebut penulis sendiri**, sebelum ditemukan orang lain.
+4. **Keputusannya punya alasan.** Kalimat tentang 300 baris dalam semalam menunjukkan bahwa programnya pernah dipakai.
+5. **Bagian tes mengakui celahnya.** Reorg tidak diuji, dan itu ditulis.
+
+Untuk kontrak, tambahkan alamat deploy beserta nama jaringannya, versi compiler, dan kalimat bahwa kodenya belum diaudit.
+
+### Uji README-mu
+
+README juga bisa rusak, dan tesnya sederhana. Clone repomu ke folder kosong, lalu ikuti langkahnya tanpa memakai ingatanmu. Lebih baik lagi kalau orang lain yang mencobanya tanpa boleh bertanya. **Yang macet diperbaiki di README, bukan dijelaskan lewat chat.** Pembaca berikutnya tidak punya chat itu.
+
+**Tugas:** lakukan untuk ketiga portofoliomu. Jangan meminta Claude menulis README-nya. Minta ia membacanya sebagai orang asing, lalu menyebut kalimat yang tidak bisa ia periksa.
+
+## 4. CV dan pemakaian AI
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu. Sebagian tes di repomu dibuat AI, lalu kamu periksa. Apa yang kamu tulis?', pilihan: [
+    { teks: 'Bagian mana yang dibuat AI, dan cara kamu memeriksanya', benar: true, alasan: 'Pembaca tahu apa yang kamu kerjakan, dan kamu siap kalau baris itu ditanyakan.' },
+    { teks: 'Tidak perlu disebut, karena hasil akhirnya sudah kamu periksa sendiri', alasan: 'Pewawancara bisa menanyakan baris itu. Lebih buruk kalau ketahuan saat itu.' },
+    { teks: 'Seluruh repo dibuat dengan AI, supaya tidak ada yang bisa menuduhmu menyembunyikan sesuatu', alasan: 'Itu tidak benar, dan menghapus bagian yang kamu kerjakan sendiri.' },
+    { teks: 'Tidak ada, karena semua tes itu dihapus lebih dulu', alasan: 'Tes termasuk bukti terbaikmu. Menghapusnya merugikan repo.' },
+  ] },
+]} />
+
+CV-mu cukup satu halaman, berbahasa Inggris, dengan tautan yang bisa dibuka tanpa login. Untukmu urutannya: nama dan tautan, satu kalimat arah, proyek, pengalaman kerja di luar web3, keterampilan, lalu pendidikan.
+
+Kalimat proyek berisi empat hal: **apa yang dibuat, bagian tersulitnya, bagaimana diperiksa, dan tautannya.** Contoh berikut karangan, termasuk lama kerja dan angkanya.
+
+| Sebelum | Sesudah |
+|---|---|
+| Blockchain expert, built production-grade gas monitoring platform used worldwide | gas-alarm (Python, personal project): alerts when Ethereum base fee crosses a limit. 9 tests, including node timeouts. Known gap: reorgs. `github.com/EXAMPLE/gas-alarm` |
+| Proficient in Solidity, Rust, Go, Move, Cairo | Python (4 years, at work). Solidity and TypeScript (2026, personal projects linked above) |
+| Contributed to major open-source projects | Documentation fix in PROJECT, merged 2026-11 (link) |
+| Audited DeFi protocols | Self-directed review of a public practice contract: 3 findings, written up (link). Not a paid audit |
+
+Kolom kanan terdengar lebih kecil, tetapi setiap kalimatnya tahan ditanya. Aturannya:
+
+- "Production" hanya untuk sistem yang dipakai orang lain. Testnet ditulis testnet.
+- Lama belajar dan lama kerja ditulis terpisah.
+- Angka hanya dipakai kalau kamu bisa menunjukkan asalnya.
+- HyperLearn boleh disebut sebagai tempat belajar, bukan proyek yang kamu bangun.
+- PR yang belum digabung ditulis "open", bukan "contributed to".
+
+CV yang dibagikan ke publik tidak perlu memuat alamat rumah, tanggal lahir, atau nomor identitas.
+
+### Menyebut AI
+
+Enam dari 22 lowongan tadi meminta pemakaian AI, tetapi dengan syarat. Untuk peran awal kariernya, Gauntlet mencari orang yang tahu kapan percaya pada keluaran AI, kapan memeriksanya, dan kapan menulis sendiri. CoW DAO meminta tanggung jawab 100% atas semua yang dirilis.
+
+Ceritanya harus sama di tiga tempat. Pakai contoh kalimat ini **hanya kalau benar untukmu**:
+
+| Tempat | Contoh |
+|---|---|
+| README | "I wrote the code in this repo. I learned with an AI-assisted course: it explained concepts, asked questions, and reviewed my work." |
+| CV | "Learned Solidity through a self-directed, AI-assisted curriculum. Portfolio code is written by me." |
+| Wawancara | Satu hal yang dibantu AI, satu saran AI yang kamu tolak beserta alasannya, dan cara kamu memeriksanya |
+
+Kalau ada file yang ditulis AI, sebut file-nya: "The test fixtures in `test/data` were generated with an AI tool and checked by hand."
+
+Untuk take-home, tanyakan dulu aturan AI perusahaan itu. Jangan menebak.
+
+**Tugas:** tulis CV-mu. Lalu tunjuk tiap kalimat dan tanyakan: kalau pembaca meminta buktinya sekarang, tautan mana yang kukirim? Kalimat tanpa jawaban diperbaiki atau dihapus.
+
+---
+
+**Tempat yang bagus untuk berhenti.** Sampai di sini semuanya tentang karyamu sendiri. Berikutnya kamu bekerja dengan kode orang lain.
+
+---
+
+## 5. Kontribusi pertama
+
+Pilih reponya dulu, baru pekerjaannya. PR yang bagus tetap diam kalau tidak ada yang membacanya.
+
+### Memilih repo
+
+Isi tabel ini untuk repo yang kamu incar:
+
+| Pertanyaan | Cara memeriksa | Lolos kalau |
+|---|---|---|
+| Apakah PR orang luar diterima? | Tab Pull requests, saring `is:pr is:merged sort:updated-desc`, buka lima teratas | Minimal dua dari orang luar dalam 60 hari terakhir |
+| Apakah pengelolanya menjawab? | Komentar pertama di PR orang luar | Ada jawaban manusia |
+| Ada aturan tertulis? | File `CONTRIBUTING.md` | Ada, dan kamu sanggup mengikutinya |
+| Bisa kamu jalankan? | Jalankan tesnya sebelum mengubah apa pun | Hijau di komputermu |
+| Pekerjaannya kecil? | Issue tanpa PR terkait dan belum diambil orang | Bisa dijelaskan dalam dua kalimat |
+
+Label "good first issue" bukan bukti. Slither, alat yang mencari celah dengan membaca kode kontrak, punya 21 issue berlabel itu. Dari 14 PR yang digabung dalam dua bulan terakhir, tidak satu pun berasal dari luar.
+
+SDK Python resmi Hyperliquid juga menggoda. Ada 84 PR terbuka di sana, dan hanya satu yang digabung dalam dua bulan. PR itu digabung dua menit sesudah dibuka, oleh penulis yang sudah punya 12 PR sebelumnya.
+
+### Tiga titik awal
+
+Ketiganya menggabungkan PR orang luar antara 27 Oktober dan 27 Desember 2026. Angkanya cenderung terlalu tinggi, karena anggota yang menyembunyikan keanggotaannya ikut terhitung sebagai orang luar. Periksa ulang dengan tabel di atas.
+
+| Repo | PR luar yang digabung | Cocok karena | Waspadai |
+|---|---|---|---|
+| [hummingbot](https://github.com/hummingbot/hummingbot/pulls) | 40 dari 40 | Python, dan punya konektor Hyperliquid | Dua PR contohnya menunggu satu sampai empat bulan. Cabang dasarnya `development` |
+| [ApeWorX/ape](https://github.com/ApeWorX/ape/pulls) | 25 dari 46 | Python, alat untuk kontrak. PR docs diterima | Ada 178 issue terbuka, jadi tanyakan dulu apakah masih relevan |
+| [foundry-rs/book](https://github.com/foundry-rs/book/pulls) | 62 dari 100 | Docs yang kamu pakai sejak [modul 8](/modul/08-pindah-ke-foundry/) | Perbaiki yang sungguh membuatmu tersandung, bukan gaya bahasanya |
+
+Hummingbot adalah bot trading. Ia ada di sini karena kodenya, bukan sebagai anjuran untuk memakainya.
+
+Ukuran PR-nya boleh kecil. [PR #8425](https://github.com/hummingbot/hummingbot/pull/8425) di hummingbot hanya mengubah dua baris: parser Hyperliquid membaca `openInterest` sebagai funding rate. Funding rate sudah kamu kenal dari [modul 2](/modul/02-order-book-perps/), dan open interest adalah jumlah posisi yang masih terbuka. [PR #2873](https://github.com/ApeWorX/ape/pull/2873) di ape menambah 53 baris, sebagian besar docs. Masing-masing adalah satu-satunya PR penulisnya yang digabung di repo itu.
+
+### Dari mana idenya
+
+Lihat catatanmu selama 16 modul. Contoh docs mana yang tidak jalan? Pesan galat mana yang menyesatkan? Angka docs mana yang berbeda dari chain? **Ulangi dulu masalahnya sampai pasti, baru menulis.**
+
+### Langkahnya
+
+Tiga istilah lebih dulu. **Fork** adalah salinan repo orang lain di akun GitHub-mu. **Upstream** adalah repo aslinya. **CI** adalah pemeriksaan otomatis yang berjalan pada setiap PR, seperti yang kamu pasang di [modul 10](/modul/10-defi-umum/).
+
+1. Cari issue dan PR yang sama. Kalau belum ada, tulis komentar atau issue singkat: apa yang terjadi, apa yang diharapkan, dan cara mengulanginya. Untuk perubahan besar, tunggu jawabannya.
+2. Email di commit Git terlihat oleh publik. Di pengaturan email GitHub, nyalakan "Keep my email addresses private" dan salin alamat `noreply` yang diberikan.
+3. Fork repo itu, lalu siapkan salinannya:
+
+```powershell
+git clone https://github.com/NAMAMU/REPO.git
+cd REPO
+git config user.email "ALAMAT-NOREPLY-MU"
+git remote add upstream https://github.com/PEMILIK/REPO.git
+git fetch upstream
+git switch -c fix/nama-singkat upstream/CABANG-DASAR
+```
+
+4. Baca `CONTRIBUTING.md`. Pasang dan jalankan tesnya **sebelum** mengubah apa pun. Kalau sudah merah sejak awal, kamu perlu tahu sekarang. Langkah ini menjalankan kode orang lain, jadi saran isolasi di bagian 6 berlaku juga di sini.
+5. Tulis tes yang gagal, lalu perbaikannya. Satu PR berisi satu perubahan.
+6. Baca `git diff` seolah-olah orang lain yang menulisnya. Hapus yang tidak perlu.
+7. Kirim cabangnya ke fork dengan `git push -u origin HEAD`, lalu buka PR ke cabang dasar yang diminta. Isinya: masalah, sebab, perubahan, cara diuji, dan yang tidak diubah. Sebut AI kalau dipakai. Di PR pertamamu, CI bisa menunggu izin pengelola. Lampirkan hasil tes di komputermu.
+8. Jawab setiap komentar. Kalau tidak setuju, beri alasan dan bukti. Kalau sepi, satu pengingat sopan sesudah satu atau dua minggu sudah cukup.
+
+**Kamu yang menulis dan mengirim PR-nya.** Claude boleh menjelaskan kode repo itu dan bertanya sampai kamu yakin, tetapi tidak menulis dan tidak mengirim. PR ini bukti tentang kamu.
+
+### Etika
+
+- Jangan mengambil issue yang sedang dikerjakan orang.
+- Jangan membuka PR yang hanya mengubah gaya.
+- Jangan mengirim keluaran AI yang tidak kamu pahami. OpenZeppelin menerima bantuan AI asalkan setiap barisnya diperiksa, dan bisa menutup yang asal jadi tanpa penjelasan.
+- Celah keamanan tidak ditulis di issue publik. Ikuti `SECURITY.md` atau kontak keamanan proyek itu.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Repo mana yang paling masuk akal untuk PR pertamamu?', pilihan: [
+    { teks: 'Repo dengan 21 issue berlabel "good first issue", tetapi tanpa PR orang luar yang digabung dua bulan ini', alasan: 'Labelnya menunjukkan niat. Riwayat PR menunjukkan apa yang sungguh terjadi.' },
+    { teks: 'Repo resmi sebuah protokol besar dengan 84 PR yang masih terbuka', alasan: 'PR-mu menjadi yang ke-85 di antrean yang hampir tidak bergerak.' },
+    { teks: 'Repo milikmu sendiri, karena kamu yang paling paham isinya', alasan: 'Bagus sebagai portofolio, tetapi tidak membuktikan kerja dengan orang lain.' },
+    { teks: 'Repo tanpa label khusus, yang bulan ini menggabungkan beberapa PR orang luar', benar: true, alasan: 'Ini bukti bahwa ada orang yang membaca dan menerima PR dari luar.' },
+  ] },
+]} />
+
+## 6. Lowongan palsu
+
+Bagian ini sengaja ada sebelum take-home, karena take-home adalah jalan masuk serangannya.
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu. Kamu sudah wawancara video dengan perekrut. Ia mengirim repo untuk kamu tinjau. Apa langkah berikutnya?', pilihan: [
+    { teks: 'Jalankan npm install, karena orangnya sudah terbukti nyata lewat video', alasan: 'Penipuan yang didokumentasikan Fireblocks juga memakai wawancara video.' },
+    { teks: 'Cari lowongannya di situs resmi, hubungi perusahaan lewat kontak di sana, dan baca repo di browser', benar: true, alasan: 'Kamu memeriksa lewat jalur yang tidak dikuasai perekrut, dan belum menjalankan apa pun.' },
+    { teks: 'Buka di VS Code dan percayai foldernya supaya semua fitur menyala, tetapi jangan menjalankan programnya', alasan: 'Memberi kepercayaan pada folder bisa menjalankan tugas yang tersimpan di repo.' },
+    { teks: 'Pasang antivirus lebih dulu, lalu jalankan', alasan: 'Antivirus bisa melewatkannya, dan kunci di komputermu tetap terbaca.' },
+  ] },
+]} />
+
+Pada Januari 2026, Fireblocks menulis tentang perekrut palsu yang memakai namanya. Pesannya datang lewat LinkedIn. PDF dan Figma-nya rapi. Ada wawancara video di Google Meet dengan orang sungguhan. Sesudah itu pelamar diminta meng-clone repo dan menjalankan `npm install`, dan perintah itu menjalankan malware. **Jadi wawancara video bukan bukti bahwa lowongannya asli.**
+
+Ini bukan kasus tunggal. FBI, pada 17 Desember 2026, memperingatkan tentang perusahaan palsu "CITA Lab" buatan kelompok TraderTraitor dari Korea Utara. Caranya sama: tes keahlian atau tinjauan kode dengan meng-clone repo. Bitdefender mencatat "ChainSeeker.io", yang memasang lowongan berbayar di papan kerja, lalu meminta pelamar memasang aplikasi rapat.
+
+Bungkusnya berganti, tetapi intinya satu: **orang asing memintamu menjalankan sesuatu.** Bentuknya bisa repo, paket npm, aplikasi rapat, atau skrip supaya kamera berfungsi.
+
+### Yang berjalan tanpa kamu sadari
+
+- `npm install` menjalankan skrip dari paket. Itu bawaan npm, bukan celah.
+- Pada varian yang ditulis Microsoft, cukup membuka folder di VS Code lalu memilih percaya. File tugas di repo langsung mengambil backdoor, yaitu program yang memberi penyerang akses ke komputermu.
+
+Yang dicuri menurut Microsoft: token API, kredensial cloud, kunci penandatangan, dompet kripto, seed phrase, dan data password manager. Semuanya bisa ada di laptop seorang pengembang web3.
+
+### Sebelum membalas
+
+1. Ketik sendiri alamat situs perusahaan, lalu cari lowongan itu di sana.
+2. Bandingkan domain email dan tautan jadwalnya dengan domain resmi.
+3. Hubungi perusahaan lewat kontak di situsnya, bukan kontak dari perekrut.
+4. Cek umur domainnya dengan WHOIS, yaitu catatan publik pendaftaran domain. Domain baru untuk perusahaan yang mengaku lama adalah tanda bahaya.
+
+Tanda lain: tawaran yang tidak kamu duga, profil yang baru aktif, dan wawancara yang mendadak selesai begitu tugasnya dijalankan.
+
+### Kalau ada take-home
+
+1. **Baca di browser, di halaman GitHub-nya.** Lihat `package.json` (`preinstall`, `install`, `postinstall`, `prepare`), `.vscode/tasks.json`, folder hook seperti `.husky`, `Makefile`, dan kode yang disamarkan. Tidak menemukan apa-apa bukan berarti aman.
+2. **Tanyakan** apakah boleh mengerjakan tanpa menjalankan proyek mereka, atau mengirim solusinya sebagai file terpisah.
+3. **Kalau harus dijalankan, isolasi.** Pakai mesin virtual atau Windows Sandbox: tanpa login, tanpa dompet, tanpa folder bersama. Sandbox adalah Windows sementara yang isinya terhapus saat ditutup. Ia ada di edisi Pro, Enterprise, dan Education, tidak di Home. Jaringannya menyala secara bawaan, jadi jangan memasukkan apa pun yang rahasia ke dalamnya.
+4. **Di VS Code, tetap di Restricted Mode.** Mode ini menahan task dan debugging.
+5. `npm install --ignore-scripts` melewati skrip paket, tetapi `npm test` dan `npm start` tetap menjalankan kode mereka. Risikonya berkurang, tidak hilang.
+
+Saran FBI ditujukan kepada perusahaan, dan lebih tegas: jangan meng-clone repo dari sumber yang belum diverifikasi, pakai lingkungan terisolasi kalau terpaksa, dan jangan menjalankan kode tes keahlian di perangkat kerja. Untuk pencari kerja, ikuti aturan yang sama di laptop yang menyimpan kuncimu. Kehilangan satu lowongan lebih murah daripada kehilangan semua kuncimu.
+
+### Yang tidak pernah diperlukan untuk melamar
+
+Seed phrase, private key, dompet berisi dana yang disambungkan ke situs mereka, tanda tangan transaksi, atau uang jaminan. Ini aturan kehati-hatian dari modul ini. Tidak ditemukan laporan resmi tentang tes kerja yang meminta menyambungkan dompet, tetapi tidak ada alasan yang baik untuk melakukannya. Kalau sebuah tugas memang butuh dompet, pakai dompet baru yang kosong di testnet.
+
+### Kalau terlanjur
+
+1. Putuskan komputer itu dari jaringan.
+2. Dari perangkat lain yang bersih, ganti semua kredensial yang mungkin terbaca.
+3. Buat dompet baru di perangkat bersih itu, lalu pindahkan aset ke sana.
+4. Cabut token API dan kunci SSH.
+5. Laporkan ke perusahaan yang namanya dipakai dan ke tempat lowongannya dipasang.
+
+Dua langkah pertama berasal dari Microsoft. Sisanya kesimpulan modul ini dari daftar yang dicuri.
+
+---
+
+**Tempat yang bagus untuk berhenti.** Kedua lab berikutnya memakai batas waktu, jadi mulai saat kamu punya 90 menit tanpa gangguan.
+
+---
+
+## 7. Take-home
+
+Di modul sebelumnya, lab memberi tahu apa yang harus ditulis. Kedua lab ini kebalikannya: kodenya sudah ada, yang datang adalah keluhan, dan tidak ada `TODO` yang menunjukkan tempatnya.
+
+Cara kerja yang dilatih:
+
+1. **Baca semua laporan dan semua fungsi publik.** Tulis apa yang tidak boleh berubah.
+2. **Ulangi satu laporan dengan angka** sebelum menyentuh kode. Kalau kamu tidak bisa menghasilkan angka yang dilaporkan, kamu belum paham masalahnya.
+3. **Perbaiki sebabnya, bukan gejalanya.** Laporan menceritakan apa yang dilihat orang, bukan letak kesalahannya.
+4. **Sisihkan seperempat waktu untuk yang tidak dilaporkan.** Coba masukan yang aneh, urutan panggilan yang tidak biasa, dan waktu di pinggir.
+5. **Tulis ringkasannya:** masalah, sebab, akibat, perbaikan, dan yang belum dikerjakan.
+
+Kalau waktunya habis, kirim yang sudah selesai dan tulis apa yang tersisa. Itu lebih baik daripada diam-diam melewati batas.
+
+Pakai jammu sendiri. Batas 90 dan 60 menit di sini ukuran latihan, bukan kebiasaan industri. **Tulis daftar temuanmu sebelum menekan "Jalankan tes"**, karena nama tesnya menyebut gejala. Di take-home sungguhan, tes seperti itu belum tentu ada.
+
+### Lab 1: aliran gaji
+
+Waktu yang disarankan 90 menit. Perusahaannya karangan.
+
+> **Take-home: PayStream.** Perusahaan "Mengalir" membayar gaji per detik. `PayStream` memegang uang semua aliran dalam satu kontrak. Penulisnya sudah pindah tim. Minggu ini masuk empat laporan:
+>
+> 1. "Gaji saya 100 USDC untuk 30 hari. Alirannya sudah selesai, tetapi yang masuk hanya 98,496."
+> 2. "Halaman aliran galat kalau tanggal mulainya belum tiba."
+> 3. "Klaim saya gagal. Rekan saya, yang alirannya sudah lama selesai, baru saja klaim."
+> 4. "Aliran saya dibatalkan di tengah jalan. Hari kerja saya tidak dibayar."
+>
+> Perbaiki kontraknya. Laporan ini mungkin belum lengkap. Yang sudah benar harus tetap benar: siapa pun boleh memicu `claim`, hanya pemberi dana yang boleh `cancel`, dan bagian keuangan memang sering membuka aliran yang mulai di masa lampau. Jangan mengubah tanda tangan fungsi, event, atau error.
+>
+> Kirim juga ringkasan perubahan, paling banyak setengah halaman: tiap masalah, siapa yang rugi, sebabnya, dan perbaikannya. Urutkan dari yang paling parah.
+
+Dua aturan dari tim produk:
+
+- `earned(id)` bernilai 0 sebelum mulai, naik sebanding waktu, dan berhenti di `total` sesudah selesai. Hasilnya tepat sampai satuan terkecil, dibulatkan ke bawah. Fungsi ini tidak pernah revert untuk aliran yang ada.
+- `cancel` membagi uang menurut waktu yang sudah berjalan. Bagian pekerja tetap haknya, dan sisanya kembali ke pemberi dana. Pekerja boleh dibayar saat itu juga atau mengambilnya nanti.
+
+<Lab client:only="react" id="17-masuk-industri:1" awal={awal1} tes={tes1} petunjuk={petunjuk1} />
+
+<details>
+<summary>Dua aturan lagi. Buka sesudah menulis temuanmu sendiri</summary>
+
+- Sesudah batal, hak pekerja tidak bertambah, dan pemberi dana tidak bisa mengambil lagi.
+- `open` dengan `stop <= start` ditolak dengan `BadPeriod`.
+
+Tidak ada laporan tentang keduanya. Apakah sudah ada di daftarmu? Kalau belum, cari urutan panggilan yang melanggarnya di kode awal, dan hitung siapa yang rugi.
+
+</details>
+
+**Tulis ringkasannya sekarang**, sebelum membuka contoh. Beri tiap temuan **severity**, yaitu tingkat keparahan: siapa yang rugi, berapa, dan semudah apa terjadinya.
+
+<details>
+<summary>Buka sesudah menulis punyamu</summary>
+
+> **Kritis:** pemberi dana mana pun bisa memanggil `cancel` berulang dan mengambil uang aliran lain. Sebab: `cancel` tidak mengubah state. Perbaikan: `total` dan `stop` diubah sebelum transfer.
+>
+> **Kritis:** pekerja yang klaim sesudah alirannya selesai menerima lebih dari `total`. Sebab: hak tidak berhenti di `stop`. Perbaikan di `earned`, jadi tampilan dan klaim ikut benar.
+>
+> **Tinggi:** `cancel` tidak membayar hari yang sudah dikerjakan.
+>
+> **Sedang:** pembagian lebih dulu mengurangi gaji 1,504%, dan membuat gaji kecil menjadi nol.
+>
+> **Rendah:** `earned` revert sebelum mulai, dan periode terbalik diterima.
+>
+> **Belum dikerjakan:** token yang memotong biaya saat transfer, dan peran darurat. Keduanya perlu keputusan produk.
+
+Urutan tingkatnya penilaian modul ini. Punyamu boleh berbeda kalau alasannya jelas.
+
+Angka laporan 1 berasal dari `100_000_000 / 2_592_000`, yang di Solidity menjadi 38. Dikali 2.592.000 detik, hasilnya 98.496.000, yaitu 98,496 USDC. Di Python, `/` menghasilkan pecahan, jadi urutan bagi dan kali jarang terasa. Di Solidity urutan itu menentukan uang orang.
+
+</details>
+
+<details>
+<summary>Sekarang rusak. Buka sesudah labmu hijau</summary>
+
+Mulai dari versimu yang sudah hijau. Lakukan satu perubahan, tebak tes mana yang merah, jalankan, lalu kembalikan.
+
+1. Pindahkan batas `total` dari `earned` ke `claim` saja.
+2. Hapus pemeriksaan pemberi dana di `cancel`.
+3. Tolak `start` yang sudah lewat.
+4. Tolak hanya `stop < start`, bukan `stop <= start`.
+
+<details>
+<summary>Cek hasil</summary>
+
+| Perubahan | Yang merah | Artinya |
+|---|---|---|
+| 1 | `test_3a` dan `test_4c` | Uangnya aman, tetapi halaman yang membaca `earned` menampilkan angka yang terus naik |
+| 2 | `test_tetap_c` | Siapa pun bisa menghentikan gaji orang |
+| 3 | `test_tetap_b` | Perbaikan yang terlihat hati-hati merusak cara kerja bagian keuangan |
+| 4 | `test_5c` | Periode nol detik masih lolos |
+
+Hasil ini dari solusi acuan. Kalau rancanganmu berbeda, tes lain mungkin ikut merah. Cari sebabnya.
+
+</details>
+
+</details>
+
+### Lab 2: buku saldo
+
+Waktu yang disarankan 60 menit. Lab ini TypeScript, seperti di modul 14 dan 15.
+
+Satu istilah dulu. **Reorg** terjadi saat blok terbaru diganti cabang lain, sehingga transaksi di blok lama dibatalkan. Di Ethereum, blok terbaru masih mungkin diganti sebelum final. Di Hyperliquid, blok yang sudah committed langsung final, jadi masalah ini tidak muncul di sana. Kebanyakan lowongan tadi bekerja di lebih dari satu chain, jadi kamu tetap perlu bisa menanganinya.
+
+> **Take-home: Ledger.** Layanan ini membaca event `Transfer` dari node dan menyimpan saldo satu token. Chain-nya chain EVM biasa, jadi blok terbaru kadang diganti cabang lain. Tim data melaporkan:
+>
+> 1. "Saldo pemegang besar meleset di digit belakang."
+> 2. "Saldo nol kalau alamatnya disalin dari block explorer."
+> 3. "Sesekali saldo salah sesudah blok diganti, dan tidak pernah membaik sampai layanan dinyalakan ulang."
+> 4. "Satu akun saldonya naik padahal ia hanya mengirim ke dirinya sendiri."
+>
+> Perbaiki `Ledger`. Bentuk `Log`, `Block`, `Result`, `apply`, dan `balanceOf` tidak boleh berubah. Node kadang mengirim blok yang sama dua kali, dan kadang melewatkan blok.
+
+Aturan `apply(block)`:
+
+| Keadaan | Hasil |
+|---|---|
+| Hash-nya sudah ada di rantai yang sekarang | `'duplicate'`, saldo tetap |
+| Induknya blok terakhir, atau ini blok pertama | `'applied'` |
+| Induknya ada di rantai, tetapi bukan yang terakhir | Batalkan blok sesudah induk itu, lalu terapkan. `'applied'` |
+| Induknya tidak dikenal | `'missing-parent'`, tidak ada yang berubah |
+
+Alamat nol, yang dipakai untuk mencetak dan membakar token, tidak punya saldo. Blok yang pernah dibatalkan boleh kembali.
+
+Sebelum menulis kode, gambar tiga blok dan satu cabang pengganti di kertas. Tulis saldo Ani sesudah setiap langkah.
+
+<Lab client:only="react" bahasa="ts" id="17-masuk-industri:2" awal={awal2} tes={tes2} petunjuk={petunjuk2} />
+
+<details>
+<summary>Sekarang rusak. Buka sesudah labmu hijau</summary>
+
+Caranya sama: satu perubahan, tebak, jalankan, kembalikan.
+
+1. Ubah nilai menjadi `Number` dulu, baru `BigInt`.
+2. Periksa blok ganda hanya terhadap blok terakhir.
+3. Batalkan blok lama sebelum memeriksa apakah induknya dikenal.
+4. Tolak setiap hash yang pernah dilihat, selamanya.
+
+<details>
+<summary>Cek hasil</summary>
+
+| Perubahan | Yang merah | Artinya |
+|---|---|---|
+| 1 | `test_1` | Digitnya sudah hilang sebelum `BigInt` melihatnya |
+| 2 | `test_5a` | Blok lama yang terkirim ulang dikira cabang baru |
+| 3 | `test_5b` | Blok yang ditolak meninggalkan bekas |
+| 4 | `test_3c` | Kalau cabang semula kembali, bloknya ditolak |
+
+Seperti di Lab 1, hasil ini dari solusi acuan.
+
+`number` di JavaScript pasti tepat hanya sampai 9.007.199.254.740.991. Di sini perbandingan dengan Python tidak berlaku: `int` di Python tidak punya batas itu, jadi kebiasaanmu tidak akan memperingatkanmu.
+
+Log dari node juga membawa field `removed`, yang bernilai `true` kalau log itu dibatalkan karena reorg. Lab ini memakai hash induk supaya kamu melihat cara kerjanya.
+
+</details>
+
+</details>
+
+**Tulis dua kalimat:** apa ruginya menyimpan semua blok di memori, dan sampai blok mana yang boleh dibuang?
+
+<details>
+<summary>Bandingkan jawabanmu</summary>
+
+Memorinya terus bertambah selama layanan hidup. Blok yang sudah final tidak akan diganti, jadi isinya tidak perlu lagi disimpan untuk pembatalan. Yang disimpan cukup blok sesudahnya, ditambah satu blok final sebagai pijakan.
+
+</details>
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Dua laporan pengguna ternyata berasal dari fungsi yang sama. Apa yang kamu kerjakan?', pilihan: [
+    { teks: 'Tambal di tiap tempat yang disebut laporan, supaya jelas laporan mana yang selesai', alasan: 'Pemanggil lain yang belum mengeluh tetap mendapat hasil yang salah.' },
+    { teks: 'Kerjakan yang paling mudah dulu, lalu kirim', alasan: 'Yang satunya masih merugikan orang, padahal sebabnya sama.' },
+    { teks: 'Tulis ulang seluruh kontraknya, karena fungsi yang salah menandakan rancangan yang buruk', alasan: 'Peninjau harus membaca semuanya dari awal, dan yang tadinya benar ikut berisiko.' },
+    { teks: 'Perbaiki fungsi itu, lalu periksa semua pemanggilnya', benar: true, alasan: 'Satu perbaikan menutup kedua laporan, dan kamu tahu siapa lagi yang terpengaruh.' },
+  ] },
+]} />
+
+## 8. Simulasi wawancara
+
+<Kuis client:only="react" soal={[
+  { tanya: 'Tebak dulu. Pewawancara menanyakan sesuatu yang tidak kamu tahu. Jawaban mana yang paling baik?', pilihan: [
+    { teks: 'Jawaban yang paling mungkin, disampaikan dengan yakin supaya tidak terlihat ragu', alasan: 'Satu pertanyaan lanjutan cukup untuk membongkarnya, dan jawabanmu yang lain ikut diragukan.' },
+    { teks: '"Tidak tahu."', alasan: 'Jujur, tetapi pewawancara belum melihat cara berpikirmu.' },
+    { teks: '"Saya belum tahu. Saya akan memeriksanya dengan tes yang memanggil fungsi ini dua kali."', benar: true, alasan: 'Jujur, dan menunjukkan langkah pertama yang masuk akal.' },
+    { teks: 'Bagian lain dari proyek yang lebih kamu kuasai, supaya waktunya tetap terpakai dengan baik', alasan: 'Pertanyaannya tetap belum dijawab, dan ia akan menyadarinya.' },
+  ] },
+]} />
+
+HyperLearn punya pewawancara tiruan. Ia membaca repo portofoliomu, lalu mengajukan delapan pertanyaan, satu per satu: pembuka, kode, rancangan, pengujian, keamanan, kegagalan, perubahan, dan kerja sama. Jawaban yang kabur ditekan paling banyak dua kali. Ia hanya punya alat untuk membaca, jadi ia tidak bisa menulis kode, dan ia diperintahkan untuk tidak memberi jawaban.
+
+### Siapkan reponya
+
+**Pastikan repo itu tidak memuat rahasia apa pun.** Pewawancara diminta tidak membuka `.env` atau file kunci, tetapi itu hanya instruksi, bukan pagar teknis. Yang aman adalah file-nya memang tidak ada.
+
+Cara termudah adalah memakai clone baru, karena file yang tidak pernah di-commit tidak ikut tersalin:
+
+```powershell
+git clone C:\web3\hl-gateway C:\web3\wawancara\hl-gateway
+cd C:\web3\wawancara\hl-gateway
+git log --all --name-only --format= | Sort-Object -Unique
+git rev-parse HEAD
+```
+
+Baca daftar file dari perintah ketiga. Kalau ada `.env`, keystore, atau file kunci di sana, berhenti: rahasia itu sudah masuk riwayat. Ganti kuncinya lebih dulu. Perintah terakhir mencetak hash commit, yang nanti ikut dicatat bersama kartu nilaimu.
+
+### Jalankan
+
+Buka terminal di folder HyperLearn, lalu:
+
+```powershell
+claude --agent pewawancara --add-dir "C:/web3/wawancara/hl-gateway"
+```
+
+Jalankan dari terminal, karena aplikasi Desktop hanya menawarkan agent tingkat pengguna, sedangkan yang ini tersimpan di dalam proyek. Sesi ini memakai kuota Claude milikmu.
+
+- **Tutup repomu di editor.** Jawab dari ingatan dulu. Boleh membuka file sesudah pewawancara menyebut barisnya.
+- **Mulai percakapan baru setiap kali**, supaya ia tidak mengingat jawabanmu kemarin.
+- **Salin kartu nilainya sendiri** ke catatanmu, beserta tanggal dan hash commit. Ia tidak bisa menyimpannya untukmu.
+- **Kalau BELUM LULUS**, baca ulang bagian yang disebut kartu, jawab lagi pertanyaannya dengan suara keras, lalu coba di hari lain.
+
+### Rubriknya
+
+Tiap kriteria bernilai 0 sampai 3. Tabel ini sama dengan yang dipakai pewawancara.
+
+| Kriteria | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| A. Menjelaskan proyek | Tidak bisa dijelaskan | Fitur saja, tanpa pengguna atau batas | Tujuan, pengguna, dan satu batas | Ditambah alasan memilih batas itu |
+| B. Menguasai kode (wajib) | Tidak mengenal fungsinya | Membaca ulang kode tanpa alasan | Jalannya benar dan alasannya cocok dengan kode | Ditambah akibatnya kalau satu baris diubah |
+| C. Keamanan dan pengujian (wajib) | Tidak bisa menyebut risiko | Istilah umum, tanpa letaknya | Risiko, letaknya, dan pencegah atau tesnya | Ditambah celah yang belum tertutup |
+| D. Kegagalan | Menganggap tidak akan gagal | Tahu bisa gagal, tidak tahu akibatnya | Akibatnya benar menurut kode | Ditambah cara mengetahui dan memulihkannya |
+| E. Kejujuran (wajib) | Klaim bertentangan dengan repo dan dipertahankan | Mengarang, lalu mundur setelah ditekan | Klaim cocok dengan repo, yang tidak tahu diakui | Ditambah menyebut kelemahan sendiri tanpa ditanya |
+| F. Komunikasi | Tidak menjawab pertanyaannya | Baru jelas setelah dua tekanan | Langsung menjawab, dengan contoh | Ditambah ringkas dan runtut |
+
+Kriteria yang tidak sempat ditanyakan bernilai 0. Kalau ragu di antara dua angka, pewawancara memilih yang lebih rendah.
+
+**LULUS berarti ketiganya terpenuhi:** total minimal 12 dari 18, B, C, dan E masing-masing minimal 2, dan tidak ada nilai 0. Selain itu BELUM LULUS. Kalau kamu berhenti di tengah, hasilnya BELUM SELESAI.
+
+### Batasnya
+
+- **Baru satu wawancara penuh yang pernah dijalankan**, pada 27 Desember 2026 dengan repo karangan yang kecil. Urutan, hitungan nilai, dan kutipannya benar. Repo sebesar portofoliomu belum dicoba. Kalau ia melewatkan nomor atau memberi nilai tanpa kutipan, catat dan laporkan ke Claude di sesi biasa.
+- **Penilainya model bahasa.** Ia bisa salah membaca kode dan salah menilai. Kalau kutipannya tidak cocok dengan jawabanmu, nilai itu tidak berlaku.
+- **LULUS bukan ramalan** hasil wawancara di perusahaan. Kalau kamu kenal seorang insinyur, satu wawancara dengannya lebih berharga.
+
+### Giliranmu bertanya
+
+Wawancara juga kesempatanmu memeriksa perusahaannya. Lima pertanyaan yang layak diajukan:
+
+1. Siapa yang akan meninjau kode saya?
+2. Bagaimana sebuah perubahan kontrak sampai ke mainnet?
+3. Apa insiden terakhir, dan apa yang berubah sesudahnya?
+4. Apa aturan pemakaian AI di sini?
+5. Zona waktu mana yang wajib?
+
+Gaji, bentuk kontrak kerja, pajak, dan visa bergantung pada negara dan perusahaannya. Tanyakan sebelum tanda tangan.
+
+## 9. Empat minggu ke depan
+
+| Minggu | Kerjakan |
+|---|---|
+| 1 | Perbaiki tiga README dan uji dari folder kosong. Pilih satu repo open source |
+| 2 | CV satu halaman. Kirim komentar atau PR pertama. Selesaikan kedua lab |
+| 3 | Simulasi wawancara pertama. Kerjakan satu bukti berikutnya dari visual |
+| 4 | Simulasi kedua. Lamar lima posting dari papan resmi perusahaan, dan catat syarat yang belum terpenuhi |
+
+Jadwal ini saran, bukan ukuran cepat atau lambat. PR-mu bisa saja baru dijawab sesudah minggu keempat.
+
+Kalau ditolak tanpa alasan, jangan menyimpulkan apa pun dari satu penolakan. Kalau beberapa perusahaan menyebut hal yang sama, itulah bukti berikutnya yang dikerjakan.
+
+## Tiga hal yang perlu diingat
+
+- Bukti adalah sesuatu yang bisa dibuka dan diperiksa orang asing. Kalimat lain di CV-mu hanya klaim.
+- Laporan menyebut gejala. Cari sebabnya, lalu cari yang tidak dilaporkan.
+- Orang asing yang memintamu menjalankan sesuatu harus diverifikasi dulu, sebaik apa pun wawancaranya.
+
+## Pertanyaan wawancara
+
+Jawab dengan kata-katamu sendiri sebelum membuka poinnya.
+
+<Wawancara client:only="react" id="17-masuk-industri:1" tanya="Kamu belum pernah bekerja di web3. Mengapa kami harus melihat karyamu?" poin={[
+  'Akui dulu, tanpa berputar.',
+  'Satu karya, bagian tersulitnya, dan cara memeriksanya.',
+  'Hubungannya dengan pengalaman kerjamu sebelumnya.',
+  'Proyek latihan tetap disebut latihan, bukan produksi.',
+]} />
+
+<Wawancara client:only="react" id="17-masuk-industri:2" tanya="Ceritakan kesalahan yang kamu temukan di kode orang lain." poin={[
+  'Gejalanya, cara mengulanginya, akar masalahnya, dan siapa yang rugi.',
+  'Mengapa perbaikannya di satu tempat.',
+  'Apa yang sengaja tidak kamu ubah.',
+  'PayStream boleh dipakai, tetapi sebut sebagai latihan.',
+]} />
+
+<Wawancara client:only="react" id="17-masuk-industri:3" tanya="Bagaimana kamu memakai AI saat menulis kontrak?" poin={[
+  'Bagian yang dibantu, dan bagian yang tidak.',
+  'Satu saran yang kamu tolak, beserta alasannya.',
+  'Pemeriksaannya: tes, invariant, dan membaca sendiri.',
+  'Tanggung jawabnya tetap di penulis.',
+]} />
+
+<Wawancara client:only="react" id="17-masuk-industri:4" tanya="Peninjau PR meminta perubahan yang menurutmu salah. Apa yang kamu lakukan?" poin={[
+  'Pastikan kamu paham maksudnya lebih dulu.',
+  'Bawa bukti berupa tes atau angka, lalu tawarkan pilihan.',
+  'Ikuti keputusan pengelola, karena repo itu miliknya.',
+]} />
+
+## Syarat selesai
+
+Salin daftar ini ke catatanmu, lalu centang di sana. Setiap barisnya bisa diperiksa orang lain.
+
+- [ ] **README.** Langkah di ketiga README portofolio berhasil diikuti dari folder kosong. Batasnya dan pemakaian AI disebut.
+- [ ] **CV.** Satu halaman, dan setiap proyek punya tautan yang bisa dibuka tanpa login.
+- [ ] **Kontribusi.** Satu PR publik berisi kode, tes, atau docs di repo yang bukan milikmu. CI-nya hijau, atau hasil tes di komputermu dilampirkan kalau CI masih menunggu izin pengelola. Semua komentar peninjau sudah dijawab. Perbaikan satu kata tidak dihitung.
+- [ ] **Lab.** Kedua lab lulus, dan ringkasan temuan Lab 1 kamu tulis sebelum membuka contohnya.
+- [ ] **Wawancara.** Dua kartu nilai LULUS berturut-turut, dari dua percakapan baru. Satu membahas repo kontrak, satu membahas `hl-gateway`. Setiap nilainya punya kutipan.
+
+PR yang digabung adalah bonus, karena keputusannya di tangan orang lain.
+
+Semua yang wajib di daftar ini ada di tanganmu. Diterima kerja tidak ada di daftar, karena itu keputusan orang lain.
